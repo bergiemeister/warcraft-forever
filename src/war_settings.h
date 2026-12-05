@@ -5,6 +5,7 @@ typedef struct {
     int speed;
     int controls_new;
     int difficulty;
+    int pop_limit;
     int volumes[4];
     int language;
     int graphics_mode;

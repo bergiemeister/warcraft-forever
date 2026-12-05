@@ -408,10 +408,14 @@ static void draw_masked_minitile(SDL_Renderer *renderer,
     }
 }
 
-void war_fog_render(SDL_Renderer *renderer, const WarFog *fog,
-                    const WarTerrain *terrain, const uint8_t *palette,
-                    int scroll_x, int scroll_y, int origin_x, int origin_y)
+void war_fog_render_px(SDL_Renderer *renderer, const WarFog *fog,
+                       const WarTerrain *terrain, const uint8_t *palette,
+                       int scroll_px, int scroll_py, int origin_x, int origin_y)
 {
+    int start_tx;
+    int start_ty;
+    int off_x;
+    int off_y;
     int row;
     int col;
 
@@ -420,15 +424,25 @@ void war_fog_render(SDL_Renderer *renderer, const WarFog *fog,
     if (!renderer || !fog) {
         return;
     }
+    if (scroll_px < 0) {
+        scroll_px = 0;
+    }
+    if (scroll_py < 0) {
+        scroll_py = 0;
+    }
+    start_tx = scroll_px / 16;
+    start_ty = scroll_py / 16;
+    off_x = scroll_px % 16;
+    off_y = scroll_py % 16;
     shift = (fog->viewer_owner == 1) ? 8 : 0;
-    for (row = 0; row < 11; row++) {
-        for (col = 0; col < 15; col++) {
-            int tx = scroll_x + col;
-            int ty = scroll_y + row;
+    for (row = 0; row <= 11; row++) {
+        for (col = 0; col <= 15; col++) {
+            int tx = start_tx + col;
+            int ty = start_ty + row;
             int cell;
             const unsigned char *quad;
-            int x = origin_x + col * 16 * TILE_SCALE;
-            int y = origin_y + row * 16 * TILE_SCALE;
+            int x = origin_x + (col * 16 - off_x) * TILE_SCALE;
+            int y = origin_y + (row * 16 - off_y) * TILE_SCALE;
 
             if (tx < 0 || tx >= 64 || ty < 0 || ty >= 64) {
                 continue;
@@ -478,4 +492,12 @@ void war_fog_render(SDL_Renderer *renderer, const WarFog *fog,
                                  y + 8 * TILE_SCALE);
         }
     }
+}
+
+void war_fog_render(SDL_Renderer *renderer, const WarFog *fog,
+                    const WarTerrain *terrain, const uint8_t *palette,
+                    int scroll_x, int scroll_y, int origin_x, int origin_y)
+{
+    war_fog_render_px(renderer, fog, terrain, palette, scroll_x * 16,
+                      scroll_y * 16, origin_x, origin_y);
 }

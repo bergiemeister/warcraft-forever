@@ -413,6 +413,8 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
     off += 4;
     session->scroll_y = rdi32(buf + off);
     off += 4;
+    session->scroll_px = session->scroll_x * 16;
+    session->scroll_py = session->scroll_y * 16;
     session->hud.gold = rdi32(buf + off);
     off += 4;
     session->hud.lumber = rdi32(buf + off);

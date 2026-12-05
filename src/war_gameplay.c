@@ -9,38 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void gameplay_scroll(WarGameplay *gameplay, int dx, int dy)
-{
-    WarSession *session = gameplay->session;
-    int x;
-    int y;
-
-    if (!session) {
-        return;
-    }
-    if (dx <= -WAR_GAMEPLAY_SCROLL_SPEED) {
-        war_session_scroll(session, dx / WAR_GAMEPLAY_SCROLL_SPEED, 0);
-    } else if (dx >= WAR_GAMEPLAY_SCROLL_SPEED) {
-        war_session_scroll(session, dx / WAR_GAMEPLAY_SCROLL_SPEED, 0);
-    }
-    if (dy <= -WAR_GAMEPLAY_SCROLL_SPEED) {
-        war_session_scroll(session, 0, dy / WAR_GAMEPLAY_SCROLL_SPEED);
-    } else if (dy >= WAR_GAMEPLAY_SCROLL_SPEED) {
-        war_session_scroll(session, 0, dy / WAR_GAMEPLAY_SCROLL_SPEED);
-    }
-    x = session->scroll_x;
-    y = session->scroll_y;
-    if ((x != gameplay->scroll_x || y != gameplay->scroll_y) &&
-        getenv("WAR_NATIVE_DEBUG_GAMEPLAY")) {
-        fprintf(stderr,
-                "gameplay scroll: %d,%d keys=%d,%d edge=%d,%d mouse=%d,%d frame=%d\n",
-                x, y, dx, dy, gameplay->mouse_edge_x, gameplay->mouse_edge_y,
-                gameplay->mouse_x, gameplay->mouse_y, gameplay->frame);
-    }
-    gameplay->scroll_x = x;
-    gameplay->scroll_y = y;
-}
-
 void war_gameplay_init(WarGameplay *gameplay, WarSession *session)
 {
     if (!gameplay) {
@@ -106,35 +74,46 @@ int war_gameplay_active(const WarGameplay *gameplay)
     return gameplay && gameplay->session != NULL;
 }
 
+void war_gameplay_set_status_notice(WarGameplay *gameplay, const char *text,
+                                    int slot)
+{
+    if (!gameplay) {
+        return;
+    }
+    if (!text || !text[0]) {
+        gameplay->status_notice[0] = '\0';
+        gameplay->status_notice_until_ms = 0;
+        gameplay->status_notice_slot = -1;
+        return;
+    }
+    snprintf(gameplay->status_notice, sizeof(gameplay->status_notice), "%s",
+             text);
+    gameplay->status_notice_until_ms = SDL_GetTicks() + 2500u;
+    gameplay->status_notice_slot = slot;
+}
+
 void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
                          int logical_x, int logical_y, int logical_w,
                          int logical_h)
 {
-    int dx;
-    int dy;
+    int wheel_dx;
+    int wheel_dy;
+    int held_dx = 0;
+    int held_dy = 0;
 
     if (!gameplay || !gameplay->session) {
         return;
     }
-    dx = input ? input->scroll_dx : 0;
-    dy = input ? input->scroll_dy : 0;
+    wheel_dx = input ? input->scroll_dx : 0;
+    wheel_dy = input ? input->scroll_dy : 0;
     if (input) {
-        int held_dx = (input->arrow_right ? 1 : 0) - (input->arrow_left ? 1 : 0);
-        int held_dy = (input->arrow_down ? 1 : 0) - (input->arrow_up ? 1 : 0);
-
-        if (held_dx != 0 || held_dy != 0) {
-            gameplay->arrow_hold_ticks++;
-            if (gameplay->arrow_hold_ticks > 2 &&
-                (gameplay->arrow_hold_ticks % 3) == 0) {
-                if (dx == 0) {
-                    dx += held_dx;
-                }
-                if (dy == 0) {
-                    dy += held_dy;
-                }
-            }
-        } else {
-            gameplay->arrow_hold_ticks = 0;
+        held_dx = (input->arrow_right ? 1 : 0) - (input->arrow_left ? 1 : 0);
+        held_dy = (input->arrow_down ? 1 : 0) - (input->arrow_up ? 1 : 0);
+        if (held_dx != 0) {
+            wheel_dx = 0;
+        }
+        if (held_dy != 0) {
+            wheel_dy = 0;
         }
     }
     gameplay->mouse_x = logical_x;
@@ -166,18 +145,16 @@ void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
         } else if (logical_y >= logical_h - WAR_GAMEPLAY_EDGE_MARGIN) {
             gameplay->mouse_edge_y = 1;
         }
-        dx += gameplay->mouse_edge_x;
-        dy += gameplay->mouse_edge_y;
     }
-    if (dx || dy) {
-        gameplay_scroll(gameplay, gameplay->scroll_acc_x + dx * WAR_GAMEPLAY_SCROLL_SPEED,
-                        gameplay->scroll_acc_y + dy * WAR_GAMEPLAY_SCROLL_SPEED);
-        gameplay->scroll_acc_x =
-            (gameplay->scroll_acc_x + dx * WAR_GAMEPLAY_SCROLL_SPEED) %
-            WAR_GAMEPLAY_SCROLL_SPEED;
-        gameplay->scroll_acc_y =
-            (gameplay->scroll_acc_y + dy * WAR_GAMEPLAY_SCROLL_SPEED) %
-            WAR_GAMEPLAY_SCROLL_SPEED;
+    {
+        int dpx = (held_dx + gameplay->mouse_edge_x) * 4 + wheel_dx * 16;
+        int dpy = (held_dy + gameplay->mouse_edge_y) * 4 + wheel_dy * 16;
+
+        if (dpx != 0 || dpy != 0) {
+            war_session_scroll_px(gameplay->session, dpx, dpy);
+            gameplay->scroll_x = gameplay->session->scroll_x;
+            gameplay->scroll_y = gameplay->session->scroll_y;
+        }
     }
     if (gameplay->drag.active && getenv("WAR_NATIVE_DEBUG_DRAG")) {
         fprintf(stderr,

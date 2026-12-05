@@ -39,6 +39,7 @@ typedef struct {
     uint8_t cursor_shape;
     uint8_t minimap_drag;
     uint8_t pending_target_ref;
+    uint8_t shift_build_used;
     uint16_t groups[WAR_CONTROL_GROUP_COUNT][4];
     uint8_t group_counts[WAR_CONTROL_GROUP_COUNT];
 } WarControls;

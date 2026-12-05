@@ -107,8 +107,8 @@ int war_gameplay_unit_selection_rect(const WarGameplay *gameplay,
     war_sim_unit_footprint(unit->type, &fw, &fh);
     pw = unit_pixel_size[unit->type][0];
     ph = unit_pixel_size[unit->type][1];
-    x0 = unit->px + fw * 8 - gameplay->session->scroll_x * 16 - 1 - pw / 2;
-    y0 = unit->py + fh * 8 - gameplay->session->scroll_y * 16 - 1 - ph / 2;
+    x0 = unit->px + fw * 8 - war_session_view_px_x(gameplay->session) - 1 - pw / 2;
+    y0 = unit->py + fh * 8 - war_session_view_px_y(gameplay->session) - 1 - ph / 2;
     rect->x = VIEW_ORIGIN_X + x0 * VIEW_TILE_SCALE;
     rect->y = VIEW_ORIGIN_Y + y0 * VIEW_TILE_SCALE;
     rect->w = (pw + 1) * VIEW_TILE_SCALE;
@@ -205,8 +205,8 @@ int war_gameplay_unit_screen_bounds(const WarGameplay *gameplay,
     war_sim_unit_footprint(unit->type, &fw, &fh);
     grp = war_gameplay_unit_sprite(gameplay, unit);
     if (!grp || !grp->frame_count) {
-        x = unit->px - gameplay->session->scroll_x * 16;
-        y = unit->py - gameplay->session->scroll_y * 16;
+        x = unit->px - war_session_view_px_x(gameplay->session);
+        y = unit->py - war_session_view_px_y(gameplay->session);
         bounds->x = VIEW_ORIGIN_X + x * VIEW_TILE_SCALE;
         bounds->y = VIEW_ORIGIN_Y + y * VIEW_TILE_SCALE;
         bounds->w = fw * 16 * VIEW_TILE_SCALE;
@@ -215,8 +215,8 @@ int war_gameplay_unit_screen_bounds(const WarGameplay *gameplay,
     }
     frame_index = war_gameplay_unit_frame(unit) % grp->frame_count;
     frame = &grp->frames[frame_index];
-    x = unit->px + fw * 8 - gameplay->session->scroll_x * 16;
-    y = unit->py + fh * 8 - gameplay->session->scroll_y * 16;
+    x = unit->px + fw * 8 - war_session_view_px_x(gameplay->session);
+    y = unit->py + fh * 8 - war_session_view_px_y(gameplay->session);
     if (unit->facing >= 5) {
         x += grp->max_w / 2 - (int)frame->xoff - (int)frame->w;
     } else {
@@ -247,11 +247,18 @@ int war_gameplay_unit_visible(const WarGameplay *gameplay,
         return 0;
     }
     war_sim_unit_footprint(unit->type, &fw, &fh);
-    if (unit->tx + fw <= session->scroll_x ||
-        unit->tx >= session->scroll_x + VIEW_TILES_X ||
-        unit->ty + fh <= session->scroll_y ||
-        unit->ty >= session->scroll_y + VIEW_TILES_Y) {
-        return 0;
+    {
+        int sx0 = war_session_view_px_x(session) / 16;
+        int sy0 = war_session_view_px_y(session) / 16;
+        int sx_extra = (war_session_view_px_x(session) % 16) != 0 ? 1 : 0;
+        int sy_extra = (war_session_view_px_y(session) % 16) != 0 ? 1 : 0;
+
+        if (unit->tx + fw <= sx0 ||
+            unit->tx >= sx0 + VIEW_TILES_X + sx_extra ||
+            unit->ty + fh <= sy0 ||
+            unit->ty >= sy0 + VIEW_TILES_Y + sy_extra) {
+            return 0;
+        }
     }
     if (unit->type == WAR_SIM_GOLD_MINE_TYPE) {
         return war_fog_visible(&session->fog, unit->tx, unit->ty,
@@ -468,19 +475,22 @@ int war_gameplay_place_box_rect(const WarGameplay *gameplay, SDL_Rect *rect,
         return 0;
     }
     session = gameplay->session;
-    tile_x = (gameplay->mouse_x - VIEW_ORIGIN_X) / (16 * VIEW_TILE_SCALE) +
-             session->scroll_x;
-    tile_y = (gameplay->mouse_y - VIEW_ORIGIN_Y) / (16 * VIEW_TILE_SCALE) +
-             session->scroll_y;
-    arg = gameplay->controls.target_arg;
-    if (arg == WAR_SIM_ROAD_TYPE || arg == WAR_SIM_WALL_TYPE) {
-        w = 1;
-        h = 1;
-    } else {
-        war_sim_unit_footprint(arg, &w, &h);
+    {
+        int vpx = war_session_view_px_x(session);
+        int vpy = war_session_view_px_y(session);
+
+        tile_x = ((gameplay->mouse_x - VIEW_ORIGIN_X) / VIEW_TILE_SCALE + vpx) / 16;
+        tile_y = ((gameplay->mouse_y - VIEW_ORIGIN_Y) / VIEW_TILE_SCALE + vpy) / 16;
+        arg = gameplay->controls.target_arg;
+        if (arg == WAR_SIM_ROAD_TYPE || arg == WAR_SIM_WALL_TYPE) {
+            w = 1;
+            h = 1;
+        } else {
+            war_sim_unit_footprint(arg, &w, &h);
+        }
+        rect->x = VIEW_ORIGIN_X + (tile_x * 16 - vpx) * VIEW_TILE_SCALE;
+        rect->y = VIEW_ORIGIN_Y + (tile_y * 16 - vpy) * VIEW_TILE_SCALE;
     }
-    rect->x = VIEW_ORIGIN_X + (tile_x - session->scroll_x) * 16 * VIEW_TILE_SCALE;
-    rect->y = VIEW_ORIGIN_Y + (tile_y - session->scroll_y) * 16 * VIEW_TILE_SCALE;
     rect->w = w * 16 * VIEW_TILE_SCALE;
     rect->h = h * 16 * VIEW_TILE_SCALE;
     if (valid) {
@@ -630,9 +640,9 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
             continue;
         }
         sx = VIEW_ORIGIN_X +
-             (hz->tx - session->scroll_x) * 16 * VIEW_TILE_SCALE;
+             (hz->tx * 16 - war_session_view_px_x(session)) * VIEW_TILE_SCALE;
         sy = VIEW_ORIGIN_Y +
-             (hz->ty - session->scroll_y) * 16 * VIEW_TILE_SCALE;
+             (hz->ty * 16 - war_session_view_px_y(session)) * VIEW_TILE_SCALE;
         if (hz->kind == WAR_HAZARD_RAIN_FIRE) {
             SDL_Rect r = {sx - 16, sy - 16, 64, 64};
 
@@ -662,13 +672,13 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
             continue;
         }
         sx = VIEW_ORIGIN_X +
-             (fx->x - session->scroll_x * 16) * VIEW_TILE_SCALE;
+             (fx->x - war_session_view_px_x(session)) * VIEW_TILE_SCALE;
         sy = VIEW_ORIGIN_Y +
-             (fx->y - session->scroll_y * 16) * VIEW_TILE_SCALE;
+             (fx->y - war_session_view_px_y(session)) * VIEW_TILE_SCALE;
         ex = VIEW_ORIGIN_X +
-             (fx->tx - session->scroll_x * 16) * VIEW_TILE_SCALE;
+             (fx->tx - war_session_view_px_x(session)) * VIEW_TILE_SCALE;
         ey = VIEW_ORIGIN_Y +
-             (fx->ty - session->scroll_y * 16) * VIEW_TILE_SCALE;
+             (fx->ty - war_session_view_px_y(session)) * VIEW_TILE_SCALE;
         px = sx + (ex - sx) * (int)fx->ticks / (int)fx->total_ticks;
         py = sy + (ey - sy) * (int)fx->ticks / (int)fx->total_ticks;
         if (fx->kind == WAR_FX_PROJECTILE_ARROW) {

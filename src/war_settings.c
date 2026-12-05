@@ -29,6 +29,7 @@ void war_settings_defaults(WarSettings *settings)
     settings->speed = WAR_SIM_SPEED_DEFAULT;
     settings->controls_new = 1;
     settings->difficulty = WAR_AI_CLASSIC;
+    settings->pop_limit = 100;
     settings->volumes[0] = 80;
     settings->volumes[1] = 70;
     settings->volumes[2] = 80;
@@ -69,6 +70,8 @@ int war_settings_load(WarSettings *settings, const char *path)
             settings->controls_new = val ? 1 : 0;
         } else if (strcmp(line, "difficulty") == 0) {
             settings->difficulty = clamp_int(val, WAR_AI_CLASSIC, WAR_AI_HARD);
+        } else if (strcmp(line, "pop_limit") == 0) {
+            settings->pop_limit = val <= 0 ? 0 : clamp_int(val, 10, 200);
         } else if (strcmp(line, "vol_master") == 0) {
             settings->volumes[0] = clamp_int(val, 0, 100);
         } else if (strcmp(line, "vol_music") == 0) {
@@ -133,6 +136,8 @@ int war_settings_save(const WarSettings *settings, const char *path)
     fprintf(fp, "controls_new=%d\n", settings->controls_new ? 1 : 0);
     fprintf(fp, "difficulty=%d\n",
             clamp_int(settings->difficulty, WAR_AI_CLASSIC, WAR_AI_HARD));
+    fprintf(fp, "pop_limit=%d\n",
+            settings->pop_limit <= 0 ? 0 : clamp_int(settings->pop_limit, 10, 200));
     fprintf(fp, "vol_master=%d\n", clamp_int(settings->volumes[0], 0, 100));
     fprintf(fp, "vol_music=%d\n", clamp_int(settings->volumes[1], 0, 100));
     fprintf(fp, "vol_sounds=%d\n", clamp_int(settings->volumes[2], 0, 100));

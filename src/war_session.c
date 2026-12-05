@@ -893,23 +893,76 @@ void war_session_shutdown(WarSession *session)
     memset(session, 0, sizeof(*session));
 }
 
-void war_session_scroll(WarSession *session, int dx, int dy)
+int war_session_view_px_x(const WarSession *session)
 {
+    if (!session) {
+        return 0;
+    }
+    return (session->scroll_px / 16 == session->scroll_x) ? session->scroll_px
+                                                          : session->scroll_x * 16;
+}
+
+int war_session_view_px_y(const WarSession *session)
+{
+    if (!session) {
+        return 0;
+    }
+    return (session->scroll_py / 16 == session->scroll_y) ? session->scroll_py
+                                                          : session->scroll_y * 16;
+}
+
+void war_session_scroll_px(WarSession *session, int dpx, int dpy)
+{
+    int max_px = (64 - VIEW_TILES_X) * 16;
+    int max_py = (64 - VIEW_TILES_Y) * 16;
+    int px;
+    int py;
+
     if (!session) {
         return;
     }
-    session->scroll_x += dx;
-    session->scroll_y += dy;
-    if (session->scroll_x < 0) {
-        session->scroll_x = 0;
-    } else if (session->scroll_x > 64 - VIEW_TILES_X) {
-        session->scroll_x = 64 - VIEW_TILES_X;
+    px = war_session_view_px_x(session) + dpx;
+    py = war_session_view_px_y(session) + dpy;
+    if (px < 0) {
+        px = 0;
+    } else if (px > max_px) {
+        px = max_px;
     }
-    if (session->scroll_y < 0) {
-        session->scroll_y = 0;
-    } else if (session->scroll_y > 64 - VIEW_TILES_Y) {
-        session->scroll_y = 64 - VIEW_TILES_Y;
+    if (py < 0) {
+        py = 0;
+    } else if (py > max_py) {
+        py = max_py;
     }
+    session->scroll_px = px;
+    session->scroll_py = py;
+    session->scroll_x = px / 16;
+    session->scroll_y = py / 16;
+}
+
+void war_session_scroll(WarSession *session, int dx, int dy)
+{
+    int sx;
+    int sy;
+
+    if (!session) {
+        return;
+    }
+    sx = session->scroll_x + dx;
+    sy = session->scroll_y + dy;
+    if (sx < 0) {
+        sx = 0;
+    } else if (sx > 64 - VIEW_TILES_X) {
+        sx = 64 - VIEW_TILES_X;
+    }
+    if (sy < 0) {
+        sy = 0;
+    } else if (sy > 64 - VIEW_TILES_Y) {
+        sy = 64 - VIEW_TILES_Y;
+    }
+    session->scroll_x = sx;
+    session->scroll_y = sy;
+    session->scroll_px = sx * 16;
+    session->scroll_py = sy * 16;
 }
 
 void war_session_center_on_tile(WarSession *session, int tile_x, int tile_y)
@@ -1095,8 +1148,12 @@ void war_session_order_click(WarSession *session, int x, int y,
         y >= VIEW_ORIGIN_Y + VIEW_TILES_Y * 16 * VIEW_TILE_SCALE) {
         return;
     }
-    tile_x = (x - VIEW_ORIGIN_X) / (16 * VIEW_TILE_SCALE) + session->scroll_x;
-    tile_y = (y - VIEW_ORIGIN_Y) / (16 * VIEW_TILE_SCALE) + session->scroll_y;
+    tile_x = ((x - VIEW_ORIGIN_X) / VIEW_TILE_SCALE +
+              war_session_view_px_x(session)) /
+             16;
+    tile_y = ((y - VIEW_ORIGIN_Y) / VIEW_TILE_SCALE +
+              war_session_view_px_y(session)) /
+             16;
     war_session_order_tile(session, tile_x, tile_y, target_ref, forced_order);
 }
 
@@ -1119,8 +1176,12 @@ void war_session_click(WarSession *session, int x, int y, int right_button)
         war_session_scroll(session, tile_x - 7, tile_y - 5);
         return;
     }
-    tile_x = (x - VIEW_ORIGIN_X) / (16 * VIEW_TILE_SCALE) + session->scroll_x;
-    tile_y = (y - VIEW_ORIGIN_Y) / (16 * VIEW_TILE_SCALE) + session->scroll_y;
+    tile_x = ((x - VIEW_ORIGIN_X) / VIEW_TILE_SCALE +
+              war_session_view_px_x(session)) /
+             16;
+    tile_y = ((y - VIEW_ORIGIN_Y) / VIEW_TILE_SCALE +
+              war_session_view_px_y(session)) /
+             16;
     if (tile_x < 0 || tile_x >= 64 || tile_y < 0 || tile_y >= 64) {
         return;
     }
@@ -1159,8 +1220,9 @@ void war_session_render_world(SDL_Renderer *renderer, const WarSession *session)
     view.w = VIEW_TILES_X * 16 * VIEW_TILE_SCALE;
     view.h = VIEW_TILES_Y * 16 * VIEW_TILE_SCALE;
     SDL_RenderSetClipRect(renderer, &view);
-    war_terrain_render(renderer, &session->terrain,
-                       session->scroll_x, session->scroll_y);
+    war_terrain_render_px(renderer, &session->terrain,
+                          war_session_view_px_x(session),
+                          war_session_view_px_y(session));
 }
 
 void war_session_render_fog(SDL_Renderer *renderer, const WarSession *session)
@@ -1168,9 +1230,10 @@ void war_session_render_fog(SDL_Renderer *renderer, const WarSession *session)
     if (!renderer || !session || !session->terrain_ready) {
         return;
     }
-    war_fog_render(renderer, &session->fog, &session->terrain,
-                   session->palette, session->scroll_x, session->scroll_y,
-                   VIEW_ORIGIN_X, VIEW_ORIGIN_Y);
+    war_fog_render_px(renderer, &session->fog, &session->terrain,
+                      session->palette, war_session_view_px_x(session),
+                      war_session_view_px_y(session), VIEW_ORIGIN_X,
+                      VIEW_ORIGIN_Y);
     SDL_RenderSetClipRect(renderer, NULL);
 }
 

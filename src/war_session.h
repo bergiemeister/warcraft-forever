@@ -73,6 +73,8 @@ typedef struct WarSession {
     int terrain_ready;
     int scroll_x;
     int scroll_y;
+    int scroll_px;
+    int scroll_py;
     int custom_game;
     int net_play_flag;
     int own_campaign;
@@ -105,6 +107,9 @@ void war_session_apply_races(WarSession *session, uint8_t player_race,
 void war_session_shutdown(WarSession *session);
 void war_session_frame(WarSession *session);
 void war_session_scroll(WarSession *session, int dx, int dy);
+void war_session_scroll_px(WarSession *session, int dpx, int dpy);
+int war_session_view_px_x(const WarSession *session);
+int war_session_view_px_y(const WarSession *session);
 void war_session_center_on_tile(WarSession *session, int tile_x, int tile_y);
 void war_session_click(WarSession *session, int x, int y, int right_button);
 void war_session_order_click(WarSession *session, int x, int y,

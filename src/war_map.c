@@ -452,36 +452,50 @@ void war_terrain_place_wall(WarTerrain *terrain, int tx, int ty)
                           terrain->table_b_stride, terrain->table_b_base, 3);
 }
 
-void war_terrain_render(SDL_Renderer *renderer, const WarTerrain *terrain,
-                        int scroll_x, int scroll_y)
+void war_terrain_render_px(SDL_Renderer *renderer, const WarTerrain *terrain,
+                           int scroll_px, int scroll_py)
 {
+    int max_px = (WAR_MAP_SIZE - VIEW_TILES_X) * 16;
+    int max_py = (WAR_MAP_SIZE - VIEW_TILES_Y) * 16;
+    int start_tx;
+    int start_ty;
+    int off_x;
+    int off_y;
     int tx;
     int ty;
 
     if (!renderer || !terrain) {
         return;
     }
-    if (scroll_x < 0) {
-        scroll_x = 0;
+    if (scroll_px < 0) {
+        scroll_px = 0;
+    } else if (scroll_px > max_px) {
+        scroll_px = max_px;
     }
-    if (scroll_y < 0) {
-        scroll_y = 0;
+    if (scroll_py < 0) {
+        scroll_py = 0;
+    } else if (scroll_py > max_py) {
+        scroll_py = max_py;
     }
-    if (scroll_x > WAR_MAP_SIZE - VIEW_TILES_X) {
-        scroll_x = WAR_MAP_SIZE - VIEW_TILES_X;
-    }
-    if (scroll_y > WAR_MAP_SIZE - VIEW_TILES_Y) {
-        scroll_y = WAR_MAP_SIZE - VIEW_TILES_Y;
-    }
-    for (ty = 0; ty < VIEW_TILES_Y; ty++) {
-        for (tx = 0; tx < VIEW_TILES_X; tx++) {
+    start_tx = scroll_px / 16;
+    start_ty = scroll_py / 16;
+    off_x = scroll_px % 16;
+    off_y = scroll_py % 16;
+    for (ty = 0; ty <= VIEW_TILES_Y && start_ty + ty < WAR_MAP_SIZE; ty++) {
+        for (tx = 0; tx <= VIEW_TILES_X && start_tx + tx < WAR_MAP_SIZE; tx++) {
             uint16_t tile =
-                terrain->tiles[(scroll_y + ty) * WAR_MAP_SIZE + scroll_x + tx];
+                terrain->tiles[(start_ty + ty) * WAR_MAP_SIZE + start_tx + tx];
             draw_tile(renderer, terrain, tile,
-                      VIEW_ORIGIN_X + tx * 16 * TILE_SCALE,
-                      VIEW_ORIGIN_Y + ty * 16 * TILE_SCALE);
+                      VIEW_ORIGIN_X + (tx * 16 - off_x) * TILE_SCALE,
+                      VIEW_ORIGIN_Y + (ty * 16 - off_y) * TILE_SCALE);
         }
     }
+}
+
+void war_terrain_render(SDL_Renderer *renderer, const WarTerrain *terrain,
+                        int scroll_x, int scroll_y)
+{
+    war_terrain_render_px(renderer, terrain, scroll_x * 16, scroll_y * 16);
 }
 
 static size_t find_placement_lists(const unsigned char *scenario, size_t size)

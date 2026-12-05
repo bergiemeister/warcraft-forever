@@ -24,10 +24,10 @@
 #define WAR_HUD_STATUS_TEXT_Y 5
 #define WAR_HUD_COST_LUMBER_ICON_X 0xa3
 #define WAR_HUD_COST_LUMBER_ICON_Y 3
-#define WAR_HUD_COST_LUMBER_TEXT_X 0xb3
-#define WAR_HUD_COST_GOLD_ICON_X 0xc8
+#define WAR_HUD_COST_LUMBER_TEXT_X 0xb1
+#define WAR_HUD_COST_GOLD_ICON_X 0xc3
 #define WAR_HUD_COST_GOLD_ICON_Y 5
-#define WAR_HUD_COST_GOLD_TEXT_X 0xda
+#define WAR_HUD_COST_GOLD_TEXT_X 0xd3
 
 typedef struct {
     WarBitmap minimap_panel;

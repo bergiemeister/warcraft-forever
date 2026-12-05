@@ -55,8 +55,8 @@ int war_hud_init_race(WarHud *hud, const unsigned char *war, size_t war_size,
     ok &= war_bitmap_load(&hud->right_strip, war, war_size, 0xde + race);
     ok &= war_bitmap_load(&hud->info_normal, war, war_size, 0x16c);
     ok &= war_bitmap_load(&hud->info_pressed, war, war_size, 0x16d);
-    war_bitmap_load(&hud->cost_lumber_icon, war, war_size, 0x198);
-    war_bitmap_load(&hud->cost_gold_icon, war, war_size, 0x199);
+    war_bitmap_load(&hud->cost_lumber_icon, war, war_size, 0x199);
+    war_bitmap_load(&hud->cost_gold_icon, war, war_size, 0x198);
     hud->lumber = rd16(scenario + 0x3e);
     hud->gold = rd16(scenario + 0x40);
     if (scenario_size >= 0x96) {
@@ -221,6 +221,12 @@ static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
 {
     char text[128];
 
+    uint8_t viewer;
+    int pop_used;
+    int pop_cap;
+    int lw;
+    int gw;
+
     if (!hud->ready || !sim) {
         return;
     }
@@ -233,19 +239,28 @@ static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
     war_bitmap_draw(renderer, &hud->status_panel, 0, 72 * HUD_SCALE,
                     palette, HUD_SCALE);
 
-    snprintf(text, sizeof(text), "lumber:%6d ", hud->lumber);
+    viewer = (fog && fog->viewer_owner >= 0 && fog->viewer_owner < 4)
+                 ? (uint8_t)fog->viewer_owner
+                 : 0u;
+    pop_used = war_sim_player_used_food(sim, viewer);
+    pop_cap = war_sim_player_food(sim, viewer);
+    snprintf(text, sizeof(text), "pop:%d/%d", pop_used, pop_cap);
     war_draw_score_text_ui(renderer, text,
-                           (WAR_HUD_COUNTER_X + WAR_HUD_LUMBER_TEXT_X) *
-                               HUD_SCALE,
+                           (WAR_HUD_COUNTER_X + 3) * HUD_SCALE,
+                           WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
+                           palette, pop_used >= pop_cap ? 1 : 0);
+    snprintf(text, sizeof(text), "%d", hud->lumber);
+    lw = war_font_score_text_width(text, 1);
+    war_draw_score_text_ui(renderer, text,
+                           (WAR_HUD_COUNTER_X + 97 - lw) * HUD_SCALE,
                            WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
                            palette, 0);
-    snprintf(text, sizeof(text), "gold:%6d ", hud->gold);
+    snprintf(text, sizeof(text), "%d", hud->gold);
+    gw = war_font_score_text_width(text, 1);
     war_draw_score_text_ui(renderer, text,
-                           (WAR_HUD_COUNTER_X + WAR_HUD_GOLD_TEXT_X) *
-                               HUD_SCALE,
+                           (WAR_HUD_COUNTER_X + 197 - gw) * HUD_SCALE,
                            WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
                            palette, 0);
-    (void)fog;
     (void)scroll_x;
     (void)scroll_y;
 }

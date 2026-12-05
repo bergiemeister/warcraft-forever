@@ -1,5 +1,6 @@
 #include "war_controls.h"
 
+#include "war_audio.h"
 #include "war_commands.h"
 #include "war_gameplay.h"
 #include "war_gameplay_hud.h"
@@ -198,12 +199,12 @@ static int view_tile(const WarGameplay *gameplay, int x, int y, int *tile_x,
         y >= WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H) {
         return 0;
     }
-    *tile_x = (x - WAR_GAMEPLAY_VIEW_X) /
-                  (WAR_GAMEPLAY_VIEW_W / 15) +
-              gameplay->session->scroll_x;
-    *tile_y = (y - WAR_GAMEPLAY_VIEW_Y) /
-                  (WAR_GAMEPLAY_VIEW_H / 11) +
-              gameplay->session->scroll_y;
+    *tile_x = ((x - WAR_GAMEPLAY_VIEW_X) / 2 +
+               war_session_view_px_x(gameplay->session)) /
+              16;
+    *tile_y = ((y - WAR_GAMEPLAY_VIEW_Y) / 2 +
+               war_session_view_px_y(gameplay->session)) /
+              16;
     return 1;
 }
 
@@ -255,6 +256,7 @@ void war_controls_begin(WarControls *controls, WarGameplay *gameplay,
     controls->target_kind = kind;
     controls->target_arg = arg;
     controls->cursor_shape = WAR_CONTROL_CURSOR_TARGET;
+    controls->shift_build_used = 0;
     gameplay->command_menu = 0;
     gameplay->pending_order = kind;
     fprintf(stderr, "control target: enter kind=%d arg=%d cursor=%d\n",
@@ -273,6 +275,7 @@ void war_controls_cancel(WarControls *controls, WarGameplay *gameplay)
     controls->target_kind = 0;
     controls->target_arg = 0;
     controls->cursor_shape = WAR_CONTROL_CURSOR_NORMAL;
+    controls->shift_build_used = 0;
     if (gameplay) {
         gameplay->pending_order = 0;
     }
@@ -360,7 +363,8 @@ static void select_group(WarControls *controls, WarGameplay *gameplay, int slot)
 }
 
 static void issue_tile_order(WarControls *controls, WarGameplay *gameplay,
-                             int tile_x, int tile_y, uint16_t target_ref)
+                             int tile_x, int tile_y, uint16_t target_ref,
+                             int queued)
 {
     uint8_t order;
     WarSession *session;
@@ -375,6 +379,10 @@ static void issue_tile_order(WarControls *controls, WarGameplay *gameplay,
     }
     if (order == WAR_ORDER_BUILD &&
         !building_placement_valid(controls, session, tile_x, tile_y)) {
+        war_gameplay_set_status_notice(gameplay, "cannot build there", -1);
+        if (session->war) {
+            war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+        }
         fprintf(stderr, "control target: rejected build tile=%d,%d\n",
                 tile_x, tile_y);
         return;
@@ -391,9 +399,14 @@ static void issue_tile_order(WarControls *controls, WarGameplay *gameplay,
         }
         target_ref = (uint16_t)((uint16_t)controls->target_arg << 8);
     }
-    war_session_order_tile(gameplay->session, tile_x, tile_y, target_ref,
-                           order);
-    war_controls_cancel(controls, gameplay);
+    war_session_order_tile(
+        gameplay->session, tile_x, tile_y, target_ref,
+        (uint8_t)(order | (queued ? WAR_ORDER_QUEUE_FLAG : 0u)));
+    if (order == WAR_ORDER_BUILD && queued) {
+        controls->shift_build_used = 1;
+    } else {
+        war_controls_cancel(controls, gameplay);
+    }
 }
 
 int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
@@ -403,11 +416,17 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
     WarSession *session;
     int tile_x;
     int tile_y;
+    int queued;
 
     if (!controls || !gameplay || !gameplay->session) {
         return 0;
     }
     session = gameplay->session;
+    queued = (controls->rules &&
+              controls->rules->additive_modifier == WAR_CONTROL_ADD_SHIFT &&
+              shift_held)
+                 ? 1
+                 : 0;
     if (session->score.page != 0 && war_hud_score_panel_hit(x, y)) {
         session->score.page = 0;
         return 1;
@@ -422,13 +441,16 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
                        war_gameplay_is_controllable(
                            session,
                            &session->sim.units[session->sim.selected[0]])) {
-                war_session_order_tile(session, tile_x, tile_y, 0, 0);
+                war_session_order_tile(
+                    session, tile_x, tile_y, 0,
+                    (uint8_t)(WAR_ORDER_MOVE |
+                              (queued ? WAR_ORDER_QUEUE_FLAG : 0u)));
                 fprintf(stderr, "minimap order: move=%d,%d\n", tile_x, tile_y);
             }
             return 1;
         }
         if (war_controls_target_active(controls)) {
-            issue_tile_order(controls, gameplay, tile_x, tile_y, 0);
+            issue_tile_order(controls, gameplay, tile_x, tile_y, 0, queued);
         } else {
             controls->minimap_drag = 1;
             war_session_center_on_tile(session, tile_x, tile_y);
@@ -444,7 +466,7 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
         if (!controls->rules->right_click_orders) {
             return 1;
         }
-        war_gameplay_issue_order(gameplay, x, y);
+        war_gameplay_issue_order_ex(gameplay, x, y, queued);
         return 1;
     }
     if (war_gameplay_command_click(gameplay, x, y)) {
@@ -459,18 +481,29 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
             view_tile(gameplay, x, y, &tile_x_view, &tile_y_view)) {
             if (!building_placement_valid(controls, session, tile_x_view,
                                           tile_y_view)) {
+                war_gameplay_set_status_notice(gameplay, "cannot build there",
+                                               -1);
+                if (session->war) {
+                    war_audio_play_sfx(session->war, session->war_size,
+                                       0x1ddu);
+                }
                 fprintf(stderr, "control target: rejected build tile=%d,%d\n",
                         tile_x_view, tile_y_view);
                 return 1;
             }
+            war_gameplay_set_status_notice(gameplay, NULL, -1);
             war_session_order_tile(
                 session, tile_x_view, tile_y_view,
                 (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG | controls->target_arg),
-                order);
-            war_controls_cancel(controls, gameplay);
+                (uint8_t)(order | (queued ? WAR_ORDER_QUEUE_FLAG : 0u)));
+            if (queued) {
+                controls->shift_build_used = 1;
+            } else {
+                war_controls_cancel(controls, gameplay);
+            }
             return 1;
         }
-        war_gameplay_issue_order_forced(gameplay, x, y, order);
+        war_gameplay_issue_order_forced_ex(gameplay, x, y, order, queued);
         war_controls_cancel(controls, gameplay);
         return 1;
     }
@@ -578,6 +611,9 @@ void war_controls_update(WarControls *controls, WarGameplay *gameplay,
     }
     if (!input || !input->mouse_held) {
         controls->minimap_drag = 0;
+    }
+    if (controls->shift_build_used && input && !input->shift_held) {
+        war_controls_cancel(controls, gameplay);
     }
     if (!war_controls_target_active(controls)) {
         if (gameplay->drag.visible) {

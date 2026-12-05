@@ -186,6 +186,18 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
         return 0;
     }
     session = gameplay->session;
+    if (gameplay->status_notice[0] &&
+        SDL_GetTicks() < gameplay->status_notice_until_ms) {
+        int hover_slot =
+            war_command_slot_at(gameplay->mouse_x, gameplay->mouse_y);
+
+        if (gameplay->status_notice_slot < 0 ||
+            hover_slot < 0 ||
+            hover_slot == gameplay->status_notice_slot) {
+            snprintf(out, size, "%s", gameplay->status_notice);
+            return 1;
+        }
+    }
     if (gameplay->menu_info_hover) {
         snprintf(out, size, "menu (@1F10@2)");
         return 1;
@@ -646,8 +658,10 @@ static void draw_minimap_viewport(SDL_Renderer *renderer,
 {
     SDL_Rect rect;
 
-    rect.x = (MINIMAP_ORIGIN_X + session->scroll_x) * HUD_SCALE;
-    rect.y = (MINIMAP_ORIGIN_Y + session->scroll_y) * HUD_SCALE;
+    rect.x = MINIMAP_ORIGIN_X * HUD_SCALE +
+             (war_session_view_px_x(session) * HUD_SCALE + 8) / 16;
+    rect.y = MINIMAP_ORIGIN_Y * HUD_SCALE +
+             (war_session_view_px_y(session) * HUD_SCALE + 8) / 16;
     rect.w = VIEW_TILES_X * HUD_SCALE;
     rect.h = VIEW_TILES_Y * HUD_SCALE;
     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);

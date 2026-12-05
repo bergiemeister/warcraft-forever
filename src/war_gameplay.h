@@ -45,10 +45,15 @@ struct WarGameplay {
     uint8_t pending_order;
     uint8_t command_menu;
     int menu_info_hover;
+    char status_notice[96];
+    uint32_t status_notice_until_ms;
+    int status_notice_slot;
     WarGameplayDrag drag;
     WarControls controls;
 };
 
+void war_gameplay_set_status_notice(WarGameplay *gameplay, const char *text,
+                                    int slot);
 void war_gameplay_init(WarGameplay *gameplay, WarSession *session);
 void war_gameplay_set_controls(WarGameplay *gameplay, int use_new_controls);
 void war_gameplay_enter(WarGameplay *gameplay, WarSession *session,
@@ -60,8 +65,12 @@ void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
                          int logical_h);
 void war_gameplay_click(WarGameplay *gameplay, int x, int y, int right_button);
 void war_gameplay_issue_order(WarGameplay *gameplay, int x, int y);
+void war_gameplay_issue_order_ex(WarGameplay *gameplay, int x, int y,
+                                 int queued);
 void war_gameplay_issue_order_forced(WarGameplay *gameplay, int x, int y,
                                      uint8_t order);
+void war_gameplay_issue_order_forced_ex(WarGameplay *gameplay, int x, int y,
+                                        uint8_t order, int queued);
 int war_gameplay_command_click(WarGameplay *gameplay, int x, int y);
 int war_gameplay_command_slot(WarGameplay *gameplay, int slot);
 void war_gameplay_render(SDL_Renderer *renderer, const WarGameplay *gameplay);

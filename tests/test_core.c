@@ -1401,6 +1401,12 @@ int main(int argc, char **argv)
                 return 1;
             }
             select_session.sim.units[2].carry = 0;
+            select_session.sim.count = 4;
+            select_session.sim.units[3].active = 1;
+            select_session.sim.units[3].owner = 0;
+            select_session.sim.units[3].type = WAR_SIM_TOWN_HALL_TYPE;
+            select_session.sim.units[3].gold = 1000;
+            select_session.sim.lumber[0] = 500;
             select_gameplay.command_menu = 0x35;
             if (!check(war_controls_handle_key(&select_gameplay.controls,
                                                &select_gameplay, 'F', 0) &&
@@ -2054,10 +2060,10 @@ int main(int argc, char **argv)
                 free(war);
                 return 1;
             }
-            if (!check(hud.cost_lumber_icon.w == 13 &&
-                           hud.cost_lumber_icon.h == 6 &&
-                           hud.cost_gold_icon.w == 9 &&
-                           hud.cost_gold_icon.h == 9,
+            if (!check(hud.cost_lumber_icon.w == 9 &&
+                           hud.cost_lumber_icon.h == 9 &&
+                           hud.cost_gold_icon.w == 13 &&
+                           hud.cost_gold_icon.h == 6,
                        "hud cost icons")) {
                 war_hud_free(&hud);
                 free(scenario);
@@ -2700,6 +2706,7 @@ int main(int argc, char **argv)
             return 1;
         }
         order_session.sim.units[0].type = 0x28;
+        order_session.sim.units[0].gold = 1000;
         order_session.sim.selected[0] = 0;
         {
             SDL_Rect rect = war_command_slot_rect(0);
@@ -3548,6 +3555,7 @@ int main(int argc, char **argv)
             }
             menu_session.sim.selected[0] = (uint16_t)hall;
             menu_session.sim.units[hall].selected = 1;
+            menu_session.sim.units[hall].gold = 500;
             if (!check(war_controls_handle_key(&menu_gameplay.controls,
                                                &menu_gameplay, 'r', 0) &&
                            menu_gameplay.controls.target_kind ==
@@ -5335,6 +5343,158 @@ int main(int argc, char **argv)
                     free(war);
                     return 1;
                 }
+            }
+
+            /* 12. Shift-queued build finishes current lumber cycle then builds */
+            {
+                WarSession qsess;
+                int qworker = -1;
+                int qhall = -1;
+                int qtree_x = -1;
+                int qtree_y = -1;
+                int qx;
+                int qy;
+                uint16_t qsel[1];
+                int qtick;
+
+                memset(&qsess, 0, sizeof(qsess));
+                if (!check(war_session_init(&qsess, war, war_size, 0x78u, 0, 0),
+                           "shift queue session init")) {
+                    free(war);
+                    return 1;
+                }
+                for (k = 0; k < qsess.sim.count; k++) {
+                    const WarSimUnit *u = &qsess.sim.units[k];
+                    if (u->active && u->owner == 0 && u->type == 3 && qworker < 0) {
+                        qworker = k;
+                    }
+                    if (u->active && u->owner == 0 &&
+                        u->type == WAR_SIM_TOWN_HALL_TYPE_ALT && qhall < 0) {
+                        qhall = k;
+                    }
+                }
+                for (qy = 0; qy < WAR_MAP_SIZE && qtree_x < 0; qy++) {
+                    for (qx = 0; qx < WAR_MAP_SIZE; qx++) {
+                        if (war_terrain_is_tree(&qsess.terrain, qx, qy) &&
+                            abs(qx - qsess.sim.units[qhall].tx) <= 10 &&
+                            abs(qy - qsess.sim.units[qhall].ty) <= 10) {
+                            qtree_x = qx;
+                            qtree_y = qy;
+                            break;
+                        }
+                    }
+                }
+                qsess.sim.lumber[0] = 500;
+                qsess.sim.units[qhall].gold = 1000;
+                qsel[0] = (uint16_t)qworker;
+                war_sim_select(&qsess.sim, qsel, 1);
+                war_sim_order(&qsess.sim, (int16_t)qtree_x, (int16_t)qtree_y,
+                              0, WAR_ORDER_HARVEST);
+                war_sim_order(&qsess.sim,
+                              (int16_t)(qsess.sim.units[qhall].tx + 4),
+                              (int16_t)qsess.sim.units[qhall].ty,
+                              (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG | 0x21u),
+                              (uint8_t)(WAR_ORDER_BUILD | WAR_ORDER_QUEUE_FLAG));
+                if (!check(qsess.sim.units[qworker].order == WAR_ORDER_HARVEST &&
+                               qsess.sim.units[qworker].order_queue_count == 1,
+                           "shift-queued build preserves active harvest")) {
+                    war_session_shutdown(&qsess);
+                    free(war);
+                    return 1;
+                }
+                for (qtick = 0; qtick < 1200; qtick++) {
+                    war_sim_tick(&qsess.sim);
+                    if (qsess.sim.harvested_lumber[0] == WAR_SIM_LUMBER_LOAD &&
+                        qsess.sim.units[qworker].order == WAR_ORDER_REPAIR) {
+                        break;
+                    }
+                }
+                if (!check(qsess.sim.harvested_lumber[0] == WAR_SIM_LUMBER_LOAD &&
+                               qsess.sim.units[qworker].order == WAR_ORDER_REPAIR,
+                           "worker delivers lumber first then starts queued build")) {
+                    war_session_shutdown(&qsess);
+                    free(war);
+                    return 1;
+                }
+                war_session_shutdown(&qsess);
+            }
+
+            /* 13. Pop limit clamp & status bar training failure notice */
+            {
+                WarSession psess;
+                WarGameplay pgp;
+                char st[128];
+                int hall_idx = -1;
+                int bar_idx = -1;
+                uint16_t psel[1];
+
+                memset(&psess, 0, sizeof(psess));
+                if (!check(war_session_init(&psess, war, war_size, 0x77u, 0, 0),
+                           "pop limit session init")) {
+                    free(war);
+                    return 1;
+                }
+                war_sim_set_pop_limit(&psess.sim, 2);
+                if (!check(war_sim_player_food(&psess.sim, 0) == 2 &&
+                               war_sim_player_raw_food(&psess.sim, 0) >= 5,
+                           "pop limit clamps available food")) {
+                    war_session_shutdown(&psess);
+                    free(war);
+                    return 1;
+                }
+                for (k = 0; k < psess.sim.count; k++) {
+                    if (psess.sim.units[k].owner == 0 &&
+                        psess.sim.units[k].type == WAR_SIM_TOWN_HALL_TYPE) {
+                        hall_idx = k;
+                        break;
+                    }
+                }
+                war_gameplay_enter(&pgp, &psess, 1);
+                psel[0] = (uint16_t)hall_idx;
+                war_sim_select(&psess.sim, psel, 1);
+                war_gameplay_command_slot(&pgp, 0);
+                if (!check(war_gameplay_hud_status_text(&pgp, st, sizeof(st),
+                                                        NULL, NULL, NULL) &&
+                               strstr(st, "population limit") != NULL,
+                           "status notice explains population limit reached")) {
+                    war_gameplay_leave(&pgp);
+                    war_session_shutdown(&psess);
+                    free(war);
+                    return 1;
+                }
+
+                /* Also verify unit lumber cost (Archer = 50 lumber, 450 gold) */
+                war_sim_set_pop_limit(&psess.sim, 100);
+                psess.sim.units[hall_idx].gold = 2000;
+                psess.sim.lumber[0] = 200;
+                bar_idx = psess.sim.count++;
+                memset(&psess.sim.units[bar_idx], 0,
+                       sizeof(psess.sim.units[bar_idx]));
+                psess.sim.units[bar_idx].active = 1;
+                psess.sim.units[bar_idx].owner = 0;
+                psess.sim.units[bar_idx].type = 0x22; /* Barracks */
+                psess.sim.units[bar_idx].hp = 800;
+                {
+                    int mill_idx = psess.sim.count++;
+                    memset(&psess.sim.units[mill_idx], 0,
+                           sizeof(psess.sim.units[mill_idx]));
+                    psess.sim.units[mill_idx].active = 1;
+                    psess.sim.units[mill_idx].owner = 0;
+                    psess.sim.units[mill_idx].type = 0x2a; /* Lumber Mill */
+                    psess.sim.units[mill_idx].hp = 600;
+                }
+                if (!check(war_sim_unit_train(&psess.sim,
+                                              &psess.sim.units[bar_idx], 8) &&
+                               psess.sim.lumber[0] == 150 &&
+                               war_sim_player_gold(&psess.sim, 0) == 1550,
+                           "training archer deducts 450 gold and 50 lumber")) {
+                    war_gameplay_leave(&pgp);
+                    war_session_shutdown(&psess);
+                    free(war);
+                    return 1;
+                }
+                war_gameplay_leave(&pgp);
+                war_session_shutdown(&psess);
             }
         }
         free(war);

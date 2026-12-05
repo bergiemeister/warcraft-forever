@@ -31,5 +31,8 @@ int war_fog_visible(const WarFog *fog, int tile_x, int tile_y, int owner);
 void war_fog_render(SDL_Renderer *renderer, const WarFog *fog,
                     const WarTerrain *terrain, const uint8_t *palette,
                     int scroll_x, int scroll_y, int origin_x, int origin_y);
+void war_fog_render_px(SDL_Renderer *renderer, const WarFog *fog,
+                       const WarTerrain *terrain, const uint8_t *palette,
+                       int scroll_px, int scroll_py, int origin_x, int origin_y);
 
 #endif

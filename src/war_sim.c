@@ -324,6 +324,14 @@ void war_sim_set_difficulty(WarSim *sim, uint8_t difficulty)
     }
 }
 
+void war_sim_set_pop_limit(WarSim *sim, uint16_t pop_limit)
+{
+    if (!sim) {
+        return;
+    }
+    sim->pop_limit = pop_limit;
+}
+
 double war_sim_speed_hz(int speed)
 {
     if (speed < WAR_SIM_SPEED_MIN) {
@@ -542,7 +550,7 @@ int war_sim_has_building(const WarSim *sim, uint8_t owner, uint8_t type_a,
     return 0;
 }
 
-int war_sim_player_food(const WarSim *sim, uint8_t owner)
+int war_sim_player_raw_food(const WarSim *sim, uint8_t owner)
 {
     int food = 0;
     int i;
@@ -561,6 +569,16 @@ int war_sim_player_food(const WarSim *sim, uint8_t owner)
         } else if (is_gold_depot(unit)) {
             food += 1;
         }
+    }
+    return food;
+}
+
+int war_sim_player_food(const WarSim *sim, uint8_t owner)
+{
+    int food = war_sim_player_raw_food(sim, owner);
+
+    if (sim && sim->pop_limit > 0 && food > (int)sim->pop_limit) {
+        food = (int)sim->pop_limit;
     }
     return food;
 }
@@ -1471,6 +1489,7 @@ static void nearest_footprint_tile(const WarSimUnit *target, int from_x,
                                    int from_y, int *out_x, int *out_y);
 static void emit_sound(WarSim *sim, uint8_t kind, uint8_t unit_type,
                        uint8_t owner, int16_t tx, int16_t ty);
+static int pop_unit_queued_order(WarSim *sim, WarSimUnit *unit);
 
 static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
 {
@@ -1488,7 +1507,7 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
 
         depot = find_depot(sim, unit);
         if (!depot) {
-            unit->order = WAR_ORDER_IDLE;
+            pop_unit_queued_order(sim, unit);
             return;
         }
         nearest_footprint_tile(depot, unit->tx, unit->ty, &dx, &dy);
@@ -1502,7 +1521,8 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
             int nx = 0;
             int ny = 0;
 
-            if (find_nearest_tree_for(sim, unit, unit->harvest_x,
+            if (unit->order_queue_count == 0 &&
+                find_nearest_tree_for(sim, unit, unit->harvest_x,
                                       unit->harvest_y, &nx, &ny)) {
                 unit->harvest_x = (int16_t)nx;
                 unit->harvest_y = (int16_t)ny;
@@ -1511,8 +1531,8 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
                 unit->work_ticks = WAR_SIM_CHOP_TICKS;
                 return;
             }
-            unit->order = WAR_ORDER_IDLE;
             unit->harvest_flags = WAR_HARVEST_NONE;
+            pop_unit_queued_order(sim, unit);
             return;
         }
         face_toward(unit, (int32_t)unit->harvest_x - unit->tx,
@@ -1541,7 +1561,7 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         set_work_anim(unit);
         depot = find_depot(sim, unit);
         if (!depot) {
-            unit->order = WAR_ORDER_IDLE;
+            pop_unit_queued_order(sim, unit);
             return;
         }
         {
@@ -1573,9 +1593,9 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         mine = find_gold_mine(sim, unit->dest_x, unit->dest_y);
     }
     if (!mine || mine->gold == 0) {
-        unit->order = WAR_ORDER_IDLE;
         unit->target_ref = 0;
         unit->harvest_flags = WAR_HARVEST_NONE;
+        pop_unit_queued_order(sim, unit);
         return;
     }
     unit->target_ref = (uint16_t)(mine - sim->units + 1);
@@ -1595,7 +1615,7 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
     set_work_anim(unit);
     depot = find_depot(sim, unit);
     if (!depot) {
-        unit->order = WAR_ORDER_IDLE;
+        pop_unit_queued_order(sim, unit);
         return;
     }
     {
@@ -1615,7 +1635,7 @@ static void return_arrived(WarSim *sim, WarSimUnit *unit)
     int i;
 
     if (!is_gold_worker(unit) || unit->carry == 0) {
-        unit->order = WAR_ORDER_IDLE;
+        pop_unit_queued_order(sim, unit);
         return;
     }
     depot = NULL;
@@ -1640,7 +1660,7 @@ static void return_arrived(WarSim *sim, WarSimUnit *unit)
     if (!depot) {
         depot = find_depot(sim, unit);
         if (!depot) {
-            unit->order = WAR_ORDER_IDLE;
+            pop_unit_queued_order(sim, unit);
             return;
         }
         {
@@ -1666,6 +1686,14 @@ static void return_arrived(WarSim *sim, WarSimUnit *unit)
     }
     unit->carry = 0;
     unit->carry_kind = WAR_HARVEST_NONE;
+    if (unit->order_queue_count > 0) {
+        unit->harvest_flags = WAR_HARVEST_NONE;
+        unit->harvest_x = 0;
+        unit->harvest_y = 0;
+        unit->target_ref = 0;
+        pop_unit_queued_order(sim, unit);
+        return;
+    }
     if ((unit->harvest_flags & WAR_HARVEST_LUMBER) != 0) {
         int nx = unit->harvest_x;
         int ny = unit->harvest_y;
@@ -2401,24 +2429,24 @@ static void repair_arrived(WarSim *sim, WarSimUnit *unit)
 
     if (!is_gold_worker(unit) || unit->target_ref == 0 ||
         unit->target_ref > WAR_SIM_MAX_UNITS) {
-        unit->order = WAR_ORDER_IDLE;
         unit->target_ref = 0;
+        pop_unit_queued_order(sim, unit);
         return;
     }
     target = &sim->units[unit->target_ref - 1];
     if (!target->active || !war_sim_is_building(target) ||
         target->owner != unit->owner ||
         target->type == WAR_SIM_GOLD_MINE_TYPE) {
-        unit->order = WAR_ORDER_IDLE;
         unit->target_ref = 0;
+        pop_unit_queued_order(sim, unit);
         return;
     }
     max_hp = war_sim_unit_max_hp(target->type);
     if (target->hp >= max_hp) {
         target->hp = max_hp;
         target->under_construction = 0;
-        unit->order = WAR_ORDER_IDLE;
         unit->target_ref = 0;
+        pop_unit_queued_order(sim, unit);
         return;
     }
     face_toward(unit, target->px - unit->px, target->py - unit->py);
@@ -2432,10 +2460,10 @@ static void repair_arrived(WarSim *sim, WarSimUnit *unit)
         if (target->hp + step >= max_hp) {
             target->hp = max_hp;
             target->under_construction = 0;
-            unit->order = WAR_ORDER_IDLE;
             unit->target_ref = 0;
             emit_sound(sim, WAR_SND_WORK_COMPLETE, target->type, target->owner,
                        target->tx, target->ty);
+            pop_unit_queued_order(sim, unit);
         } else {
             target->hp = (uint16_t)(target->hp + step);
         }
@@ -2446,16 +2474,16 @@ static void repair_arrived(WarSim *sim, WarSimUnit *unit)
     }
     if (unit->owner >= 5 || sim->lumber[unit->owner] < 1 ||
         war_sim_player_gold(sim, unit->owner) < 1) {
-        unit->order = WAR_ORDER_IDLE;
         unit->target_ref = 0;
+        pop_unit_queued_order(sim, unit);
         return;
     }
     deduct_player_gold(sim, unit->owner, 1);
     sim->lumber[unit->owner] -= 1;
     if (target->hp + 8u >= max_hp) {
         target->hp = max_hp;
-        unit->order = WAR_ORDER_IDLE;
         unit->target_ref = 0;
+        pop_unit_queued_order(sim, unit);
     } else {
         target->hp = (uint16_t)(target->hp + 8u);
     }
@@ -2607,16 +2635,16 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
     }
     if (unit->order == WAR_ORDER_REPAIR) {
         if (unit->target_ref == 0 || unit->target_ref > WAR_SIM_MAX_UNITS) {
-            unit->order = WAR_ORDER_IDLE;
             unit->target_ref = 0;
+            pop_unit_queued_order(sim, unit);
             return;
         }
         target = &sim->units[unit->target_ref - 1];
         if (!target->active || !war_sim_is_building(target) ||
             target->owner != unit->owner ||
             target->type == WAR_SIM_GOLD_MINE_TYPE) {
-            unit->order = WAR_ORDER_IDLE;
             unit->target_ref = 0;
+            pop_unit_queued_order(sim, unit);
             return;
         }
         unit->dest_x = target->tx;
@@ -2633,17 +2661,17 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
 
         if (building || !war_sim_is_caster(unit->type) ||
             !war_sim_can_cast_spell(sim, unit, unit->spell_id)) {
-            unit->order = WAR_ORDER_IDLE;
             unit->target_ref = 0;
             unit->spell_id = 0;
+            pop_unit_queued_order(sim, unit);
             return;
         }
         if (war_sim_spell_targets_unit(unit->spell_id)) {
             if (unit->target_ref == 0 || unit->target_ref > WAR_SIM_MAX_UNITS ||
                 !sim->units[unit->target_ref - 1].active) {
-                unit->order = WAR_ORDER_IDLE;
                 unit->target_ref = 0;
                 unit->spell_id = 0;
+                pop_unit_queued_order(sim, unit);
                 return;
             }
             tx_goal = sim->units[unit->target_ref - 1].tx;
@@ -2656,9 +2684,9 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
             face_toward(unit, tx_goal - unit->tx, ty_goal - unit->ty);
             cast_spell_execute(sim, unit, unit->spell_id, (int16_t)tx_goal,
                                (int16_t)ty_goal, unit->target_ref);
-            unit->order = WAR_ORDER_IDLE;
             unit->target_ref = 0;
             unit->spell_id = 0;
+            pop_unit_queued_order(sim, unit);
             return;
         }
     }
@@ -2695,13 +2723,14 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                 unit->target_ref = (uint16_t)(best + 1);
             } else {
                 if (move_toward_dest(sim, unit, blocked)) {
-                    unit->order = WAR_ORDER_IDLE;
+                    pop_unit_queued_order(sim, unit);
                 }
                 return;
             }
         }
         if (unit->target_ref == 0 || unit->target_ref > WAR_SIM_MAX_UNITS) {
-            unit->order = WAR_ORDER_IDLE;
+            unit->target_ref = 0;
+            pop_unit_queued_order(sim, unit);
             return;
         }
         target = &sim->units[unit->target_ref - 1];
@@ -2709,8 +2738,8 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
             target->type == WAR_SIM_CORPSE_TYPE ||
             (target->invis_ticks > 0 &&
              !war_sim_are_allies(sim, unit->owner, target->owner))) {
-            unit->order = WAR_ORDER_IDLE;
             unit->target_ref = 0;
+            pop_unit_queued_order(sim, unit);
             return;
         }
         nearest_footprint_tile(target, unit->tx, unit->ty, &cx, &cy);
@@ -2780,8 +2809,8 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                     }
                 }
                 if (!target->active) {
-                    unit->order = WAR_ORDER_IDLE;
                     unit->target_ref = 0;
+                    pop_unit_queued_order(sim, unit);
                 }
                 unit->attack_cooldown = cd;
             }
@@ -2807,14 +2836,14 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
         } else if (unit->order == WAR_ORDER_SPELL) {
             cast_spell_execute(sim, unit, unit->spell_id, unit->dest_x,
                                unit->dest_y, unit->target_ref);
-            unit->order = WAR_ORDER_IDLE;
             unit->target_ref = 0;
             unit->spell_id = 0;
+            pop_unit_queued_order(sim, unit);
         } else if (unit->order == WAR_ORDER_ATTACK &&
                    unit->target_ref == 0) {
-            unit->order = WAR_ORDER_IDLE;
+            pop_unit_queued_order(sim, unit);
         } else if (unit->order == WAR_ORDER_MOVE) {
-            unit->order = WAR_ORDER_IDLE;
+            pop_unit_queued_order(sim, unit);
         }
     }
 }
@@ -2950,6 +2979,263 @@ int war_sim_unit_cast(WarSim *sim, WarSimUnit *caster, uint8_t spell_id,
     return 1;
 }
 
+static void clear_unit_queue(WarSimUnit *unit)
+{
+    if (!unit) {
+        return;
+    }
+    unit->order_queue_count = 0;
+}
+
+static void enqueue_unit_order(WarSimUnit *unit, uint8_t order, int16_t x,
+                               int16_t y, uint16_t target_ref)
+{
+    int idx;
+
+    if (!unit || unit->order_queue_count >= WAR_SIM_ORDER_QUEUE_CAP) {
+        return;
+    }
+    idx = unit->order_queue_count++;
+    unit->order_queue[idx].order = order;
+    unit->order_queue[idx].x = x;
+    unit->order_queue[idx].y = y;
+    unit->order_queue[idx].target_ref = target_ref;
+}
+
+static int apply_unit_order(WarSim *sim, WarSimUnit *unit, uint8_t order,
+                            int16_t x, int16_t y, uint16_t target_ref,
+                            unsigned char move_claimed[WAR_GRID_SIDE][WAR_GRID_SIDE])
+{
+    if (!sim || !unit || !unit->active) {
+        return 0;
+    }
+    if ((order == WAR_ORDER_HARVEST || order == WAR_ORDER_RETURN ||
+         order == WAR_ORDER_REPAIR) &&
+        !is_gold_worker(unit)) {
+        return 0;
+    }
+    if (order == WAR_ORDER_REPAIR) {
+        WarSimUnit *target = NULL;
+
+        if (target_ref != 0 && target_ref <= WAR_SIM_MAX_UNITS) {
+            target = &sim->units[target_ref - 1];
+        } else {
+            int j;
+
+            for (j = 0; j < sim->count; j++) {
+                WarSimUnit *cand = &sim->units[j];
+                int uw;
+                int uh;
+
+                if (!cand->active || !war_sim_is_building(cand) ||
+                    cand->owner != unit->owner ||
+                    cand->type == WAR_SIM_GOLD_MINE_TYPE) {
+                    continue;
+                }
+                war_sim_unit_footprint(cand->type, &uw, &uh);
+                if (x >= cand->tx && x < cand->tx + uw &&
+                    y >= cand->ty && y < cand->ty + uh) {
+                    target = cand;
+                    break;
+                }
+            }
+        }
+        if (!target || !target->active || !war_sim_is_building(target) ||
+            target->owner != unit->owner ||
+            target->type == WAR_SIM_GOLD_MINE_TYPE ||
+            target->hp >= war_sim_unit_max_hp(target->type)) {
+            return 0;
+        }
+        unit->order = WAR_ORDER_REPAIR;
+        unit->dest_x = target->tx;
+        unit->dest_y = target->ty;
+        unit->target_ref = (uint16_t)(target - sim->units + 1);
+        unit->harvest_flags = WAR_HARVEST_NONE;
+        unit->harvest_x = 0;
+        unit->harvest_y = 0;
+        unit->work_ticks = 0;
+        return 1;
+    }
+    if (order == WAR_ORDER_SPELL) {
+        uint8_t spell_id = (uint8_t)((target_ref >> 8) & 0xffu);
+        uint16_t unit_ref = (uint16_t)(target_ref & 0xffu);
+        uint8_t cost = war_sim_spell_mana_cost(spell_id);
+
+        if (war_sim_is_building(unit) || !war_sim_is_caster(unit->type) ||
+            !war_sim_can_cast_spell(sim, unit, spell_id) ||
+            unit->mana < cost) {
+            return 0;
+        }
+        if (!war_sim_spell_is_targeted(spell_id) || spell_id == 0x12) {
+            cast_spell_execute(sim, unit, spell_id, x, y, unit_ref);
+            return 0;
+        }
+        if (war_sim_spell_targets_unit(spell_id)) {
+            if (unit_ref == 0 || unit_ref > WAR_SIM_MAX_UNITS ||
+                !sim->units[unit_ref - 1].active ||
+                war_sim_is_building(&sim->units[unit_ref - 1]) ||
+                sim->units[unit_ref - 1].type == WAR_SIM_CORPSE_TYPE) {
+                return 0;
+            }
+            if (spell_id != 0x11 &&
+                sim->units[unit_ref - 1].owner != unit->owner) {
+                return 0;
+            }
+            x = sim->units[unit_ref - 1].tx;
+            y = sim->units[unit_ref - 1].ty;
+        }
+        unit->order = WAR_ORDER_SPELL;
+        unit->spell_id = spell_id;
+        unit->target_ref = unit_ref;
+        unit->dest_x = x;
+        unit->dest_y = y;
+        unit->harvest_flags = WAR_HARVEST_NONE;
+        unit->harvest_x = 0;
+        unit->harvest_y = 0;
+        return 1;
+    }
+    if (war_sim_is_building(unit) && order == WAR_ORDER_MOVE) {
+        unit->order = WAR_ORDER_IDLE;
+        unit->dest_x = unit->tx;
+        unit->dest_y = unit->ty;
+        unit->target_ref = 0;
+        return 1;
+    }
+    if (order == WAR_ORDER_HARVEST) {
+        WarSimUnit *mine = find_gold_mine_ref(sim, target_ref);
+
+        if (!mine && target_ref == 0) {
+            mine = find_gold_mine(sim, x, y);
+        }
+        if (mine && mine->gold > 0) {
+            unit->dest_x = (int16_t)(mine->tx + 1);
+            unit->dest_y = (int16_t)(mine->ty + 2);
+            unit->order = WAR_ORDER_HARVEST;
+            unit->target_ref = (uint16_t)(mine - sim->units + 1);
+            unit->harvest_flags = WAR_HARVEST_GOLD;
+            unit->harvest_x = (int16_t)(mine->tx + 1);
+            unit->harvest_y = (int16_t)(mine->ty + 2);
+            unit->attack_cooldown = 0;
+            unit->work_ticks = WAR_SIM_HARVEST_TICKS;
+            return 1;
+        }
+        {
+            int nx = x;
+            int ny = y;
+
+            if (is_tree_tile(sim, nx, ny) ||
+                find_nearest_tree_for(sim, unit, nx, ny, &nx, &ny)) {
+                unit->dest_x = (int16_t)nx;
+                unit->dest_y = (int16_t)ny;
+                unit->order = WAR_ORDER_HARVEST;
+                unit->target_ref = 0;
+                unit->harvest_flags = WAR_HARVEST_LUMBER;
+                unit->harvest_x = (int16_t)nx;
+                unit->harvest_y = (int16_t)ny;
+                unit->attack_cooldown = 0;
+                unit->work_ticks = WAR_SIM_CHOP_TICKS;
+                return 1;
+            }
+        }
+        unit->order = WAR_ORDER_IDLE;
+        unit->dest_x = unit->tx;
+        unit->dest_y = unit->ty;
+        unit->target_ref = 0;
+        unit->harvest_flags = WAR_HARVEST_NONE;
+        unit->harvest_x = 0;
+        unit->harvest_y = 0;
+        return 0;
+    }
+    if (order == WAR_ORDER_RETURN) {
+        WarSimUnit *depot;
+        int dx;
+        int dy;
+
+        if (unit->carry == 0) {
+            unit->order = WAR_ORDER_IDLE;
+            unit->dest_x = unit->tx;
+            unit->dest_y = unit->ty;
+            unit->target_ref = 0;
+            unit->harvest_flags = WAR_HARVEST_NONE;
+            return 0;
+        }
+        depot = find_depot(sim, unit);
+        if (!depot) {
+            unit->order = WAR_ORDER_IDLE;
+            return 0;
+        }
+        nearest_footprint_tile(depot, unit->tx, unit->ty, &dx, &dy);
+        unit->dest_x = (int16_t)dx;
+        unit->dest_y = (int16_t)dy;
+        unit->order = WAR_ORDER_RETURN;
+        unit->attack_cooldown = 0;
+        unit->work_ticks = 0;
+        return 1;
+    }
+    if (target_ref != 0 && target_ref <= WAR_SIM_MAX_UNITS) {
+        WarSimUnit *target = &sim->units[target_ref - 1];
+
+        if (!target->active ||
+            (order == WAR_ORDER_ATTACK && is_gold_mine(target))) {
+            return 0;
+        }
+        x = target->tx;
+        y = target->ty;
+    } else if (order == WAR_ORDER_MOVE && move_claimed) {
+        int gx = x;
+        int gy = y;
+
+        nearest_free_goal(move_claimed, x, y, &gx, &gy);
+        if (gx >= 0 && gx < WAR_GRID_SIDE && gy >= 0 && gy < WAR_GRID_SIDE) {
+            move_claimed[gy][gx] = 1;
+        }
+        unit->dest_x = (int16_t)gx;
+        unit->dest_y = (int16_t)gy;
+        unit->order = order;
+        unit->target_ref = 0;
+        unit->harvest_flags = WAR_HARVEST_NONE;
+        unit->harvest_x = 0;
+        unit->harvest_y = 0;
+        unit->attack_cooldown = 0;
+        return 1;
+    }
+    unit->dest_x = x;
+    unit->dest_y = y;
+    unit->order = order;
+    unit->target_ref = order == WAR_ORDER_ATTACK ? target_ref : 0;
+    unit->harvest_flags = WAR_HARVEST_NONE;
+    unit->harvest_x = 0;
+    unit->harvest_y = 0;
+    unit->attack_cooldown = 0;
+    return 1;
+}
+
+static int pop_unit_queued_order(WarSim *sim, WarSimUnit *unit)
+{
+    if (!sim || !unit) {
+        return 0;
+    }
+    while (unit->order_queue_count > 0) {
+        uint8_t next_order = unit->order_queue[0].order;
+        int16_t nx = unit->order_queue[0].x;
+        int16_t ny = unit->order_queue[0].y;
+        uint16_t nref = unit->order_queue[0].target_ref;
+        int k;
+
+        for (k = 1; k < (int)unit->order_queue_count; k++) {
+            unit->order_queue[k - 1] = unit->order_queue[k];
+        }
+        unit->order_queue_count--;
+        if (apply_unit_order(sim, unit, next_order, nx, ny, nref, NULL)) {
+            return 1;
+        }
+    }
+    unit->order = WAR_ORDER_IDLE;
+    unit->target_ref = 0;
+    unit->spell_id = 0;
+    return 0;
+}
+
 static void order_selected_units(WarSim *sim, const uint16_t *indices,
                                  int count, int16_t x, int16_t y,
                                  uint16_t target_ref, uint8_t order)
@@ -2957,8 +3243,10 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
     unsigned char move_claimed[WAR_GRID_SIDE][WAR_GRID_SIDE];
     int move_claimed_ready = 0;
     WarSimUnit *batch_building = NULL;
+    int queued = (order & WAR_ORDER_QUEUE_FLAG) != 0;
     int i;
 
+    order = (uint8_t)(order & (uint8_t)~WAR_ORDER_QUEUE_FLAG);
     if (!sim || !indices || count <= 0 ||
         (order != WAR_ORDER_STOP && order != WAR_ORDER_MOVE &&
          order != WAR_ORDER_ATTACK && order != WAR_ORDER_TRAIN &&
@@ -3128,243 +3416,57 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
                 !war_sim_can_build_type(sim, unit->owner, type)) {
                 continue;
             }
-            if (batch_building) {
-                unit->order = WAR_ORDER_REPAIR;
-                unit->dest_x = batch_building->tx;
-                unit->dest_y = batch_building->ty;
-                unit->target_ref = (uint16_t)(batch_building - sim->units + 1);
-                unit->harvest_flags = WAR_HARVEST_NONE;
-                unit->harvest_x = 0;
-                unit->harvest_y = 0;
-                unit->work_ticks = 0;
-                continue;
-            }
-            cost = war_sim_gold_cost(type);
-            lumber_cost = war_sim_lumber_cost(type);
-            if (war_sim_player_gold(sim, unit->owner) < cost ||
-                (lumber_cost > 0 &&
-                 (unit->owner >= 5 ||
-                  sim->lumber[unit->owner] < lumber_cost))) {
-                continue;
-            }
-            {
-                WarSimUnit *building_unit = spawn_building_at_set(
-                    sim, type, unit->owner, x, y, unit, indices, count);
-
-                if (!building_unit) {
+            if (!batch_building) {
+                cost = war_sim_gold_cost(type);
+                lumber_cost = war_sim_lumber_cost(type);
+                if (war_sim_player_gold(sim, unit->owner) < cost ||
+                    (lumber_cost > 0 &&
+                     (unit->owner >= 5 ||
+                      sim->lumber[unit->owner] < lumber_cost))) {
                     continue;
                 }
-                batch_building = building_unit;
+                batch_building = spawn_building_at_set(
+                    sim, type, unit->owner, x, y, unit, indices, count);
+                if (!batch_building) {
+                    continue;
+                }
                 deduct_player_gold(sim, unit->owner, cost);
                 if (lumber_cost > 0) {
                     sim->lumber[unit->owner] -= lumber_cost;
                 }
                 emit_sound(sim, WAR_SND_BLDG_PLACE, type, unit->owner, x, y);
-                unit->order = WAR_ORDER_REPAIR;
-                unit->dest_x = building_unit->tx;
-                unit->dest_y = building_unit->ty;
-                unit->target_ref = (uint16_t)(building_unit - sim->units + 1);
-                unit->harvest_flags = WAR_HARVEST_NONE;
-                unit->harvest_x = 0;
-                unit->harvest_y = 0;
-                unit->work_ticks = 0;
             }
-            continue;
-        }
-        if (order == WAR_ORDER_REPAIR) {
-            WarSimUnit *target = NULL;
+            {
+                uint16_t b_ref = (uint16_t)(batch_building - sim->units + 1);
 
-            if (!is_gold_worker(unit)) {
-                continue;
-            }
-            if (target_ref != 0 && target_ref <= WAR_SIM_MAX_UNITS) {
-                target = &sim->units[target_ref - 1];
-            } else {
-                int j;
-
-                for (j = 0; j < sim->count; j++) {
-                    WarSimUnit *cand = &sim->units[j];
-                    int uw;
-                    int uh;
-
-                    if (!cand->active || !war_sim_is_building(cand) ||
-                        cand->owner != unit->owner ||
-                        cand->type == WAR_SIM_GOLD_MINE_TYPE) {
-                        continue;
-                    }
-                    war_sim_unit_footprint(cand->type, &uw, &uh);
-                    if (x >= cand->tx && x < cand->tx + uw &&
-                        y >= cand->ty && y < cand->ty + uh) {
-                        target = cand;
-                        break;
-                    }
+                if (queued && unit->order != WAR_ORDER_IDLE) {
+                    enqueue_unit_order(unit, WAR_ORDER_REPAIR,
+                                       batch_building->tx, batch_building->ty,
+                                       b_ref);
+                } else {
+                    clear_unit_queue(unit);
+                    apply_unit_order(sim, unit, WAR_ORDER_REPAIR,
+                                     batch_building->tx, batch_building->ty,
+                                     b_ref, NULL);
                 }
             }
-            if (!target || !target->active || !war_sim_is_building(target) ||
-                target->owner != unit->owner ||
-                target->type == WAR_SIM_GOLD_MINE_TYPE) {
-                continue;
-            }
-            unit->order = WAR_ORDER_REPAIR;
-            unit->dest_x = target->tx;
-            unit->dest_y = target->ty;
-            unit->target_ref = (uint16_t)(target - sim->units + 1);
-            unit->harvest_flags = WAR_HARVEST_NONE;
-            unit->harvest_x = 0;
-            unit->harvest_y = 0;
-            continue;
-        }
-        if (order == WAR_ORDER_SPELL) {
-            uint8_t spell_id = (uint8_t)((target_ref >> 8) & 0xffu);
-            uint16_t unit_ref = (uint16_t)(target_ref & 0xffu);
-            uint8_t cost = war_sim_spell_mana_cost(spell_id);
-
-            if (war_sim_is_building(unit) || !war_sim_is_caster(unit->type) ||
-                !war_sim_can_cast_spell(sim, unit, spell_id) ||
-                unit->mana < cost) {
-                continue;
-            }
-            if (!war_sim_spell_is_targeted(spell_id) || spell_id == 0x12) {
-                cast_spell_execute(sim, unit, spell_id, x, y, unit_ref);
-                continue;
-            }
-            if (war_sim_spell_targets_unit(spell_id)) {
-                if (unit_ref == 0 || unit_ref > WAR_SIM_MAX_UNITS ||
-                    !sim->units[unit_ref - 1].active ||
-                    war_sim_is_building(&sim->units[unit_ref - 1]) ||
-                    sim->units[unit_ref - 1].type == WAR_SIM_CORPSE_TYPE) {
-                    continue;
-                }
-                if (spell_id != 0x11 &&
-                    sim->units[unit_ref - 1].owner != unit->owner) {
-                    continue;
-                }
-                x = sim->units[unit_ref - 1].tx;
-                y = sim->units[unit_ref - 1].ty;
-            }
-            unit->order = WAR_ORDER_SPELL;
-            unit->spell_id = spell_id;
-            unit->target_ref = unit_ref;
-            unit->dest_x = x;
-            unit->dest_y = y;
-            unit->harvest_flags = WAR_HARVEST_NONE;
-            unit->harvest_x = 0;
-            unit->harvest_y = 0;
             continue;
         }
         if (order == WAR_ORDER_STOP) {
+            clear_unit_queue(unit);
             unit->order = WAR_ORDER_STOP;
             unit->harvest_flags = WAR_HARVEST_NONE;
             unit->harvest_x = 0;
             unit->harvest_y = 0;
             continue;
         }
-        if (war_sim_is_building(unit) && order == WAR_ORDER_MOVE) {
-            unit->order = WAR_ORDER_IDLE;
-            unit->dest_x = unit->tx;
-            unit->dest_y = unit->ty;
-            unit->target_ref = 0;
+        if (queued && unit->order != WAR_ORDER_IDLE) {
+            enqueue_unit_order(unit, order, x, y, target_ref);
             continue;
         }
-        if (order == WAR_ORDER_HARVEST) {
-            WarSimUnit *mine = find_gold_mine_ref(sim, target_ref);
-
-            if (!mine && target_ref == 0) {
-                mine = find_gold_mine(sim, x, y);
-            }
-            if (mine) {
-                unit->dest_x = (int16_t)(mine->tx + 1);
-                unit->dest_y = (int16_t)(mine->ty + 2);
-                unit->order = WAR_ORDER_HARVEST;
-                unit->target_ref = (uint16_t)(mine - sim->units + 1);
-                unit->harvest_flags = WAR_HARVEST_GOLD;
-                unit->harvest_x = (int16_t)(mine->tx + 1);
-                unit->harvest_y = (int16_t)(mine->ty + 2);
-                unit->attack_cooldown = 0;
-                unit->work_ticks = WAR_SIM_HARVEST_TICKS;
-            } else if (is_tree_tile(sim, x, y)) {
-                unit->dest_x = x;
-                unit->dest_y = y;
-                unit->order = WAR_ORDER_HARVEST;
-                unit->target_ref = 0;
-                unit->harvest_flags = WAR_HARVEST_LUMBER;
-                unit->harvest_x = x;
-                unit->harvest_y = y;
-                unit->attack_cooldown = 0;
-                unit->work_ticks = WAR_SIM_CHOP_TICKS;
-            } else {
-                unit->order = WAR_ORDER_IDLE;
-                unit->dest_x = unit->tx;
-                unit->dest_y = unit->ty;
-                unit->target_ref = 0;
-                unit->harvest_flags = WAR_HARVEST_NONE;
-                unit->harvest_x = 0;
-                unit->harvest_y = 0;
-            }
-            continue;
-        }
-        if (order == WAR_ORDER_RETURN) {
-            WarSimUnit *depot;
-
-            if (unit->carry == 0) {
-                unit->order = WAR_ORDER_IDLE;
-                unit->dest_x = unit->tx;
-                unit->dest_y = unit->ty;
-                unit->target_ref = 0;
-                unit->harvest_flags = WAR_HARVEST_NONE;
-                continue;
-            }
-            depot = find_depot(sim, unit);
-            if (!depot) {
-                unit->order = WAR_ORDER_IDLE;
-                continue;
-            }
-            {
-                int dx;
-                int dy;
-
-                nearest_footprint_tile(depot, unit->tx, unit->ty, &dx, &dy);
-                unit->dest_x = (int16_t)dx;
-                unit->dest_y = (int16_t)dy;
-            }
-            unit->order = WAR_ORDER_RETURN;
-            unit->attack_cooldown = 0;
-            unit->work_ticks = 0;
-            continue;
-        }
-        if (target_ref != 0 && target_ref <= WAR_SIM_MAX_UNITS) {
-            WarSimUnit *target = &sim->units[target_ref - 1];
-            if (order == WAR_ORDER_ATTACK && is_gold_mine(target)) {
-                continue;
-            }
-            x = target->tx;
-            y = target->ty;
-        } else if (order == WAR_ORDER_MOVE && move_claimed_ready) {
-            int gx = x;
-            int gy = y;
-
-            nearest_free_goal(move_claimed, x, y, &gx, &gy);
-            if (gx >= 0 && gx < WAR_GRID_SIDE && gy >= 0 && gy < WAR_GRID_SIDE) {
-                move_claimed[gy][gx] = 1;
-            }
-            unit->dest_x = (int16_t)gx;
-            unit->dest_y = (int16_t)gy;
-            unit->order = order;
-            unit->target_ref = 0;
-            unit->harvest_flags = WAR_HARVEST_NONE;
-            unit->harvest_x = 0;
-            unit->harvest_y = 0;
-            unit->attack_cooldown = 0;
-            continue;
-        }
-        unit->dest_x = x;
-        unit->dest_y = y;
-        unit->order = order;
-        unit->target_ref = order == WAR_ORDER_ATTACK ? target_ref : 0;
-        unit->harvest_flags = WAR_HARVEST_NONE;
-        unit->harvest_x = 0;
-        unit->harvest_y = 0;
-        unit->attack_cooldown = 0;
+        clear_unit_queue(unit);
+        apply_unit_order(sim, unit, order, x, y, target_ref,
+                         move_claimed_ready ? move_claimed : NULL);
     }
 }
 

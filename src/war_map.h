@@ -60,6 +60,8 @@ void war_terrain_place_road(WarTerrain *terrain, int tx, int ty);
 void war_terrain_place_wall(WarTerrain *terrain, int tx, int ty);
 void war_terrain_render(SDL_Renderer *renderer, const WarTerrain *terrain,
                         int scroll_x, int scroll_y);
+void war_terrain_render_px(SDL_Renderer *renderer, const WarTerrain *terrain,
+                           int scroll_px, int scroll_py);
 int war_scenario_units_parse(WarScenarioUnits *out,
                              const unsigned char *scenario,
                              size_t scenario_size, int custom);

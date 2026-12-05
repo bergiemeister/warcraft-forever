@@ -226,10 +226,8 @@ int war_gameplay_find_lumber_tile(const WarGameplay *gameplay, int x, int y,
     if (!session->terrain_ready) {
         return 0;
     }
-    tx = (x - WAR_GAMEPLAY_VIEW_X) / (WAR_GAMEPLAY_VIEW_W / 15) +
-         session->scroll_x;
-    ty = (y - WAR_GAMEPLAY_VIEW_Y) / (WAR_GAMEPLAY_VIEW_H / 11) +
-         session->scroll_y;
+    tx = ((x - WAR_GAMEPLAY_VIEW_X) / 2 + war_session_view_px_x(session)) / 16;
+    ty = ((y - WAR_GAMEPLAY_VIEW_Y) / 2 + war_session_view_px_y(session)) / 16;
     if (!war_fog_visible(&session->fog, tx, ty, session->fog_owner) ||
         !war_terrain_is_tree(&session->terrain, tx, ty)) {
         return 0;
@@ -342,7 +340,7 @@ static int all_selected_buildings(const WarSession *session)
 }
 
 static void issue_order(WarGameplay *gameplay, int x, int y,
-                        uint8_t forced_order)
+                        uint8_t forced_order, int queued)
 {
     WarSession *session;
     int target;
@@ -404,7 +402,9 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
             }
             encoded = (uint16_t)(encoded | (uint16_t)(hit + 1));
         }
-        war_session_order_click(session, x, y, encoded, WAR_ORDER_SPELL);
+        war_session_order_click(
+            session, x, y, encoded,
+            (uint8_t)(WAR_ORDER_SPELL | (queued ? WAR_ORDER_QUEUE_FLAG : 0u)));
         gameplay->pending_order = 0;
         return;
     }
@@ -436,21 +436,39 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
         gameplay->pending_order = 0;
         return;
     }
+    if (queued) {
+        if (forced_order == 0) {
+            forced_order = target >= 0 ? WAR_ORDER_ATTACK : WAR_ORDER_MOVE;
+        }
+        forced_order = (uint8_t)(forced_order | WAR_ORDER_QUEUE_FLAG);
+    }
     war_session_order_click(session, x, y,
                             target >= 0 ? (uint16_t)(target + 1) : 0,
                             forced_order);
     gameplay->pending_order = 0;
 }
 
+void war_gameplay_issue_order_ex(WarGameplay *gameplay, int x, int y,
+                                 int queued)
+{
+    issue_order(gameplay, x, y, 0, queued);
+}
+
 void war_gameplay_issue_order(WarGameplay *gameplay, int x, int y)
 {
-    issue_order(gameplay, x, y, 0);
+    issue_order(gameplay, x, y, 0, 0);
+}
+
+void war_gameplay_issue_order_forced_ex(WarGameplay *gameplay, int x, int y,
+                                        uint8_t order, int queued)
+{
+    issue_order(gameplay, x, y, order, queued);
 }
 
 void war_gameplay_issue_order_forced(WarGameplay *gameplay, int x, int y,
                                      uint8_t order)
 {
-    issue_order(gameplay, x, y, order);
+    issue_order(gameplay, x, y, order, 0);
 }
 
 int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
@@ -490,6 +508,42 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
     }
     if (button->kind == WAR_COMMAND_TRAIN && button->arg < 0x20 &&
         war_sim_is_building(unit)) {
+        uint32_t gcost = war_sim_gold_cost(button->arg);
+        uint32_t lcost = war_sim_lumber_cost(button->arg);
+        int used_food = war_sim_player_used_food(&session->sim, unit->owner);
+        int cap_food = war_sim_player_food(&session->sim, unit->owner);
+        int raw_food = war_sim_player_raw_food(&session->sim, unit->owner);
+
+        if (used_food >= cap_food) {
+            if (session->sim.pop_limit > 0 && raw_food >= (int)session->sim.pop_limit &&
+                used_food >= (int)session->sim.pop_limit) {
+                war_gameplay_set_status_notice(gameplay,
+                                               "population limit reached", slot);
+            } else {
+                war_gameplay_set_status_notice(
+                    gameplay, "not enough food - build more farms", slot);
+            }
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+            }
+            return 1;
+        }
+        if (war_sim_player_gold(&session->sim, unit->owner) < gcost) {
+            war_gameplay_set_status_notice(gameplay, "not enough gold", slot);
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+            }
+            return 1;
+        }
+        if (lcost > 0 &&
+            (unit->owner >= 5 || session->sim.lumber[unit->owner] < lcost)) {
+            war_gameplay_set_status_notice(gameplay, "not enough lumber", slot);
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+            }
+            return 1;
+        }
+        war_gameplay_set_status_notice(gameplay, NULL, -1);
         if (!war_packet_enqueue_order(&session->packets, button->arg, 0, 0,
                                       WAR_ORDER_TRAIN)) {
             return 1;
@@ -500,6 +554,18 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         return 1;
     }
     if (button->kind == WAR_COMMAND_RESEARCH && war_sim_is_building(unit)) {
+        uint32_t gcost = war_sim_research_gold_cost(&session->sim, unit->owner,
+                                                    button->arg);
+
+        if (gcost > 0 &&
+            war_sim_player_gold(&session->sim, unit->owner) < gcost) {
+            war_gameplay_set_status_notice(gameplay, "not enough gold", slot);
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+            }
+            return 1;
+        }
+        war_gameplay_set_status_notice(gameplay, NULL, -1);
         if (!war_packet_enqueue_order(&session->packets, button->arg, 0, 0,
                                       WAR_ORDER_RESEARCH)) {
             return 1;
@@ -542,6 +608,11 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         uint8_t cost = war_sim_spell_mana_cost(button->arg);
 
         if (unit->mana < cost) {
+            char mbuf[64];
+
+            snprintf(mbuf, sizeof(mbuf), "not enough mana (%u)",
+                     (unsigned)cost);
+            war_gameplay_set_status_notice(gameplay, mbuf, slot);
             if (session->war) {
                 war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
             }
@@ -563,6 +634,32 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         return 1;
     }
     if (war_controls_target_command(button->kind)) {
+        if ((button->kind == WAR_COMMAND_BUILD &&
+             button->arg >= 0x20 && button->arg <= 0x31) ||
+            button->kind == WAR_COMMAND_ROAD ||
+            button->kind == WAR_COMMAND_WALL) {
+            uint32_t gcost = war_sim_gold_cost(button->arg);
+            uint32_t lcost = war_sim_lumber_cost(button->arg);
+
+            if (war_sim_player_gold(&session->sim, unit->owner) < gcost) {
+                war_gameplay_set_status_notice(gameplay, "not enough gold",
+                                               slot);
+                if (session->war) {
+                    war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+                }
+                return 1;
+            }
+            if (lcost > 0 && (unit->owner >= 5 ||
+                              session->sim.lumber[unit->owner] < lcost)) {
+                war_gameplay_set_status_notice(gameplay, "not enough lumber",
+                                               slot);
+                if (session->war) {
+                    war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+                }
+                return 1;
+            }
+        }
+        war_gameplay_set_status_notice(gameplay, NULL, -1);
         war_controls_begin(&gameplay->controls, gameplay, button->kind,
                            button->arg);
         return 1;
