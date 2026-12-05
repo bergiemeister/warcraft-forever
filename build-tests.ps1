@@ -17,8 +17,8 @@ if (-not (Test-Path -LiteralPath $gcc)) {
 }
 
 if (-not $DataDir) {
-    $devCandidate = Join-Path $here "..\coop-anything\local\test-install\menu-check\WARCRAFT"
-    $betaCandidate = Join-Path $here "..\Beta-Test-v0.1"
+    $devCandidate = Join-Path $here "..\..\coop-anything\local\test-install\menu-check\WARCRAFT"
+    $betaCandidate = Join-Path $here "..\..\Beta\Beta-Test-v0.1.1"
     if (Test-Path -LiteralPath (Join-Path $devCandidate "DATA\DATA.WAR")) {
         $DataDir = $devCandidate
     } elseif (Test-Path -LiteralPath (Join-Path $betaCandidate "DATA\DATA.WAR")) {
