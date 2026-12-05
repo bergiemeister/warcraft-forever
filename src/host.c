@@ -4177,10 +4177,13 @@ static void apply_campaign_transition(WarSession *session, int *session_active,
     }
     fprintf(stderr, "campaign continue: result=%u from=%04x to=%04x\n",
             result, campaign_state.scenario, next);
+    war_gameplay_leave(&gameplay);
+    war_session_shutdown(session);
+    reset_sim_clock();
+    *session_active = 0;
+    *coop_active = 0;
     if (next == 0) {
-        war_session_shutdown(session);
-        *session_active = 0;
-        *coop_active = 0;
+        campaign_state.active = 0;
         campaign_state.complete = 0;
         fprintf(stderr, "campaign return: menu\n");
         return;
@@ -5499,6 +5502,7 @@ static int is_gameplay_ui_state(UiState state)
     return state != UI_STATE_GAME_MENU &&
            state != UI_STATE_GAME_DEBUG &&
            state != UI_STATE_GAME_HELP &&
+           state != UI_STATE_MISSION_OBJECTIVES &&
            state != UI_STATE_MISSION_VICTORY_DIALOG &&
            state != UI_STATE_MISSION_DEFEAT_DIALOG &&
            state != UI_STATE_END_SCREEN &&
@@ -8072,7 +8076,6 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_MISSION_VICTORY_DIALOG &&
                        code == 2) {
                 campaign_state.pending = 0;
-                last_mission_result = WAR_MISSION_NONE;
                 ui_state = UI_STATE_MAIN;
                 if (session_active && is_gameplay_ui_state(ui_state)) {
                     war_gameplay_render(renderer, &gameplay);
