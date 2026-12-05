@@ -138,8 +138,14 @@ int war_controls_build_placement_valid(const WarControls *controls,
             ignore = sel;
         }
     }
-    if (!war_sim_can_place_building_for(&session->sim, check_type, tile_x,
-                                        tile_y, ignore)) {
+    if (check_type != 0x33u && session->sim.selected_count > 0) {
+        if (!war_sim_can_place_building_for_set(
+                &session->sim, check_type, tile_x, tile_y,
+                session->sim.selected, session->sim.selected_count)) {
+            return 0;
+        }
+    } else if (!war_sim_can_place_building_for(&session->sim, check_type,
+                                               tile_x, tile_y, ignore)) {
         return 0;
     }
     for (ty = tile_y; ty < tile_y + height; ty++) {

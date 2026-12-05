@@ -5165,6 +5165,177 @@ int main(int argc, char **argv)
                 }
                 war_session_shutdown(&coop_m);
             }
+
+            /* 9. Mission 1 victory requires 6 completed farms + 1 barracks */
+            {
+                WarMission m1;
+                WarSim msim;
+
+                war_sim_init(&msim, 1);
+                war_mission_init(&m1, WAR_OBJECTIVE_SURVIVE, 0, 500);
+                msim.count = 8;
+                msim.units[0].active = 1;
+                msim.units[0].owner = 0;
+                msim.units[0].type = WAR_SIM_TOWN_HALL_TYPE;
+                for (k = 1; k <= 6; k++) {
+                    msim.units[k].active = 1;
+                    msim.units[k].owner = 0;
+                    msim.units[k].type = 0x20;
+                }
+                msim.units[7].active = 1;
+                msim.units[7].owner = 0;
+                msim.units[7].type = 0x22;
+                msim.units[6].under_construction = 1;
+                if (!check(war_mission_check(&m1, &msim) == WAR_MISSION_NONE,
+                           "mission 1 pending while 6th farm is under construction")) {
+                    free(war);
+                    return 1;
+                }
+                msim.units[6].under_construction = 0;
+                if (!check(war_mission_check(&m1, &msim) == WAR_MISSION_VICTORY,
+                           "mission 1 victory with 6 farms and 1 barracks")) {
+                    free(war);
+                    return 1;
+                }
+            }
+
+            /* 10. Missions 4 (0x7d), 6 (0x82), 8 (0x86) objective variants */
+            {
+                WarMission mx;
+                WarSim msim;
+                uint16_t flags[WAR_MAP_TILES];
+
+                memset(flags, 0, sizeof(flags));
+                flags[3 * 64 + 54] = 0x0020u;
+                war_sim_init(&msim, 1);
+                msim.terrain_flags = flags;
+                msim.count = 2;
+                msim.units[0].active = 1;
+                msim.units[0].owner = 0;
+                msim.units[0].type = 0;
+                msim.units[0].tx = 40;
+                msim.units[0].ty = 6;
+                msim.units[1].active = 1;
+                msim.units[1].owner = 4;
+                msim.units[1].type = 0x0f; /* Lothar */
+                msim.units[1].tx = 41;
+                msim.units[1].ty = 6;
+                war_mission_init(&mx, 0x0004u, 0, 0);
+                war_sim_tick(&msim);
+                if (!check(msim.units[1].owner == 0 &&
+                               war_mission_check(&mx, &msim) == WAR_MISSION_NONE,
+                           "mission 4 rescues neutral lothar before escape")) {
+                    free(war);
+                    return 1;
+                }
+                msim.units[1].tx = 54;
+                msim.units[1].ty = 3;
+                if (!check(war_mission_check(&mx, &msim) == WAR_MISSION_VICTORY,
+                           "mission 4 victory when lothar reaches escape zone")) {
+                    free(war);
+                    return 1;
+                }
+
+                /* 0x82: save 1 enemy tower (0x0012) */
+                war_sim_init(&msim, 1);
+                msim.count = 3;
+                msim.units[0].active = 1;
+                msim.units[0].owner = 0;
+                msim.units[0].type = 0;
+                msim.units[1].active = 1;
+                msim.units[1].owner = 1;
+                msim.units[1].type = 0x26; /* tower */
+                msim.units[2].active = 1;
+                msim.units[2].owner = 1;
+                msim.units[2].type = 0; /* enemy footman */
+                war_mission_init(&mx, 0x0012u, 0, 0);
+                if (!check(war_mission_check(&mx, &msim) == WAR_MISSION_NONE,
+                           "mission 6 pending while enemy men alive")) {
+                    free(war);
+                    return 1;
+                }
+                msim.units[2].active = 0;
+                if (!check(war_mission_check(&mx, &msim) == WAR_MISSION_VICTORY,
+                           "mission 6 victory with 1 enemy tower saved")) {
+                    free(war);
+                    return 1;
+                }
+
+                /* 0x86: rescue garona + wipe enemies + reach escape zone */
+                war_sim_init(&msim, 1);
+                msim.terrain_flags = flags;
+                msim.count = 2;
+                msim.units[0].active = 1;
+                msim.units[0].owner = 0;
+                msim.units[0].type = 1;
+                msim.units[1].active = 1;
+                msim.units[1].owner = 0;
+                msim.units[1].type = 0x12; /* Garona */
+                msim.units[1].tx = 10;
+                msim.units[1].ty = 10;
+                war_mission_init(&mx, 0x0006u, 0, 0);
+                if (!check(war_mission_check(&mx, &msim) == WAR_MISSION_NONE,
+                           "mission 8 pending until garona reaches escape")) {
+                    free(war);
+                    return 1;
+                }
+                msim.units[1].tx = 54;
+                msim.units[1].ty = 3;
+                if (!check(war_mission_check(&mx, &msim) == WAR_MISSION_VICTORY,
+                           "mission 8 victory when enemies dead and garona escaped")) {
+                    free(war);
+                    return 1;
+                }
+            }
+
+            /* 11. Auto-harvesting workers immediately stop harvest and build */
+            {
+                WarSim bsim;
+                uint16_t bsel[2] = {0, 1};
+
+                war_sim_init(&bsim, 1);
+                bsim.count = 3;
+                bsim.units[0].active = 1;
+                bsim.units[0].owner = 0;
+                bsim.units[0].type = 3;
+                bsim.units[0].tx = 10;
+                bsim.units[0].ty = 10;
+                bsim.units[0].px = 10 * 16;
+                bsim.units[0].py = 10 * 16;
+                bsim.units[0].order = WAR_ORDER_HARVEST;
+                bsim.units[0].harvest_flags = WAR_HARVEST_GOLD;
+                bsim.units[1].active = 1;
+                bsim.units[1].owner = 0;
+                bsim.units[1].type = 3;
+                bsim.units[1].tx = 11;
+                bsim.units[1].ty = 10;
+                bsim.units[1].px = 11 * 16;
+                bsim.units[1].py = 10 * 16;
+                bsim.units[1].order = WAR_ORDER_HARVEST;
+                bsim.units[1].harvest_flags = WAR_HARVEST_LUMBER;
+                bsim.units[2].active = 1;
+                bsim.units[2].owner = 0;
+                bsim.units[2].type = WAR_SIM_TOWN_HALL_TYPE_ALT;
+                bsim.units[2].tx = 5;
+                bsim.units[2].ty = 10;
+                bsim.units[2].px = 5 * 16;
+                bsim.units[2].py = 10 * 16;
+                bsim.units[2].gold = 1000;
+                bsim.lumber[0] = 500;
+                war_sim_select(&bsim, bsel, 2);
+                war_sim_order(&bsim, 10, 10,
+                              (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG | 0x21u),
+                              WAR_ORDER_BUILD);
+                if (!check(bsim.count == 4 && bsim.units[3].type == 0x21 &&
+                               bsim.units[0].order == WAR_ORDER_REPAIR &&
+                               bsim.units[1].order == WAR_ORDER_REPAIR &&
+                               bsim.units[0].harvest_flags == WAR_HARVEST_NONE &&
+                               bsim.units[1].harvest_flags == WAR_HARVEST_NONE,
+                           "harvesting workers cancel harvest and build together")) {
+                    free(war);
+                    return 1;
+                }
+            }
         }
         free(war);
     }

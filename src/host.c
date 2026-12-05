@@ -1214,23 +1214,23 @@ static void build_misc_dialog(void)
                     "SPEED 1-100 (30=CLASSIC)");
     snprintf(text, sizeof(text), "CONTROLS: %s",
              option_controls_new ? "NEW" : "CLASSIC");
-    option_add_item(&misc_dialog, data, &used, 30, 10,
+    option_add_item(&misc_dialog, data, &used, 85, 10,
                     OPTION_CONTROLS_CODE, 'C', text, 150);
     snprintf(text, sizeof(text), "DIFFICULTY: %s",
              war_ai_difficulty_name((uint8_t)option_difficulty));
-    option_add_item(&misc_dialog, data, &used, 30, 32,
+    option_add_item(&misc_dialog, data, &used, 85, 32,
                     OPTION_DIFFICULTY_CODE, 'D', text, 150);
-    option_add_item(&misc_dialog, data, &used, 30, 54,
+    option_add_item(&misc_dialog, data, &used, 85, 54,
                     OPTION_KEYBINDINGS_CODE, 'K', "KEYBINDINGS", 150);
     option_add_item(&misc_dialog, data, &used, SPEED_SLIDER_X,
                     SPEED_SLIDER_Y, OPTION_SPEED_CODE, 'S', "",
                     SPEED_SLIDER_W);
-    option_add_text_type(&misc_dialog, data, &used, 20, SPEED_SLIDER_Y,
+    option_add_text_type(&misc_dialog, data, &used, 45, SPEED_SLIDER_Y,
                          "GAME SPEED", 1);
     snprintf(text, sizeof(text), "%3d", option_speed);
-    option_add_text_type(&misc_dialog, data, &used, 215, SPEED_SLIDER_Y,
+    option_add_text_type(&misc_dialog, data, &used, 212, SPEED_SLIDER_Y,
                          text, 1);
-    option_add_item(&misc_dialog, data, &used, 100, OPTION_BACK_Y,
+    option_add_item(&misc_dialog, data, &used, 120, OPTION_BACK_Y,
                     OPTION_BACK_CODE, 'B', "BACK", 80);
     misc_dialog.size = used;
     misc_ready = 1;
@@ -1483,7 +1483,7 @@ static void build_game_misc_dialog(void)
         item->art_pressed = 0xf2;
         item->text_scale = 0;
     }
-    option_add_game_item(&game_misc_dialog, data, &used, 21, 65,
+    option_add_game_item(&game_misc_dialog, data, &used, 20, 65,
                          OPTION_KEYBINDINGS_CODE, 'K', "KEYBINDINGS", 112);
     option_add_text_type(&game_misc_dialog, data, &used, 10, 86, "SPEED", 1);
     option_add_item(&game_misc_dialog, data, &used, 50, 86,
@@ -6016,12 +6016,12 @@ static void build_game_confirm_dialog(WarDialog *dialog, int *ready,
         return;
     }
     option_reset_dialog(dialog, data, 512);
-    option_add_text(dialog, data, &used, 160, -48, title);
-    option_add_text(dialog, data, &used, 160, -28, body);
-    option_add_item(dialog, data, &used, 55, 20, GAME_CONFIRM_CODE_YES, 'Y',
-                    yes_label, 80);
-    option_add_item(dialog, data, &used, 165, 20, GAME_CONFIRM_CODE_NO, 'N',
-                    no_label, 80);
+    option_add_text(dialog, data, &used, 76, 18, title);
+    option_add_text_type(dialog, data, &used, 76, 44, body, 5);
+    option_add_game_item(dialog, data, &used, 16, 86, GAME_CONFIRM_CODE_YES,
+                         'Y', yes_label, 54);
+    option_add_game_item(dialog, data, &used, 82, 86, GAME_CONFIRM_CODE_NO,
+                         'N', no_label, 54);
     dialog->size = used;
     prepare_game_dialog(dialog);
     *ready = 1;
@@ -7172,9 +7172,9 @@ int main(int argc, char **argv)
                 &gameplay.controls, &gameplay, input.key, input.ctrl_held);
 
             if (input.key == 27 && !control_key_handled) {
-                leave_game_session(&session, &session_active, &coop_active,
-                                   &gameplay, &net, &net_ready);
-                ui_state = UI_STATE_MAIN;
+                open_game_menu(&session, war, war_size, session_active,
+                               &ui_state, &game_menu_return_state);
+                input.key = 0;
             } else {
                 if (input.click) {
                     war_controls_handle_click(&gameplay.controls, &gameplay,

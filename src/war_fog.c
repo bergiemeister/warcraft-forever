@@ -434,9 +434,6 @@ void war_fog_render(SDL_Renderer *renderer, const WarFog *fog,
                 continue;
             }
             cell = (fog->map[ty * 64 + tx] >> shift) & 0x1f;
-            if (cell == 0) {
-                continue;
-            }
             if (cell == 10) {
                 SDL_Rect black;
 
@@ -446,6 +443,27 @@ void war_fog_render(SDL_Renderer *renderer, const WarFog *fog,
                 black.h = 16 * TILE_SCALE;
                 SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
                 SDL_RenderFillRect(renderer, &black);
+                continue;
+            }
+            if (!war_fog_in_sight(fog, tx, ty)) {
+                SDL_Rect dither[128];
+                int n = 0;
+                int ly;
+                int lx;
+
+                for (ly = 0; ly < 16; ly++) {
+                    for (lx = (ly & 1); lx < 16; lx += 2) {
+                        dither[n].x = x + lx * TILE_SCALE;
+                        dither[n].y = y + ly * TILE_SCALE;
+                        dither[n].w = TILE_SCALE;
+                        dither[n].h = TILE_SCALE;
+                        n++;
+                    }
+                }
+                SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+                SDL_RenderFillRects(renderer, dither, n);
+            }
+            if (cell == 0) {
                 continue;
             }
             quad = fog->cells + cell * 8;

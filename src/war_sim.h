@@ -249,6 +249,9 @@ int war_sim_can_build_type(const WarSim *sim, uint8_t owner, uint8_t type);
 int war_sim_can_place_building(const WarSim *sim, uint8_t type, int x, int y);
 int war_sim_can_place_building_for(const WarSim *sim, uint8_t type, int x,
                                    int y, const WarSimUnit *ignore_unit);
+int war_sim_can_place_building_for_set(const WarSim *sim, uint8_t type, int x,
+                                       int y, const uint16_t *ignore_indices,
+                                       int ignore_count);
 void war_sim_select(WarSim *sim, const uint16_t *indices, int count);
 void war_sim_select_for(WarSim *sim, uint8_t seat, const uint16_t *indices,
                         int count);

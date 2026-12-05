@@ -1225,9 +1225,33 @@ static void credit_player_gold(WarSim *sim, uint8_t owner, uint32_t amount)
     }
 }
 
-static int building_placement_free_for(const WarSim *sim, uint8_t type,
-                                         int x, int y,
-                                         const WarSimUnit *ignore_unit)
+static int is_ignored_in_set(const WarSim *sim, const WarSimUnit *unit,
+                             const WarSimUnit *ignore_unit,
+                             const uint16_t *ignore_indices, int ignore_count)
+{
+    int k;
+
+    if (unit == ignore_unit) {
+        return 1;
+    }
+    if (!sim || !ignore_indices || ignore_count <= 0) {
+        return 0;
+    }
+    for (k = 0; k < ignore_count; k++) {
+        uint16_t idx = ignore_indices[k];
+
+        if (idx < (uint16_t)sim->count && &sim->units[idx] == unit) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int building_placement_free_for_set(const WarSim *sim, uint8_t type,
+                                             int x, int y,
+                                             const WarSimUnit *ignore_unit,
+                                             const uint16_t *ignore_indices,
+                                             int ignore_count)
 {
     int width;
     int height;
@@ -1256,7 +1280,9 @@ static int building_placement_free_for(const WarSim *sim, uint8_t type,
                 int ux;
                 int uy;
 
-                if (!unit->active || unit == ignore_unit ||
+                if (!unit->active ||
+                    is_ignored_in_set(sim, unit, ignore_unit, ignore_indices,
+                                      ignore_count) ||
                     unit->type == WAR_SIM_CORPSE_TYPE) {
                     continue;
                 }
@@ -1274,6 +1300,14 @@ static int building_placement_free_for(const WarSim *sim, uint8_t type,
     return 1;
 }
 
+static int building_placement_free_for(const WarSim *sim, uint8_t type,
+                                         int x, int y,
+                                         const WarSimUnit *ignore_unit)
+{
+    return building_placement_free_for_set(sim, type, x, y, ignore_unit, NULL,
+                                           0);
+}
+
 int war_sim_can_place_building(const WarSim *sim, uint8_t type, int x, int y)
 {
     return building_placement_free_for(sim, type, x, y, NULL);
@@ -1285,14 +1319,25 @@ int war_sim_can_place_building_for(const WarSim *sim, uint8_t type, int x,
     return building_placement_free_for(sim, type, x, y, ignore_unit);
 }
 
-static WarSimUnit *spawn_building_at(WarSim *sim, uint8_t type, uint8_t owner,
-                                     int x, int y,
-                                     const WarSimUnit *ignore_unit)
+int war_sim_can_place_building_for_set(const WarSim *sim, uint8_t type, int x,
+                                       int y, const uint16_t *ignore_indices,
+                                       int ignore_count)
+{
+    return building_placement_free_for_set(sim, type, x, y, NULL,
+                                           ignore_indices, ignore_count);
+}
+
+static WarSimUnit *spawn_building_at_set(WarSim *sim, uint8_t type,
+                                         uint8_t owner, int x, int y,
+                                         const WarSimUnit *ignore_unit,
+                                         const uint16_t *ignore_indices,
+                                         int ignore_count)
 {
     WarSimUnit *unit;
 
     if (!sim || sim->count >= WAR_SIM_MAX_UNITS ||
-        !building_placement_free_for(sim, type, x, y, ignore_unit)) {
+        !building_placement_free_for_set(sim, type, x, y, ignore_unit,
+                                         ignore_indices, ignore_count)) {
         return NULL;
     }
     unit = &sim->units[sim->count];
@@ -1310,6 +1355,13 @@ static WarSimUnit *spawn_building_at(WarSim *sim, uint8_t type, uint8_t owner,
     unit->under_construction = 1;
     sim->count++;
     return unit;
+}
+
+static WarSimUnit *spawn_building_at(WarSim *sim, uint8_t type, uint8_t owner,
+                                     int x, int y,
+                                     const WarSimUnit *ignore_unit)
+{
+    return spawn_building_at_set(sim, type, owner, x, y, ignore_unit, NULL, 0);
 }
 
 static int is_tree_tile(const WarSim *sim, int x, int y)
@@ -1333,14 +1385,20 @@ static void chop_tree_tile(WarSim *sim, int x, int y)
     }
 }
 
-static int find_nearest_tree(const WarSim *sim, int cx, int cy, int *out_x,
-                             int *out_y)
+static int find_nearest_tree_for(const WarSim *sim, const WarSimUnit *worker,
+                                 int cx, int cy, int *out_x, int *out_y)
 {
+    const WarSimUnit *depot = NULL;
     int best_score = 0x7fffffff;
+    int best_x = 0;
+    int best_y = 0;
     int radius;
 
     if (!sim || !out_x || !out_y) {
         return 0;
+    }
+    if (worker) {
+        depot = find_depot((WarSim *)sim, worker);
     }
     for (radius = 0; radius <= 8; radius++) {
         int dy;
@@ -1352,24 +1410,59 @@ static int find_nearest_tree(const WarSim *sim, int cx, int cy, int *out_x,
                 int ady = dy < 0 ? -dy : dy;
                 int x = cx + dx;
                 int y = cy + dy;
+                int edge_open = 0;
+                int n;
                 int score;
+                static const int dirs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
                 if ((adx != radius && ady != radius) || x < 0 || y < 0 ||
                     x >= WAR_GRID_SIDE || y >= WAR_GRID_SIDE ||
                     !is_tree_tile(sim, x, y)) {
                     continue;
                 }
-                score = dx * dx + dy * dy;
+                for (n = 0; n < 4; n++) {
+                    int nx = x + dirs[n][0];
+                    int ny = y + dirs[n][1];
+
+                    if (nx >= 0 && ny >= 0 && nx < WAR_GRID_SIDE &&
+                        ny < WAR_GRID_SIDE && !is_tree_tile(sim, nx, ny) &&
+                        (!sim->terrain_flags ||
+                         (sim->terrain_flags[ny * WAR_MAP_SIZE + nx] &
+                          0x03ccu) == 0)) {
+                        edge_open = 1;
+                        break;
+                    }
+                }
+                score = (dx * dx + dy * dy) * 4 + (edge_open ? 0 : 12);
+                if (worker) {
+                    int wx = x - worker->tx;
+                    int wy = y - worker->ty;
+
+                    score += (wx * wx + wy * wy) * 3;
+                }
+                if (depot) {
+                    int ddx = x - depot->tx;
+                    int ddy = y - depot->ty;
+
+                    score += (ddx * ddx + ddy * ddy) / 4;
+                }
                 if (score < best_score) {
                     best_score = score;
-                    *out_x = x;
-                    *out_y = y;
+                    best_x = x;
+                    best_y = y;
                 }
             }
         }
-        if (best_score != 0x7fffffff) {
+        if (best_score != 0x7fffffff && radius >= 2) {
+            *out_x = best_x;
+            *out_y = best_y;
             return 1;
         }
+    }
+    if (best_score != 0x7fffffff) {
+        *out_x = best_x;
+        *out_y = best_y;
+        return 1;
     }
     return 0;
 }
@@ -1409,7 +1502,8 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
             int nx = 0;
             int ny = 0;
 
-            if (find_nearest_tree(sim, unit->tx, unit->ty, &nx, &ny)) {
+            if (find_nearest_tree_for(sim, unit, unit->harvest_x,
+                                      unit->harvest_y, &nx, &ny)) {
                 unit->harvest_x = (int16_t)nx;
                 unit->harvest_y = (int16_t)ny;
                 unit->dest_x = (int16_t)nx;
@@ -1577,7 +1671,7 @@ static void return_arrived(WarSim *sim, WarSimUnit *unit)
         int ny = unit->harvest_y;
 
         if (is_tree_tile(sim, nx, ny) ||
-            find_nearest_tree(sim, nx, ny, &nx, &ny)) {
+            find_nearest_tree_for(sim, unit, nx, ny, &nx, &ny)) {
             unit->harvest_x = (int16_t)nx;
             unit->harvest_y = (int16_t)ny;
             unit->dest_x = (int16_t)nx;
@@ -2862,6 +2956,7 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
 {
     unsigned char move_claimed[WAR_GRID_SIDE][WAR_GRID_SIDE];
     int move_claimed_ready = 0;
+    WarSimUnit *batch_building = NULL;
     int i;
 
     if (!sim || !indices || count <= 0 ||
@@ -3033,6 +3128,17 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
                 !war_sim_can_build_type(sim, unit->owner, type)) {
                 continue;
             }
+            if (batch_building) {
+                unit->order = WAR_ORDER_REPAIR;
+                unit->dest_x = batch_building->tx;
+                unit->dest_y = batch_building->ty;
+                unit->target_ref = (uint16_t)(batch_building - sim->units + 1);
+                unit->harvest_flags = WAR_HARVEST_NONE;
+                unit->harvest_x = 0;
+                unit->harvest_y = 0;
+                unit->work_ticks = 0;
+                continue;
+            }
             cost = war_sim_gold_cost(type);
             lumber_cost = war_sim_lumber_cost(type);
             if (war_sim_player_gold(sim, unit->owner) < cost ||
@@ -3042,12 +3148,13 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
                 continue;
             }
             {
-                WarSimUnit *building_unit =
-                    spawn_building_at(sim, type, unit->owner, x, y, unit);
+                WarSimUnit *building_unit = spawn_building_at_set(
+                    sim, type, unit->owner, x, y, unit, indices, count);
 
                 if (!building_unit) {
                     continue;
                 }
+                batch_building = building_unit;
                 deduct_player_gold(sim, unit->owner, cost);
                 if (lumber_cost > 0) {
                     sim->lumber[unit->owner] -= lumber_cost;
@@ -3060,6 +3167,7 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
                 unit->harvest_flags = WAR_HARVEST_NONE;
                 unit->harvest_x = 0;
                 unit->harvest_y = 0;
+                unit->work_ticks = 0;
             }
             continue;
         }
@@ -3399,6 +3507,40 @@ static void update_effects_and_hazards(WarSim *sim)
     }
 }
 
+static void rescue_neutral_units(WarSim *sim)
+{
+    int i;
+    int j;
+
+    if (!sim) {
+        return;
+    }
+    for (i = 0; i < sim->count; i++) {
+        WarSimUnit *cand = &sim->units[i];
+
+        if (!cand->active || cand->owner != 4 ||
+            cand->type == WAR_SIM_GOLD_MINE_TYPE ||
+            cand->type == WAR_SIM_CORPSE_TYPE) {
+            continue;
+        }
+        for (j = 0; j < sim->count; j++) {
+            const WarSimUnit *rescuer = &sim->units[j];
+
+            if (!rescuer->active || rescuer->owner >= 4 ||
+                war_sim_is_building(rescuer) ||
+                rescuer->type == WAR_SIM_CORPSE_TYPE ||
+                (sim->ai_player_mask & (1u << rescuer->owner)) != 0) {
+                continue;
+            }
+            if (tile_distance_chebyshev(cand->tx, cand->ty, rescuer->tx,
+                                        rescuer->ty) <= 2) {
+                cand->owner = rescuer->owner;
+                break;
+            }
+        }
+    }
+}
+
 void war_sim_tick(WarSim *sim)
 {
     unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE];
@@ -3413,6 +3555,7 @@ void war_sim_tick(WarSim *sim)
             sim->under_attack_cooldown[i]--;
         }
     }
+    rescue_neutral_units(sim);
     update_effects_and_hazards(sim);
     if (sim->ai_enabled) {
         war_ai_tick(sim);
