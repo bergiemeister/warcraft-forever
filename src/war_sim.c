@@ -341,18 +341,91 @@ void war_sim_set_gameplay_new(WarSim *sim, int gameplay_new)
     sim->gameplay_new = gameplay_new ? 1 : 0;
 }
 
+static void nearest_footprint_tile(const WarSimUnit *target, int from_x,
+                                   int from_y, int *out_x, int *out_y);
+static int tile_distance_chebyshev(int x0, int y0, int x1, int y1);
+
+static void recompute_player_income(WarSim *sim)
+{
+    int owner;
+    int i;
+
+    if (!sim) {
+        return;
+    }
+    for (owner = 0; owner < 5; owner++) {
+        uint32_t g_rate = 0;
+        uint32_t l_rate = 0;
+
+        for (i = 0; i < sim->count; i++) {
+            const WarSimUnit *u = &sim->units[i];
+
+            if (!u->active) {
+                continue;
+            }
+            if (is_gold_mine(u) && u->gold > 0) {
+                int assigned = 0;
+                int optimal = 0;
+
+                if (war_sim_mine_worker_stats(sim, i, (uint8_t)owner,
+                                              &assigned, &optimal) &&
+                    assigned > 0 && optimal > 0) {
+                    int eff = assigned < optimal ? assigned : optimal;
+                    uint32_t cycle = (uint32_t)(WAR_SIM_HARVEST_TICKS * optimal);
+
+                    g_rate += (uint32_t)((eff * WAR_SIM_GOLD_LOAD * 2000u +
+                                          cycle / 2u) /
+                                         cycle);
+                }
+            } else if (u->owner == (uint8_t)owner && is_gold_worker(u) &&
+                       (u->order == WAR_ORDER_HARVEST ||
+                        u->order == WAR_ORDER_RETURN) &&
+                       (u->harvest_flags & WAR_HARVEST_LUMBER) != 0) {
+                int best_dist = 0x7fffffff;
+                int j;
+
+                for (j = 0; j < sim->count; j++) {
+                    const WarSimUnit *dep = &sim->units[j];
+                    int cx;
+                    int cy;
+                    int d;
+
+                    if (!dep->active || dep->owner != (uint8_t)owner ||
+                        dep->under_construction || !is_gold_depot(dep)) {
+                        continue;
+                    }
+                    nearest_footprint_tile(dep, u->harvest_x, u->harvest_y,
+                                           &cx, &cy);
+                    d = tile_distance_chebyshev(u->harvest_x, u->harvest_y,
+                                                cx, cy);
+                    if (d < best_dist) {
+                        best_dist = d;
+                    }
+                }
+                if (best_dist != 0x7fffffff) {
+                    uint32_t cycle =
+                        (uint32_t)(WAR_SIM_CHOP_TICKS + 32 * best_dist);
+
+                    l_rate += (uint32_t)((WAR_SIM_LUMBER_LOAD * 2000u +
+                                          cycle / 2u) /
+                                         cycle);
+                }
+            }
+        }
+        sim->income_gold_per_min[owner] = g_rate;
+        sim->income_lumber_per_min[owner] = l_rate;
+    }
+}
+
 void war_sim_player_income_per_min(const WarSim *sim, uint8_t owner,
                                    uint32_t *out_gold, uint32_t *out_lumber)
 {
     uint32_t g = 0;
     uint32_t l = 0;
-    int i;
 
     if (sim && owner < 5) {
-        for (i = 0; i < WAR_SIM_INCOME_BUCKETS; i++) {
-            g += sim->income_gold_buckets[owner][i];
-            l += sim->income_lumber_buckets[owner][i];
-        }
+        g = sim->income_gold_per_min[owner];
+        l = sim->income_lumber_per_min[owner];
     }
     if (out_gold) {
         *out_gold = g;
@@ -612,10 +685,6 @@ int war_sim_player_food(const WarSim *sim, uint8_t owner)
     }
     return food;
 }
-
-static void nearest_footprint_tile(const WarSimUnit *target, int from_x,
-                                   int from_y, int *out_x, int *out_y);
-static int tile_distance_chebyshev(int x0, int y0, int x1, int y1);
 
 int war_sim_mine_worker_stats(const WarSim *sim, int mine_index, uint8_t owner,
                               int *out_assigned, int *out_optimal)
@@ -1805,19 +1874,11 @@ static void return_arrived(WarSim *sim, WarSimUnit *unit)
         if (unit->owner < 5) {
             sim->lumber[unit->owner] += unit->carry;
             sim->harvested_lumber[unit->owner] += unit->carry;
-            sim->income_lumber_buckets[unit->owner][sim->income_bucket_idx] =
-                (uint16_t)(sim->income_lumber_buckets[unit->owner]
-                                                     [sim->income_bucket_idx] +
-                           unit->carry);
         }
     } else {
         depot->gold += unit->carry;
         if (unit->owner < 5) {
             sim->harvested_gold[unit->owner] += unit->carry;
-            sim->income_gold_buckets[unit->owner][sim->income_bucket_idx] =
-                (uint16_t)(sim->income_gold_buckets[unit->owner]
-                                                   [sim->income_bucket_idx] +
-                           unit->carry);
         }
     }
     unit->carry = 0;
@@ -3748,6 +3809,7 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
         apply_unit_order(sim, unit, order, x, y, target_ref,
                          move_claimed_ready ? move_claimed : NULL);
     }
+    recompute_player_income(sim);
 }
 
 void war_sim_order(WarSim *sim, int16_t x, int16_t y, uint16_t target_ref,
@@ -3932,15 +3994,10 @@ void war_sim_tick(WarSim *sim)
         return;
     }
     sim->tick++;
-    sim->income_bucket_ticks++;
-    if (sim->income_bucket_ticks >= 33u) {
-        sim->income_bucket_ticks = 0;
-        sim->income_bucket_idx =
-            (uint8_t)((sim->income_bucket_idx + 1u) % WAR_SIM_INCOME_BUCKETS);
-        for (i = 0; i < 5; i++) {
-            sim->income_gold_buckets[i][sim->income_bucket_idx] = 0;
-            sim->income_lumber_buckets[i][sim->income_bucket_idx] = 0;
-        }
+    sim->income_refresh_ticks++;
+    if (sim->income_refresh_ticks >= 33u) {
+        sim->income_refresh_ticks = 0;
+        recompute_player_income(sim);
     }
     for (i = 0; i < 5; i++) {
         if (sim->under_attack_cooldown[i] > 0) {

@@ -5709,13 +5709,35 @@ int main(int argc, char **argv)
                     free(war);
                     return 1;
                 }
-                qsim.income_gold_buckets[0][0] = 300;
-                qsim.income_lumber_buckets[0][1] = 200;
-                war_sim_player_income_per_min(&qsim, 0, &g_min, &l_min);
-                if (!check(g_min == 300 && l_min == 200,
-                           "per-minute income sums rolling buckets")) {
-                    free(war);
-                    return 1;
+                /* Verify predictive per-minute income when assigning workers */
+                {
+                    int mi = qsim.count++;
+                    int wi = qsim.count++;
+                    uint16_t wsel[1];
+
+                    memset(&qsim.units[mi], 0, sizeof(qsim.units[mi]));
+                    qsim.units[mi].active = 1;
+                    qsim.units[mi].owner = 4;
+                    qsim.units[mi].type = WAR_SIM_GOLD_MINE_TYPE;
+                    qsim.units[mi].tx = 15;
+                    qsim.units[mi].ty = 10;
+                    qsim.units[mi].gold = 5000;
+                    memset(&qsim.units[wi], 0, sizeof(qsim.units[wi]));
+                    qsim.units[wi].active = 1;
+                    qsim.units[wi].owner = 0;
+                    qsim.units[wi].type = 2;
+                    qsim.units[wi].tx = 16;
+                    qsim.units[wi].ty = 13;
+                    wsel[0] = (uint16_t)wi;
+                    war_sim_select(&qsim, wsel, 1);
+                    war_sim_order(&qsim, 15, 10, (uint16_t)(mi + 1),
+                                  WAR_ORDER_HARVEST);
+                    war_sim_player_income_per_min(&qsim, 0, &g_min, &l_min);
+                    if (!check(g_min > 0 && l_min == 0,
+                               "assigning gold worker updates income/min immediately")) {
+                        free(war);
+                        return 1;
+                    }
                 }
             }
         }

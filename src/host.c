@@ -4171,6 +4171,7 @@ static void apply_campaign_transition(WarSession *session, int *session_active,
         return;
     }
     campaign_state.pending = 0;
+    last_mission_result = WAR_MISSION_NONE;
     if (campaign_auto_limit()) {
         campaign_auto_steps++;
     }
@@ -4194,7 +4195,8 @@ static void draw_campaign_overlay(SDL_Renderer *renderer)
 {
     char text[128];
 
-    if (!campaign_state.active && !campaign_state.complete) {
+    if (!campaign_auto_limit() ||
+        (!campaign_state.active && !campaign_state.complete)) {
         return;
     }
     if (campaign_state.complete) {
@@ -5575,7 +5577,7 @@ static int load_mission_victory_dialog(const unsigned char *war, size_t war_size
 {
     unsigned int id = 0x1d4u + (race ? 1u : 0u);
     static const char next_lbl[] = "@1N@2ext Mission";
-    static const char play_lbl[] = "@1P@2lay";
+    static const char play_lbl[] = "@1C@2ontinue";
 
     war_dialog_free(&mission_victory_dialog);
     if (!war_dialog_load(war, war_size, id, &mission_victory_dialog)) {
@@ -5618,7 +5620,7 @@ static int load_mission_victory_dialog(const unsigned char *war, size_t war_size
                 stay->h = 15;
                 stay->code = 2;
                 stay->id = 2;
-                stay->hotkey = 'P';
+                stay->hotkey = 'C';
                 stay->art = 0xf3;
                 stay->art_pressed = 0xf4;
                 stay->text = (uint32_t)off_play;
@@ -8070,6 +8072,7 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_MISSION_VICTORY_DIALOG &&
                        code == 2) {
                 campaign_state.pending = 0;
+                last_mission_result = WAR_MISSION_NONE;
                 ui_state = UI_STATE_MAIN;
                 if (session_active && is_gameplay_ui_state(ui_state)) {
                     war_gameplay_render(renderer, &gameplay);

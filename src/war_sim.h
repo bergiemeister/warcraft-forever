@@ -203,10 +203,9 @@ typedef struct {
     uint8_t lan_mode;
     uint8_t gameplay_new;
     uint16_t pop_limit;
-    uint16_t income_gold_buckets[5][WAR_SIM_INCOME_BUCKETS];
-    uint16_t income_lumber_buckets[5][WAR_SIM_INCOME_BUCKETS];
-    uint8_t income_bucket_idx;
-    uint8_t income_bucket_ticks;
+    uint32_t income_gold_per_min[5];
+    uint32_t income_lumber_per_min[5];
+    uint8_t income_refresh_ticks;
     uint16_t ai_retarget_timer;
     uint16_t ai_wave_timer;
     uint16_t ai_macro_timer;
