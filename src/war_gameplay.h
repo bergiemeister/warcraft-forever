@@ -46,6 +46,7 @@ struct WarGameplay {
     uint8_t command_menu;
     int menu_info_hover;
     int gameplay_new;
+    int graphics_new;
     int paused;
     char status_notice[96];
     uint32_t status_notice_until_ms;
@@ -59,6 +60,7 @@ void war_gameplay_set_status_notice(WarGameplay *gameplay, const char *text,
 void war_gameplay_init(WarGameplay *gameplay, WarSession *session);
 void war_gameplay_set_controls(WarGameplay *gameplay, int use_new_controls);
 void war_gameplay_set_gameplay_mode(WarGameplay *gameplay, int gameplay_new);
+void war_gameplay_set_graphics_mode(WarGameplay *gameplay, int graphics_new);
 void war_gameplay_enter(WarGameplay *gameplay, WarSession *session,
                         int use_new_controls);
 void war_gameplay_leave(WarGameplay *gameplay);

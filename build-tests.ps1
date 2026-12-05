@@ -57,7 +57,8 @@ $sources = @(
     (Join-Path $here "src\war_save.c"),
     (Join-Path $here "src\war_score.c"),
     (Join-Path $here "src\war_settings.c"),
-    (Join-Path $here "src\war_slot.c")
+    (Join-Path $here "src\war_slot.c"),
+    (Join-Path $here "src\war_vulkan.c")
 )
 
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null

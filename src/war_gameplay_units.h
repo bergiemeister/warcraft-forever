@@ -29,9 +29,16 @@ int war_gameplay_place_box_rect(const WarGameplay *gameplay, SDL_Rect *rect,
 void war_gameplay_drag_box_color(uint8_t *r, uint8_t *g, uint8_t *b);
 void war_gameplay_units_render(SDL_Renderer *renderer,
                                const WarGameplay *gameplay);
+void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
+                                      const WarGameplay *gameplay,
+                                      int origin_x, int origin_y, int scale);
 void war_gameplay_units_render_drag_box(SDL_Renderer *renderer,
                                         const WarGameplay *gameplay);
 void war_gameplay_units_render_place_box(SDL_Renderer *renderer,
                                          const WarGameplay *gameplay);
+void war_gameplay_units_render_place_box_scaled(SDL_Renderer *renderer,
+                                                const WarGameplay *gameplay,
+                                                int origin_x, int origin_y,
+                                                int scale);
 
 #endif

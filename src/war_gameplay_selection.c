@@ -145,12 +145,14 @@ int war_gameplay_find_unit_at_point(const WarGameplay *gameplay, int x, int y)
     return best;
 }
 
-static int in_view(int x, int y)
+static int in_view(const WarGameplay *gameplay, int x, int y)
 {
+    const WarSession *session = gameplay ? gameplay->session : NULL;
+
     return x >= WAR_GAMEPLAY_VIEW_X &&
-           x < WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W &&
+           x < WAR_GAMEPLAY_VIEW_X + war_session_view_w(session) &&
            y >= WAR_GAMEPLAY_VIEW_Y &&
-           y < WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H;
+           y < WAR_GAMEPLAY_VIEW_Y + war_session_view_h(session);
 }
 
 int war_gameplay_find_command_target(const WarGameplay *gameplay, int x, int y)
@@ -160,7 +162,7 @@ int war_gameplay_find_command_target(const WarGameplay *gameplay, int x, int y)
     int best_bottom = -1;
     int i;
 
-    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+    if (!gameplay || !gameplay->session || !in_view(gameplay, x, y)) {
         return -1;
     }
     session = gameplay->session;
@@ -191,7 +193,7 @@ int war_gameplay_find_gold_mine_target(const WarGameplay *gameplay, int x, int y
     const WarSession *session;
     int i;
 
-    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+    if (!gameplay || !gameplay->session || !in_view(gameplay, x, y)) {
         return -1;
     }
     session = gameplay->session;
@@ -219,15 +221,21 @@ int war_gameplay_find_lumber_tile(const WarGameplay *gameplay, int x, int y,
     int tx;
     int ty;
 
-    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+    if (!gameplay || !gameplay->session || !in_view(gameplay, x, y)) {
         return 0;
     }
     session = gameplay->session;
     if (!session->terrain_ready) {
         return 0;
     }
-    tx = ((x - WAR_GAMEPLAY_VIEW_X) / 2 + war_session_view_px_x(session)) / 16;
-    ty = ((y - WAR_GAMEPLAY_VIEW_Y) / 2 + war_session_view_px_y(session)) / 16;
+    {
+        int wx;
+        int wy;
+
+        war_session_screen_to_world_px(session, x, y, &wx, &wy);
+        tx = wx / 16;
+        ty = wy / 16;
+    }
     if (!war_fog_visible(&session->fog, tx, ty, session->fog_owner) ||
         !war_terrain_is_tree(&session->terrain, tx, ty)) {
         return 0;
@@ -246,7 +254,7 @@ static int find_friendly_repair_target(const WarGameplay *gameplay, int x, int y
     const WarSession *session;
     int i;
 
-    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+    if (!gameplay || !gameplay->session || !in_view(gameplay, x, y)) {
         return -1;
     }
     session = gameplay->session;
@@ -278,7 +286,7 @@ static int find_friendly_depot_target(const WarGameplay *gameplay, int x, int y)
     const WarSession *session;
     int i;
 
-    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+    if (!gameplay || !gameplay->session || !in_view(gameplay, x, y)) {
         return -1;
     }
     session = gameplay->session;
@@ -353,7 +361,7 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
     int has_carrying_worker = 0;
     int i;
 
-    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+    if (!gameplay || !gameplay->session || !in_view(gameplay, x, y)) {
         return;
     }
     session = gameplay->session;
@@ -811,7 +819,7 @@ void war_gameplay_selection_begin_ex(WarGameplay *gameplay, int x, int y,
     uint16_t selection[1];
     int index;
 
-    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+    if (!gameplay || !gameplay->session || !in_view(gameplay, x, y)) {
         return;
     }
     {

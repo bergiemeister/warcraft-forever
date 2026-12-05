@@ -578,22 +578,53 @@ void war_bitmap_free(WarBitmap *bitmap)
 void war_bitmap_draw(SDL_Renderer *renderer, const WarBitmap *bitmap,
                      int x, int y, const uint8_t *palette, int scale)
 {
+    war_bitmap_draw_part(renderer, bitmap, 0, 0,
+                         bitmap ? (int)bitmap->w : 0,
+                         bitmap ? (int)bitmap->h : 0, x, y, palette, scale);
+}
+
+void war_bitmap_draw_part(SDL_Renderer *renderer, const WarBitmap *bitmap,
+                          int src_x, int src_y, int src_w, int src_h,
+                          int dst_x, int dst_y, const uint8_t *palette,
+                          int scale)
+{
     int row;
     int col;
+    int x_end;
+    int y_end;
 
-    if (!renderer || !bitmap || !bitmap->data) {
+    if (!renderer || !bitmap || !bitmap->data || scale < 1) {
         return;
     }
-    for (row = 0; row < bitmap->h; row++) {
-        for (col = 0; col < bitmap->w; col++) {
+    if (src_x < 0) {
+        src_w += src_x;
+        src_x = 0;
+    }
+    if (src_y < 0) {
+        src_h += src_y;
+        src_y = 0;
+    }
+    if (src_w <= 0 || src_h <= 0) {
+        return;
+    }
+    x_end = src_x + src_w;
+    y_end = src_y + src_h;
+    if (x_end > (int)bitmap->w) {
+        x_end = (int)bitmap->w;
+    }
+    if (y_end > (int)bitmap->h) {
+        y_end = (int)bitmap->h;
+    }
+    for (row = src_y; row < y_end; row++) {
+        for (col = src_x; col < x_end; col++) {
             unsigned char index = bitmap->data[4 + row * bitmap->w + col];
             SDL_Rect r;
 
             if (index == 0) {
                 continue;
             }
-            r.x = x + col * scale;
-            r.y = y + row * scale;
+            r.x = dst_x + (col - src_x) * scale;
+            r.y = dst_y + (row - src_y) * scale;
             r.w = scale;
             r.h = scale;
             SDL_SetRenderDrawColor(renderer,

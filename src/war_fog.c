@@ -409,7 +409,7 @@ static Uint8 fog_color(const uint8_t *palette, unsigned char index, int channel)
 static void draw_masked_minitile(SDL_Renderer *renderer,
                                  const WarTerrain *terrain,
                                  const uint8_t *palette, uint16_t id,
-                                 int x, int y)
+                                 int x, int y, int scale)
 {
     size_t base = ((id & 0xffe0u) >> 5) * 64;
     unsigned flip_x = (id & 2u) != 0;
@@ -433,10 +433,10 @@ static void draw_masked_minitile(SDL_Renderer *renderer,
             if (index == 0) {
                 continue;
             }
-            r.x = x + col * TILE_SCALE;
-            r.y = y + row * TILE_SCALE;
-            r.w = TILE_SCALE;
-            r.h = TILE_SCALE;
+            r.x = x + col * scale;
+            r.y = y + row * scale;
+            r.w = scale;
+            r.h = scale;
             SDL_SetRenderDrawColor(renderer, fog_color(palette, index, 0),
                                    fog_color(palette, index, 1),
                                    fog_color(palette, index, 2), 255);
@@ -445,21 +445,30 @@ static void draw_masked_minitile(SDL_Renderer *renderer,
     }
 }
 
-void war_fog_render_px(SDL_Renderer *renderer, const WarFog *fog,
-                       const WarTerrain *terrain, const uint8_t *palette,
-                       int scroll_px, int scroll_py, int origin_x, int origin_y)
+void war_fog_render_px_scaled(SDL_Renderer *renderer, const WarFog *fog,
+                              const WarTerrain *terrain, const uint8_t *palette,
+                              int scroll_px, int scroll_py, int origin_x,
+                              int origin_y, int world_w, int world_h,
+                              int scale)
 {
     int start_tx;
     int start_ty;
     int off_x;
     int off_y;
+    int span_x;
+    int span_y;
     int row;
     int col;
-
     int shift;
 
-    if (!renderer || !fog) {
+    if (!renderer || !fog || scale < 1) {
         return;
+    }
+    if (world_w <= 0) {
+        world_w = 240;
+    }
+    if (world_h <= 0) {
+        world_h = 176;
     }
     if (scroll_px < 0) {
         scroll_px = 0;
@@ -471,15 +480,17 @@ void war_fog_render_px(SDL_Renderer *renderer, const WarFog *fog,
     start_ty = scroll_py / 16;
     off_x = scroll_px % 16;
     off_y = scroll_py % 16;
+    span_x = (off_x + world_w + 15) / 16;
+    span_y = (off_y + world_h + 15) / 16;
     shift = (fog->viewer_owner == 1) ? 8 : 0;
-    for (row = 0; row <= 11; row++) {
-        for (col = 0; col <= 15; col++) {
+    for (row = 0; row < span_y; row++) {
+        for (col = 0; col < span_x; col++) {
             int tx = start_tx + col;
             int ty = start_ty + row;
             int cell;
             const unsigned char *quad;
-            int x = origin_x + (col * 16 - off_x) * TILE_SCALE;
-            int y = origin_y + (row * 16 - off_y) * TILE_SCALE;
+            int x = origin_x + (col * 16 - off_x) * scale;
+            int y = origin_y + (row * 16 - off_y) * scale;
 
             if (tx < 0 || tx >= 64 || ty < 0 || ty >= 64) {
                 continue;
@@ -490,8 +501,8 @@ void war_fog_render_px(SDL_Renderer *renderer, const WarFog *fog,
 
                 black.x = x;
                 black.y = y;
-                black.w = 16 * TILE_SCALE;
-                black.h = 16 * TILE_SCALE;
+                black.w = 16 * scale;
+                black.h = 16 * scale;
                 SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
                 SDL_RenderFillRect(renderer, &black);
                 continue;
@@ -504,10 +515,10 @@ void war_fog_render_px(SDL_Renderer *renderer, const WarFog *fog,
 
                 for (ly = 0; ly < 16; ly++) {
                     for (lx = (ly & 1); lx < 16; lx += 2) {
-                        dither[n].x = x + lx * TILE_SCALE;
-                        dither[n].y = y + ly * TILE_SCALE;
-                        dither[n].w = TILE_SCALE;
-                        dither[n].h = TILE_SCALE;
+                        dither[n].x = x + lx * scale;
+                        dither[n].y = y + ly * scale;
+                        dither[n].w = scale;
+                        dither[n].h = scale;
                         n++;
                     }
                 }
@@ -519,16 +530,37 @@ void war_fog_render_px(SDL_Renderer *renderer, const WarFog *fog,
             }
             quad = fog->cells + cell * 8;
             draw_masked_minitile(renderer, terrain, palette,
-                                 rd16(quad), x, y);
+                                 rd16(quad), x, y, scale);
             draw_masked_minitile(renderer, terrain, palette,
-                                 rd16(quad + 2), x + 8 * TILE_SCALE, y);
+                                 rd16(quad + 2), x + 8 * scale, y, scale);
             draw_masked_minitile(renderer, terrain, palette,
-                                 rd16(quad + 4), x, y + 8 * TILE_SCALE);
+                                 rd16(quad + 4), x, y + 8 * scale, scale);
             draw_masked_minitile(renderer, terrain, palette,
-                                 rd16(quad + 6), x + 8 * TILE_SCALE,
-                                 y + 8 * TILE_SCALE);
+                                 rd16(quad + 6), x + 8 * scale,
+                                 y + 8 * scale, scale);
         }
     }
+}
+
+void war_fog_render_px_ex(SDL_Renderer *renderer, const WarFog *fog,
+                          const WarTerrain *terrain, const uint8_t *palette,
+                          int scroll_px, int scroll_py, int origin_x,
+                          int origin_y, int view_w, int view_h)
+{
+    int world_w = (view_w > 0 ? view_w : 480) / TILE_SCALE;
+    int world_h = (view_h > 0 ? view_h : 352) / TILE_SCALE;
+
+    war_fog_render_px_scaled(renderer, fog, terrain, palette, scroll_px,
+                             scroll_py, origin_x, origin_y, world_w, world_h,
+                             TILE_SCALE);
+}
+
+void war_fog_render_px(SDL_Renderer *renderer, const WarFog *fog,
+                       const WarTerrain *terrain, const uint8_t *palette,
+                       int scroll_px, int scroll_py, int origin_x, int origin_y)
+{
+    war_fog_render_px_ex(renderer, fog, terrain, palette, scroll_px, scroll_py,
+                         origin_x, origin_y, 480, 352);
 }
 
 void war_fog_render(SDL_Renderer *renderer, const WarFog *fog,

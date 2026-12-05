@@ -80,6 +80,10 @@ int war_bitmap_load(WarBitmap *bitmap, const unsigned char *war, size_t war_size
 void war_bitmap_free(WarBitmap *bitmap);
 void war_bitmap_draw(SDL_Renderer *renderer, const WarBitmap *bitmap,
                      int x, int y, const uint8_t *palette, int scale);
+void war_bitmap_draw_part(SDL_Renderer *renderer, const WarBitmap *bitmap,
+                          int src_x, int src_y, int src_w, int src_h,
+                          int dst_x, int dst_y, const uint8_t *palette,
+                          int scale);
 void war_bitmap_draw_ui(SDL_Renderer *renderer, const WarBitmap *bitmap,
                         int x, int y, const uint8_t *palette, int scale);
 int war_grp_load(WarGrp *grp, const unsigned char *war, size_t war_size,

@@ -26,6 +26,7 @@
 #include "war_settings.h"
 #include "war_slot.h"
 #include "war_sim.h"
+#include "war_vulkan.h"
 
 static int check(int condition, const char *message)
 {
@@ -3865,8 +3866,9 @@ int main(int argc, char **argv)
 
         war_settings_defaults(&s);
         if (!check(s.speed == 30 && s.controls_new == 1 &&
-                       s.difficulty == WAR_AI_CLASSIC,
-                   "default settings use classic speed 30")) {
+                       s.difficulty == WAR_AI_CLASSIC &&
+                       s.graphics_mode == 2 && s.graphics_new == 1,
+                   "default settings use classic speed 30 and borderless new graphics")) {
             return 1;
         }
         s.speed = 65;
@@ -5740,6 +5742,481 @@ int main(int argc, char **argv)
                     }
                 }
             }
+        }
+        {
+            static WarSession hud_info_sess;
+            WarSimUnit u;
+            WarUnitHudInfo info;
+
+            memset(&hud_info_sess, 0, sizeof(hud_info_sess));
+            war_sim_init(&hud_info_sess.sim, 1u);
+            war_sim_set_ai_enabled(&hud_info_sess.sim, 1);
+            war_sim_set_difficulty(&hud_info_sess.sim, WAR_AI_HARD);
+
+            /* 1. Singleplayer Campaign */
+            memset(&u, 0, sizeof(u));
+            u.active = 1;
+            u.owner = 0;
+            u.type = 0; /* Footman */
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           !info.show_player_badge && !info.show_info_panel,
+                       "campaign friendly unit has clean hud")) {
+                free(war);
+                return 1;
+            }
+            u.owner = 1;
+            u.type = 1; /* Grunt */
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           !info.show_player_badge && info.show_info_panel &&
+                           strcmp(info.owner_line, "ENEMY") == 0 &&
+                           strcmp(info.faction_line, "RACE: ORC") == 0 &&
+                           strcmp(info.detail_line, "AI: HARD") == 0,
+                       "campaign enemy unit shows faction and ai difficulty")) {
+                free(war);
+                return 1;
+            }
+            u.type = 0x20; /* Enemy Human Farm */
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           info.show_info_panel &&
+                           strcmp(info.faction_line, "RACE: HUMAN") == 0 &&
+                           strcmp(info.detail_line, "AI: HARD") == 0,
+                       "campaign enemy farm shows info panel")) {
+                free(war);
+                return 1;
+            }
+            u.type = 0x0c; /* Enemy Human Cleric */
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           info.show_info_panel &&
+                           strcmp(info.faction_line, "RACE: HUMAN") == 0,
+                       "campaign enemy caster shows info panel")) {
+                free(war);
+                return 1;
+            }
+            u.type = 0x13; /* Dungeon Ogre */
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           info.show_info_panel &&
+                           strcmp(info.faction_line, "RACE: MONSTER") == 0,
+                       "monster unit shows monster faction")) {
+                free(war);
+                return 1;
+            }
+
+            /* 2. Custom Game */
+            hud_info_sess.custom_game = 1;
+            war_sim_set_difficulty(&hud_info_sess.sim, WAR_AI_MEDIUM);
+            u.owner = 0;
+            u.type = 0;
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           info.show_player_badge &&
+                           strcmp(info.badge_top, "P1") == 0 &&
+                           strcmp(info.badge_sub, "YOU") == 0 &&
+                           !info.show_info_panel,
+                       "custom game own unit shows P1 YOU badge")) {
+                free(war);
+                return 1;
+            }
+            u.owner = 1;
+            u.type = 0x22; /* Human Barracks */
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           info.show_player_badge &&
+                           strcmp(info.badge_top, "AI") == 0 &&
+                           strcmp(info.badge_sub, "ENEMY") == 0 &&
+                           info.show_info_panel &&
+                           strcmp(info.owner_line, "P2 (AI)") == 0 &&
+                           strcmp(info.faction_line, "RACE: HUMAN") == 0 &&
+                           strcmp(info.detail_line, "AI: NORMAL") == 0,
+                       "custom game enemy shows P2 (AI), race and difficulty")) {
+                free(war);
+                return 1;
+            }
+
+            /* 3. Co-op Campaign */
+            hud_info_sess.custom_game = 0;
+            hud_info_sess.sim.coop_mode = 1;
+            war_sim_set_difficulty(&hud_info_sess.sim, WAR_AI_EASY);
+            u.owner = 0;
+            u.type = 1;
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           info.show_player_badge &&
+                           strcmp(info.badge_top, "CO-OP") == 0 &&
+                           strcmp(info.badge_sub, "P1+P2") == 0 &&
+                           !info.show_info_panel,
+                       "coop friendly unit shows CO-OP P1+P2 badge")) {
+                free(war);
+                return 1;
+            }
+            u.owner = 2;
+            u.type = 0;
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           info.show_info_panel &&
+                           strcmp(info.owner_line, "ENEMY (AI)") == 0 &&
+                           strcmp(info.faction_line, "RACE: HUMAN") == 0 &&
+                           strcmp(info.detail_line, "AI: EASY") == 0,
+                       "coop enemy shows ENEMY (AI), race and difficulty")) {
+                free(war);
+                return 1;
+            }
+
+            /* 4. LAN Skirmish */
+            hud_info_sess.sim.coop_mode = 0;
+            hud_info_sess.sim.lan_mode = 1;
+            hud_info_sess.fog_owner = 0;
+            hud_info_sess.sim.local_seat = 0;
+            hud_info_sess.sim.team[0] = 0;
+            hud_info_sess.sim.team[1] = 0;
+            hud_info_sess.sim.team[2] = 1;
+            hud_info_sess.sim.team[3] = 1;
+            hud_info_sess.sim.ai_player_mask = 0x0cu; /* AI1 & AI2 only */
+            war_sim_set_difficulty(&hud_info_sess.sim, WAR_AI_HARD);
+
+            u.owner = 0;
+            u.type = 0;
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           info.show_player_badge &&
+                           strcmp(info.badge_top, "P1 T1") == 0 &&
+                           strcmp(info.badge_sub, "YOU") == 0 &&
+                           !info.show_info_panel,
+                       "lan own unit shows P1 T1 YOU")) {
+                free(war);
+                return 1;
+            }
+            u.owner = 1;
+            u.type = 1;
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           info.show_player_badge &&
+                           strcmp(info.badge_top, "P2 T1") == 0 &&
+                           strcmp(info.badge_sub, "ALLY") == 0 &&
+                           info.show_info_panel &&
+                           strcmp(info.owner_line, "P2 (ALLY)") == 0 &&
+                           strcmp(info.faction_line, "RACE: ORC") == 0 &&
+                           strcmp(info.detail_line, "HUMAN PLAYER") == 0 &&
+                           strcmp(info.extra_line, "TEAM 1") == 0,
+                       "lan allied P2 unit shows P2 ALLY HUMAN PLAYER TEAM 1")) {
+                free(war);
+                return 1;
+            }
+            u.owner = 2;
+            u.type = 0x23; /* Orc Barracks */
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           info.show_player_badge &&
+                           strcmp(info.badge_top, "AI1 T2") == 0 &&
+                           strcmp(info.badge_sub, "ENEMY") == 0 &&
+                           info.show_info_panel &&
+                           strcmp(info.owner_line, "AI 1 (ENEMY)") == 0 &&
+                           strcmp(info.faction_line, "RACE: ORC") == 0 &&
+                           strcmp(info.detail_line, "AI: HARD") == 0 &&
+                           strcmp(info.extra_line, "TEAM 2") == 0,
+                       "lan enemy AI 1 shows AI 1 ENEMY, race, difficulty, team")) {
+                free(war);
+                return 1;
+            }
+            u.owner = 4;
+            u.type = WAR_SIM_GOLD_MINE_TYPE;
+            if (!check(war_gameplay_hud_unit_info(&hud_info_sess, &u, &info) &&
+                           !info.show_player_badge && !info.show_info_panel,
+                       "gold mine keeps gold left display")) {
+                free(war);
+                return 1;
+            }
+        }
+        /* Etappe 2: Replay Introduction clips, 0x108 palette & audio helpers */
+        {
+            static const char *const intro_files[] = {
+                "HINTRO1.WAR", "HINTRO2.WAR",
+                "OINTRO1.WAR", "OINTRO2.WAR", "OINTRO3.WAR",
+                "CAVE1.WAR", "CAVE2.WAR", "CAVE3.WAR",
+                "TITLE.WAR"
+            };
+            size_t pal_size = 0;
+            unsigned char *pal108 =
+                war_load_resource(war, war_size, 0x108u, &pal_size);
+            int fi;
+
+            if (!check(pal108 && pal_size >= WAR_PALETTE_SIZE,
+                       "intro 0x108 palette resource loads")) {
+                free(pal108);
+                free(war);
+                return 1;
+            }
+            for (fi = 0; fi < (int)(sizeof(intro_files) / sizeof(intro_files[0]));
+                 fi++) {
+                char fpath[1024];
+                WarFlicClip clip;
+                int loaded;
+
+                snprintf(fpath, sizeof(fpath), "%s\\DATA\\%s", argv[1],
+                         intro_files[fi]);
+                loaded = strcmp(intro_files[fi], "TITLE.WAR") == 0
+                             ? war_flic_load_clip_ex(&clip, fpath, pal108, 0)
+                             : war_flic_load_clip(&clip, fpath);
+                if (!check(loaded && clip.count > 0,
+                           "intro flic clip loads cleanly")) {
+                    war_flic_free_clip(&clip);
+                    free(pal108);
+                    free(war);
+                    return 1;
+                }
+                war_flic_free_clip(&clip);
+            }
+            free(pal108);
+            war_audio_stop_sfx();
+            if (!check(!war_audio_voice_active(),
+                       "voice active returns 0 when idle")) {
+                free(war);
+                return 1;
+            }
+        }
+        /* Etappe 3: Vulkan presenter create/present/resize/destroy test */
+        {
+            const char *vdrv = getenv("SDL_VIDEODRIVER");
+
+            if ((!vdrv || strcmp(vdrv, "dummy") != 0) &&
+                SDL_InitSubSystem(SDL_INIT_VIDEO) == 0) {
+                SDL_Window *vk_win = SDL_CreateWindow(
+                    "vk-test", SDL_WINDOWPOS_UNDEFINED,
+                    SDL_WINDOWPOS_UNDEFINED, 640, 400,
+                    SDL_WINDOW_HIDDEN | SDL_WINDOW_VULKAN);
+
+                if (vk_win) {
+                    WarVulkan *vk = war_vulkan_create(vk_win, 640, 400);
+
+                    if (vk) {
+                        uint32_t *px =
+                            (uint32_t *)calloc(712u * 400u, sizeof(uint32_t));
+                        SDL_Rect dst = {0, 0, 640, 400};
+
+                        if (!check(px &&
+                                       war_vulkan_device_name(vk)[0] != '\0' &&
+                                       war_vulkan_swapchain_width(vk) > 0 &&
+                                       war_vulkan_swapchain_height(vk) > 0 &&
+                                       war_vulkan_present(vk, px, 640 * 4, 640,
+                                                          400, &dst) &&
+                                       war_vulkan_set_frame_size(vk, 712, 400) &&
+                                       war_vulkan_present(vk, px, 712 * 4, 712,
+                                                          400, &dst),
+                                   "vulkan create present resize")) {
+                            free(px);
+                            war_vulkan_destroy(vk);
+                            SDL_DestroyWindow(vk_win);
+                            free(war);
+                            return 1;
+                        }
+                        fprintf(stderr, "vulkan test ok: gpu=%s\n",
+                                war_vulkan_device_name(vk));
+                        free(px);
+                        war_vulkan_destroy(vk);
+                    }
+                    SDL_DestroyWindow(vk_win);
+                }
+            }
+        }
+        /* Etappe 4: 16:9 widescreen gameplay viewport, clamping, picking & HUD */
+        {
+            static WarSession ws_sess;
+            WarGameplay ws_gp;
+            WarSimUnit *u;
+            SDL_Rect bounds;
+            SDL_Rect place_rect;
+            WarPacket taken;
+            int idx;
+            int valid = 0;
+
+            if (!check(war_session_init(&ws_sess, war, war_size, 0x77u, 0, 0),
+                       "widescreen session init")) {
+                free(war);
+                return 1;
+            }
+            war_gameplay_enter(&ws_gp, &ws_sess, 1);
+            war_session_set_view_size(&ws_sess, 552, 352);
+            if (!check(war_session_view_w(&ws_sess) == 552 &&
+                           war_session_view_h(&ws_sess) == 352,
+                       "widescreen session sets 552x352 viewport")) {
+                war_gameplay_leave(&ws_gp);
+                war_session_shutdown(&ws_sess);
+                free(war);
+                return 1;
+            }
+            war_session_scroll_px(&ws_sess, 4000, 4000);
+            if (!check(war_session_view_px_x(&ws_sess) == 748 &&
+                           war_session_view_px_y(&ws_sess) == 848 &&
+                           ws_sess.scroll_x == 46 && ws_sess.scroll_y == 53,
+                       "widescreen camera clamps cleanly at right and bottom edges")) {
+                war_gameplay_leave(&ws_gp);
+                war_session_shutdown(&ws_sess);
+                free(war);
+                return 1;
+            }
+            war_session_scroll_px(&ws_sess, 0, -848);
+            idx = ws_sess.sim.count;
+            if (idx >= WAR_SIM_MAX_UNITS) {
+                idx = WAR_SIM_MAX_UNITS - 1;
+            } else {
+                ws_sess.sim.count++;
+            }
+            u = &ws_sess.sim.units[idx];
+            memset(u, 0, sizeof(*u));
+            u->active = 1;
+            u->owner = 0;
+            u->type = 2; /* Peasant */
+            u->tx = 62;
+            u->ty = 3;
+            u->px = 62 * 16;
+            u->py = 3 * 16;
+            u->hp = war_sim_unit_max_hp(u->type);
+            war_fog_rebuild(&ws_sess.fog, &ws_sess.sim, 0, 0);
+            if (!check(war_gameplay_unit_visible(&ws_gp, u) &&
+                           war_gameplay_unit_screen_bounds(&ws_gp, u, &bounds) &&
+                           bounds.x >= 624 && bounds.x < 696,
+                       "unit in extended 16:9 strip (>=624) is visible and positioned")) {
+                war_gameplay_leave(&ws_gp);
+                war_session_shutdown(&ws_sess);
+                free(war);
+                return 1;
+            }
+            if (!check(war_gameplay_find_unit_at_point(
+                           &ws_gp, bounds.x + bounds.w / 2,
+                           bounds.y + bounds.h / 2) == idx,
+                       "mouse picking finds unit in extended 16:9 strip")) {
+                war_gameplay_leave(&ws_gp);
+                war_session_shutdown(&ws_sess);
+                free(war);
+                return 1;
+            }
+            war_gameplay_selection_begin(&ws_gp, bounds.x + bounds.w / 2,
+                                         bounds.y + bounds.h / 2);
+            if (!check(ws_sess.sim.selected_count == 1 &&
+                           ws_sess.sim.selected[0] == (uint16_t)idx,
+                       "selection works in extended 16:9 strip")) {
+                war_gameplay_leave(&ws_gp);
+                war_session_shutdown(&ws_sess);
+                free(war);
+                return 1;
+            }
+            war_session_order_click(&ws_sess, 660, 120, 0, WAR_ORDER_MOVE);
+            if (!check(war_packet_take(&ws_sess.packets, &taken) &&
+                           taken.data[9] == WAR_ORDER_MOVE,
+                       "order click works in extended 16:9 strip")) {
+                war_gameplay_leave(&ws_gp);
+                war_session_shutdown(&ws_sess);
+                free(war);
+                return 1;
+            }
+            war_controls_begin(&ws_gp.controls, &ws_gp, WAR_COMMAND_BUILD,
+                               0x20);
+            ws_gp.mouse_x = 650;
+            ws_gp.mouse_y = 120;
+            if (!check(war_gameplay_place_box_rect(&ws_gp, &place_rect, &valid) &&
+                           place_rect.x >= 624,
+                       "build placement box renders in extended 16:9 strip")) {
+                war_gameplay_leave(&ws_gp);
+                war_session_shutdown(&ws_sess);
+                free(war);
+                return 1;
+            }
+            ws_gp.mouse_x = 700; /* on right_strip at x=696..711 */
+            if (!check(!war_gameplay_place_box_rect(&ws_gp, &place_rect, &valid),
+                       "right strip at x>=696 rejects build placement box")) {
+                war_gameplay_leave(&ws_gp);
+                war_session_shutdown(&ws_sess);
+                free(war);
+                return 1;
+            }
+            /* Zoom out to 2x (200%) via mouse wheel in GRAPHICS: NEW */
+            {
+                WarInput zin;
+                SDL_Surface *sw_surf;
+                SDL_Renderer *sw_rend;
+
+                memset(&zin, 0, sizeof(zin));
+                zin.scroll_dy = 4; /* 4 steps -> 100 -> 200 */
+                war_gameplay_set_graphics_mode(&ws_gp, 1);
+                war_gameplay_update(&ws_gp, &zin, 350, 200, 712, 400);
+                if (!check(war_session_zoom_percent(&ws_sess) == 200 &&
+                               war_session_world_view_w(&ws_sess) == 552 &&
+                               war_session_world_view_h(&ws_sess) == 352,
+                           "graphics new mouse wheel zooms out to 2x (552x352 world)")) {
+                    war_gameplay_leave(&ws_gp);
+                    war_session_shutdown(&ws_sess);
+                    free(war);
+                    return 1;
+                }
+                war_session_scroll_px(&ws_sess, 4000, 4000);
+                if (!check(war_session_view_px_x(&ws_sess) == 472 &&
+                               war_session_view_px_y(&ws_sess) == 672,
+                           "2x zoom camera clamps at 1024-552=472 and 1024-352=672")) {
+                    war_gameplay_leave(&ws_gp);
+                    war_session_shutdown(&ws_sess);
+                    free(war);
+                    return 1;
+                }
+                war_session_scroll_px(&ws_sess, 0, -672);
+                /* At 2x zoom, vpx=472, unit at px=62*16=992 -> screen_x = 144 + (992 - 472) = 664 */
+                if (!check(war_gameplay_unit_visible(&ws_gp, u) &&
+                               war_gameplay_unit_screen_bounds(&ws_gp, u, &bounds) &&
+                               war_gameplay_find_unit_at_point(
+                                   &ws_gp, bounds.x + bounds.w / 2,
+                                   bounds.y + bounds.h / 2) == idx,
+                           "2x zoom unit bounds and mouse picking match")) {
+                    war_gameplay_leave(&ws_gp);
+                    war_session_shutdown(&ws_sess);
+                    free(war);
+                    return 1;
+                }
+                sw_surf = SDL_CreateRGBSurfaceWithFormat(
+                    0, 712, 400, 32, SDL_PIXELFORMAT_ABGR8888);
+                sw_rend = sw_surf ? SDL_CreateSoftwareRenderer(sw_surf) : NULL;
+                if (sw_rend) {
+                    war_gameplay_render(sw_rend, &ws_gp);
+                    SDL_DestroyRenderer(sw_rend);
+                }
+                if (sw_surf) {
+                    SDL_FreeSurface(sw_surf);
+                }
+                zin.scroll_dy = -4;
+                war_gameplay_update(&ws_gp, &zin, 350, 200, 712, 400);
+                if (!check(war_session_zoom_percent(&ws_sess) == 100,
+                           "mouse wheel up zooms back to 100pct")) {
+                    war_gameplay_leave(&ws_gp);
+                    war_session_shutdown(&ws_sess);
+                    free(war);
+                    return 1;
+                }
+                zin.scroll_dy = 2;
+                war_gameplay_update(&ws_gp, &zin, 350, 200, 712, 400);
+                war_gameplay_set_graphics_mode(&ws_gp, 0); /* CLASSIC resets zoom */
+                if (!check(war_session_zoom_percent(&ws_sess) == 100,
+                           "switching graphics mode to CLASSIC resets zoom to 100pct")) {
+                    war_gameplay_leave(&ws_gp);
+                    war_session_shutdown(&ws_sess);
+                    free(war);
+                    return 1;
+                }
+            }
+            /* Settings persistence for graphics_new */
+            {
+                WarSettings ws;
+                WarSettings ws_loaded;
+                char spath[1024];
+
+                snprintf(spath, sizeof(spath),
+                         "%s\\..\\..\\saves\\test-gfx-new.cfg", argv[1]);
+                war_settings_defaults(&ws);
+                ws.graphics_new = 0;
+                ws.graphics_size = 10; /* 3840x2160 4K */
+                if (!check(war_settings_save(&ws, spath) &&
+                               war_settings_load(&ws_loaded, spath) &&
+                               ws_loaded.graphics_new == 0 &&
+                               ws_loaded.graphics_size == 10,
+                           "settings persists graphics_new=0 and 4K graphics_size=10")) {
+                    war_gameplay_leave(&ws_gp);
+                    war_session_shutdown(&ws_sess);
+                    free(war);
+                    return 1;
+                }
+                remove(spath);
+            }
+            war_gameplay_leave(&ws_gp);
+            war_session_shutdown(&ws_sess);
         }
         free(war);
     }

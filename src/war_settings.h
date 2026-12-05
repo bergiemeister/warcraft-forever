@@ -11,6 +11,7 @@ typedef struct {
     int language;
     int graphics_mode;
     int graphics_size;
+    int graphics_new;
 } WarSettings;
 
 void war_settings_defaults(WarSettings *settings);

@@ -57,6 +57,12 @@ void war_hud_render(SDL_Renderer *renderer, const WarHud *hud,
                     const WarTerrain *terrain, const WarFog *fog,
                     const WarSim *sim, const WarScore *score,
                     const uint8_t *palette, int scroll_x, int scroll_y);
+void war_hud_render_ex(SDL_Renderer *renderer, const WarHud *hud,
+                       const WarTerrain *terrain, const WarFog *fog,
+                       const WarSim *sim, const WarScore *score,
+                       const uint8_t *palette, int scroll_x, int scroll_y,
+                       int view_w, int view_h, int world_w, int world_h,
+                       int zoom_percent);
 int war_hud_minimap_tile(int screen_x, int screen_y, int *tile_x, int *tile_y);
 int war_hud_score_panel_hit(int screen_x, int screen_y);
 

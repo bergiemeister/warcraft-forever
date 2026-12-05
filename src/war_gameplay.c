@@ -1,14 +1,42 @@
 #include "war_gameplay.h"
 
 #include "war_commands.h"
+#include "war_fog.h"
 #include "war_font.h"
 #include "war_gameplay_hud.h"
 #include "war_gameplay_selection.h"
 #include "war_gameplay_units.h"
+#include "war_map.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static SDL_Surface *zoom_surf;
+static SDL_Renderer *zoom_sw_renderer;
+static SDL_Texture *zoom_tex;
+static SDL_Renderer *zoom_tex_owner;
+static int zoom_buf_w;
+static int zoom_buf_h;
+
+static void free_zoom_buffers(void)
+{
+    if (zoom_tex) {
+        SDL_DestroyTexture(zoom_tex);
+        zoom_tex = NULL;
+    }
+    zoom_tex_owner = NULL;
+    if (zoom_sw_renderer) {
+        SDL_DestroyRenderer(zoom_sw_renderer);
+        zoom_sw_renderer = NULL;
+    }
+    if (zoom_surf) {
+        SDL_FreeSurface(zoom_surf);
+        zoom_surf = NULL;
+    }
+    zoom_buf_w = 0;
+    zoom_buf_h = 0;
+}
 
 void war_gameplay_init(WarGameplay *gameplay, WarSession *session)
 {
@@ -18,22 +46,26 @@ void war_gameplay_init(WarGameplay *gameplay, WarSession *session)
     memset(gameplay, 0, sizeof(*gameplay));
     gameplay->session = session;
     gameplay->gameplay_new = 1;
+    gameplay->graphics_new = 1;
     war_controls_init(&gameplay->controls, war_controls_classic_rules());
 }
 
 void war_gameplay_set_controls(WarGameplay *gameplay, int use_new_controls)
 {
     int gp_new;
+    int gfx_new;
 
     if (!gameplay) {
         return;
     }
     gp_new = gameplay->gameplay_new;
+    gfx_new = gameplay->graphics_new;
     memset(&gameplay->drag, 0, sizeof(gameplay->drag));
     war_controls_init(&gameplay->controls,
                       use_new_controls ? war_controls_new_rules()
                                        : war_controls_classic_rules());
     gameplay->controls.gameplay_new = gp_new ? 1 : 0;
+    gameplay->graphics_new = gfx_new ? 1 : 0;
 }
 
 void war_gameplay_set_gameplay_mode(WarGameplay *gameplay, int gameplay_new)
@@ -52,6 +84,19 @@ void war_gameplay_set_gameplay_mode(WarGameplay *gameplay, int gameplay_new)
     }
 }
 
+void war_gameplay_set_graphics_mode(WarGameplay *gameplay, int graphics_new)
+{
+    if (!gameplay) {
+        return;
+    }
+    gameplay->graphics_new = graphics_new ? 1 : 0;
+    if (!gameplay->graphics_new && gameplay->session) {
+        war_session_set_zoom(gameplay->session, 100);
+        gameplay->scroll_x = gameplay->session->scroll_x;
+        gameplay->scroll_y = gameplay->session->scroll_y;
+    }
+}
+
 void war_gameplay_enter(WarGameplay *gameplay, WarSession *session,
                         int use_new_controls)
 {
@@ -61,6 +106,7 @@ void war_gameplay_enter(WarGameplay *gameplay, WarSession *session,
     memset(gameplay, 0, sizeof(*gameplay));
     gameplay->session = session;
     gameplay->gameplay_new = 1;
+    gameplay->graphics_new = 1;
     war_gameplay_set_controls(gameplay, use_new_controls);
     if (session) {
         gameplay->scroll_x = session->scroll_x;
@@ -69,7 +115,7 @@ void war_gameplay_enter(WarGameplay *gameplay, WarSession *session,
                 "gameplay scene: scenario=%04x terrain=%s fog=active scroll=%d,%d view=%dx%d\n",
                 session->id, session->terrain_ready ? "loaded" : "failed",
                 session->scroll_x, session->scroll_y,
-                WAR_GAMEPLAY_VIEW_W, WAR_GAMEPLAY_VIEW_H);
+                war_session_view_w(session), war_session_view_h(session));
         {
             const char *selection = getenv("WAR_NATIVE_TEST_SELECT");
 
@@ -82,6 +128,7 @@ void war_gameplay_enter(WarGameplay *gameplay, WarSession *session,
 
 void war_gameplay_leave(WarGameplay *gameplay)
 {
+    free_zoom_buffers();
     if (!gameplay) {
         return;
     }
@@ -129,6 +176,13 @@ void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
     }
     wheel_dx = input ? input->scroll_dx : 0;
     wheel_dy = input ? input->scroll_dy : 0;
+    if (gameplay->graphics_new && input && input->scroll_dy != 0) {
+        war_session_zoom_at(gameplay->session, input->scroll_dy, logical_x,
+                            logical_y);
+        gameplay->scroll_x = gameplay->session->scroll_x;
+        gameplay->scroll_y = gameplay->session->scroll_y;
+        wheel_dy = 0;
+    }
     if (input) {
         held_dx = (input->arrow_right ? 1 : 0) - (input->arrow_left ? 1 : 0);
         held_dy = (input->arrow_down ? 1 : 0) - (input->arrow_up ? 1 : 0);
@@ -215,9 +269,9 @@ void war_gameplay_click(WarGameplay *gameplay, int x, int y, int right_button)
     }
     if (gameplay->pending_order &&
         x >= WAR_GAMEPLAY_VIEW_X &&
-        x < WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W &&
+        x < WAR_GAMEPLAY_VIEW_X + war_session_view_w(gameplay->session) &&
         y >= WAR_GAMEPLAY_VIEW_Y &&
-        y < WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H) {
+        y < WAR_GAMEPLAY_VIEW_Y + war_session_view_h(gameplay->session)) {
         war_gameplay_issue_order_forced(gameplay, x, y,
                                         gameplay->pending_order);
         return;
@@ -230,21 +284,92 @@ void war_gameplay_click(WarGameplay *gameplay, int x, int y, int right_button)
 
 void war_gameplay_render(SDL_Renderer *renderer, const WarGameplay *gameplay)
 {
+    int zoom;
+
     if (!renderer || !gameplay || !gameplay->session) {
         return;
     }
-    war_session_render_world(renderer, gameplay->session);
-    war_session_render_fog(renderer, gameplay->session);
-    war_gameplay_units_render(renderer, gameplay);
-    war_gameplay_units_render_drag_box(renderer, gameplay);
-    war_gameplay_units_render_place_box(renderer, gameplay);
-    war_session_render_hud(renderer, gameplay->session);
-    war_gameplay_hud_render(renderer, gameplay);
+    zoom = war_session_zoom_percent(gameplay->session);
+    if (zoom > 100 && gameplay->session->terrain_ready) {
+        const WarSession *session = gameplay->session;
+        int ww = war_session_world_view_w(session);
+        int wh = war_session_world_view_h(session);
+        int vw = war_session_view_w(session);
+        int vh = war_session_view_h(session);
+        int vpx = war_session_view_px_x(session);
+        int vpy = war_session_view_px_y(session);
+        SDL_Rect dst = {WAR_GAMEPLAY_VIEW_X, WAR_GAMEPLAY_VIEW_Y, vw, vh};
+
+        if (!zoom_surf || !zoom_sw_renderer || zoom_buf_w != ww ||
+            zoom_buf_h != wh) {
+            free_zoom_buffers();
+            zoom_surf = SDL_CreateRGBSurfaceWithFormat(
+                0, ww, wh, 32, SDL_PIXELFORMAT_ABGR8888);
+            if (zoom_surf) {
+                zoom_sw_renderer = SDL_CreateSoftwareRenderer(zoom_surf);
+            }
+            if (zoom_surf && zoom_sw_renderer) {
+                zoom_buf_w = ww;
+                zoom_buf_h = wh;
+            } else {
+                free_zoom_buffers();
+            }
+        }
+        if (zoom_surf && zoom_sw_renderer &&
+            (!zoom_tex || zoom_tex_owner != renderer)) {
+            if (zoom_tex) {
+                SDL_DestroyTexture(zoom_tex);
+            }
+            zoom_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888,
+                                         SDL_TEXTUREACCESS_STREAMING, ww, wh);
+            zoom_tex_owner = zoom_tex ? renderer : NULL;
+        }
+        if (zoom_surf && zoom_sw_renderer && zoom_tex) {
+            SDL_SetRenderDrawColor(renderer, 16, 24, 16, 255);
+            SDL_RenderClear(renderer);
+            SDL_SetRenderDrawColor(zoom_sw_renderer, 16, 24, 16, 255);
+            SDL_RenderClear(zoom_sw_renderer);
+            war_terrain_render_px_scaled(zoom_sw_renderer, &session->terrain,
+                                         vpx, vpy, 0, 0, ww, wh, 1);
+            war_fog_render_px_scaled(zoom_sw_renderer, &session->fog,
+                                     &session->terrain, session->palette, vpx,
+                                     vpy, 0, 0, ww, wh, 1);
+            war_gameplay_units_render_scaled(zoom_sw_renderer, gameplay, 0, 0,
+                                             1);
+            war_gameplay_units_render_place_box_scaled(zoom_sw_renderer,
+                                                       gameplay, 0, 0, 1);
+            if (SDL_MUSTLOCK(zoom_surf)) {
+                SDL_LockSurface(zoom_surf);
+            }
+            SDL_UpdateTexture(zoom_tex, NULL, zoom_surf->pixels,
+                              zoom_surf->pitch);
+            if (SDL_MUSTLOCK(zoom_surf)) {
+                SDL_UnlockSurface(zoom_surf);
+            }
+            SDL_RenderCopy(renderer, zoom_tex, NULL, &dst);
+        } else {
+            war_session_render_world(renderer, gameplay->session);
+            war_session_render_fog(renderer, gameplay->session);
+            war_gameplay_units_render(renderer, gameplay);
+            war_gameplay_units_render_place_box(renderer, gameplay);
+        }
+        war_gameplay_units_render_drag_box(renderer, gameplay);
+        war_session_render_hud(renderer, gameplay->session);
+        war_gameplay_hud_render(renderer, gameplay);
+    } else {
+        war_session_render_world(renderer, gameplay->session);
+        war_session_render_fog(renderer, gameplay->session);
+        war_gameplay_units_render(renderer, gameplay);
+        war_gameplay_units_render_drag_box(renderer, gameplay);
+        war_gameplay_units_render_place_box(renderer, gameplay);
+        war_session_render_hud(renderer, gameplay->session);
+        war_gameplay_hud_render(renderer, gameplay);
+    }
     if (gameplay->paused) {
         const char *label = "PAUSED";
         int tw = war_font_text_width(label, 2);
-        int cx = WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W / 2;
-        int cy = WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H / 2;
+        int cx = WAR_GAMEPLAY_VIEW_X + war_session_view_w(gameplay->session) / 2;
+        int cy = WAR_GAMEPLAY_VIEW_Y + war_session_view_h(gameplay->session) / 2;
         SDL_Rect box = {cx - tw / 2 - 16, cy - 16, tw + 32, 32};
 
         SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);

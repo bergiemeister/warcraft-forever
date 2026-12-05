@@ -1,5 +1,6 @@
 #include "war_gameplay_hud.h"
 
+#include "war_ai.h"
 #include "war_commands.h"
 #include "war_fog.h"
 #include "war_font.h"
@@ -7,6 +8,7 @@
 #include "war_gameplay_units.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #define HUD_SCALE 2
 #define MINIMAP_ORIGIN_X 3
@@ -376,6 +378,235 @@ static void draw_bottom_status_bar(SDL_Renderer *renderer,
     }
 }
 
+static const char *unit_faction_name(const WarSession *session,
+                                     const WarSimUnit *unit)
+{
+    if (!unit) {
+        return "NEUTRAL";
+    }
+    if (unit->owner == 4 || unit->type == WAR_SIM_GOLD_MINE_TYPE ||
+        unit->type == WAR_SIM_CORPSE_TYPE) {
+        return "NEUTRAL";
+    }
+    if (unit->type < 0x0eu) {
+        return (unit->type & 1u) ? "ORC" : "HUMAN";
+    }
+    if (unit->type >= 0x0eu && unit->type <= 0x10u) {
+        return "HUMAN";
+    }
+    if (unit->type == 0x11u || unit->type == 0x12u) {
+        return "ORC";
+    }
+    if (unit->type == 0x18u) {
+        return "HUMAN";
+    }
+    if (unit->type == 0x19u || unit->type == 0x1au) {
+        return "ORC";
+    }
+    if (unit->type >= 0x13u && unit->type <= 0x1fu) {
+        return "MONSTER";
+    }
+    if (unit->type >= 0x20u && unit->type <= 0x31u) {
+        return (unit->type & 1u) ? "ORC" : "HUMAN";
+    }
+    if (session) {
+        if (session->sim.lan_mode && unit->owner < 4 &&
+            session->lan_active[unit->owner]) {
+            return session->lan_races[unit->owner] ? "ORC" : "HUMAN";
+        }
+        if (unit->owner == 0) {
+            return session->player_race ? "ORC" : "HUMAN";
+        }
+        return session->enemy_race ? "ORC" : "HUMAN";
+    }
+    return "NEUTRAL";
+}
+
+int war_gameplay_hud_unit_info(const WarSession *session,
+                               const WarSimUnit *unit,
+                               WarUnitHudInfo *out)
+{
+    int controllable;
+    int is_ai;
+    const char *faction;
+
+    if (!out) {
+        return 0;
+    }
+    memset(out, 0, sizeof(*out));
+    if (!session || !unit || !unit->active) {
+        return 0;
+    }
+    if (unit->type == WAR_SIM_GOLD_MINE_TYPE) {
+        return 1;
+    }
+    if (unit->type == WAR_SIM_CORPSE_TYPE) {
+        out->show_info_panel = 1;
+        snprintf(out->owner_line, sizeof(out->owner_line), "NEUTRAL");
+        snprintf(out->faction_line, sizeof(out->faction_line), "CORPSE");
+        return 1;
+    }
+
+    controllable = war_gameplay_is_controllable(session, unit);
+    is_ai = (unit->owner < 4 && session->sim.ai_enabled &&
+             (session->sim.ai_player_mask & (1u << unit->owner)) != 0);
+    faction = unit_faction_name(session, unit);
+
+    if (session->sim.lan_mode) {
+        uint8_t viewer = session->fog_owner;
+        int ally = war_sim_are_allies(&session->sim, viewer, unit->owner);
+        static const char *const short_tags[4] = {"P1", "P2", "AI1", "AI2"};
+        static const char *const full_tags[4] = {"P1", "P2", "AI 1", "AI 2"};
+
+        out->show_player_badge = 1;
+        if (unit->owner < 4) {
+            snprintf(out->badge_top, sizeof(out->badge_top), "%s T%u",
+                     short_tags[unit->owner],
+                     (unsigned)session->sim.team[unit->owner] + 1u);
+            if (unit->owner == viewer) {
+                snprintf(out->badge_sub, sizeof(out->badge_sub), "YOU");
+                out->badge_highlight = 1;
+            } else if (ally) {
+                snprintf(out->badge_sub, sizeof(out->badge_sub), "ALLY");
+                out->badge_highlight = 1;
+            } else {
+                snprintf(out->badge_sub, sizeof(out->badge_sub), "ENEMY");
+                out->badge_highlight = 0;
+            }
+        } else {
+            snprintf(out->badge_top, sizeof(out->badge_top), "NEUT");
+        }
+
+        if (!controllable) {
+            out->show_info_panel = 1;
+            snprintf(out->faction_line, sizeof(out->faction_line), "RACE: %s",
+                     faction);
+            if (unit->owner < 4) {
+                snprintf(out->owner_line, sizeof(out->owner_line), "%s (%s)",
+                         full_tags[unit->owner], ally ? "ALLY" : "ENEMY");
+                if (is_ai) {
+                    snprintf(out->detail_line, sizeof(out->detail_line),
+                             "AI: %s",
+                             war_ai_difficulty_name(session->sim.ai_difficulty));
+                } else if ((session->sim.ai_player_mask &
+                            (1u << unit->owner)) != 0) {
+                    snprintf(out->detail_line, sizeof(out->detail_line),
+                             "AI: OFF");
+                } else {
+                    snprintf(out->detail_line, sizeof(out->detail_line),
+                             "HUMAN PLAYER");
+                }
+                snprintf(out->extra_line, sizeof(out->extra_line), "TEAM %u",
+                         (unsigned)session->sim.team[unit->owner] + 1u);
+            } else {
+                snprintf(out->owner_line, sizeof(out->owner_line), "NEUTRAL");
+            }
+        }
+    } else if (session->sim.coop_mode) {
+        out->show_player_badge = 1;
+        if (unit->owner == 0) {
+            snprintf(out->badge_top, sizeof(out->badge_top), "CO-OP");
+            snprintf(out->badge_sub, sizeof(out->badge_sub), "P1+P2");
+            out->badge_highlight = 1;
+        } else if (unit->owner == 4) {
+            snprintf(out->badge_top, sizeof(out->badge_top), "NEUT");
+        } else {
+            snprintf(out->badge_top, sizeof(out->badge_top), "%s",
+                     is_ai ? "AI" : "CPU");
+            snprintf(out->badge_sub, sizeof(out->badge_sub), "ENEMY");
+            out->badge_highlight = 0;
+        }
+
+        if (!controllable) {
+            out->show_info_panel = 1;
+            snprintf(out->faction_line, sizeof(out->faction_line), "RACE: %s",
+                     faction);
+            if (unit->owner == 4) {
+                snprintf(out->owner_line, sizeof(out->owner_line), "NEUTRAL");
+            } else {
+                snprintf(out->owner_line, sizeof(out->owner_line), "%s",
+                         is_ai ? "ENEMY (AI)" : "ENEMY");
+                snprintf(out->detail_line, sizeof(out->detail_line), "AI: %s",
+                         is_ai ? war_ai_difficulty_name(
+                                     session->sim.ai_difficulty)
+                               : "OFF");
+            }
+        }
+    } else if (session->custom_game) {
+        out->show_player_badge = 1;
+        if (unit->owner == 0) {
+            snprintf(out->badge_top, sizeof(out->badge_top), "P1");
+            snprintf(out->badge_sub, sizeof(out->badge_sub), "YOU");
+            out->badge_highlight = 1;
+        } else if (unit->owner == 4) {
+            snprintf(out->badge_top, sizeof(out->badge_top), "NEUT");
+        } else {
+            snprintf(out->badge_top, sizeof(out->badge_top), "%s",
+                     is_ai ? "AI" : "CPU");
+            snprintf(out->badge_sub, sizeof(out->badge_sub), "ENEMY");
+            out->badge_highlight = 0;
+        }
+
+        if (!controllable) {
+            out->show_info_panel = 1;
+            snprintf(out->faction_line, sizeof(out->faction_line), "RACE: %s",
+                     faction);
+            if (unit->owner == 4) {
+                snprintf(out->owner_line, sizeof(out->owner_line), "NEUTRAL");
+            } else if (unit->owner == 1) {
+                snprintf(out->owner_line, sizeof(out->owner_line), "%s",
+                         is_ai ? "P2 (AI)" : "P2 (CPU)");
+                snprintf(out->detail_line, sizeof(out->detail_line), "AI: %s",
+                         is_ai ? war_ai_difficulty_name(
+                                     session->sim.ai_difficulty)
+                               : "OFF");
+            } else {
+                snprintf(out->owner_line, sizeof(out->owner_line), "%s",
+                         is_ai ? "ENEMY (AI)" : "ENEMY");
+                snprintf(out->detail_line, sizeof(out->detail_line), "AI: %s",
+                         is_ai ? war_ai_difficulty_name(
+                                     session->sim.ai_difficulty)
+                               : "OFF");
+            }
+        }
+    } else if (!controllable) {
+        out->show_info_panel = 1;
+        snprintf(out->faction_line, sizeof(out->faction_line), "RACE: %s",
+                 faction);
+        if (unit->owner == 4) {
+            snprintf(out->owner_line, sizeof(out->owner_line), "NEUTRAL");
+        } else {
+            snprintf(out->owner_line, sizeof(out->owner_line), "ENEMY");
+            snprintf(out->detail_line, sizeof(out->detail_line), "AI: %s",
+                     is_ai ? war_ai_difficulty_name(session->sim.ai_difficulty)
+                           : "OFF");
+        }
+    }
+    return 1;
+}
+
+static void draw_score_text_fit(SDL_Renderer *renderer, const char *text,
+                                int x, int y, int max_w, int base_percent,
+                                const uint8_t *palette, int focus)
+{
+    int w1x;
+    int percent;
+
+    if (!renderer || !text || !text[0]) {
+        return;
+    }
+    w1x = war_font_score_text_width(text, 1);
+    percent = base_percent;
+    if (w1x > 0 && max_w > 0 && w1x * percent / 100 > max_w) {
+        percent = max_w * 100 / w1x;
+        if (percent < 100) {
+            percent = 100;
+        }
+    }
+    war_draw_score_text_ui_percent(renderer, text, x, y, percent, palette,
+                                   focus);
+}
+
 static void draw_group_badge(SDL_Renderer *renderer, const uint8_t *palette,
                              int x, int y, int grp)
 {
@@ -411,12 +642,16 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
     int bar_x;
     int bar_y;
 
+    WarUnitHudInfo unit_info;
+    int has_unit_info = 0;
+
     if (!gameplay || !gameplay->session) {
         return;
     }
     session = gameplay->session;
     hud = &session->hud;
     card = war_gameplay_active_card(gameplay);
+    memset(&unit_info, 0, sizeof(unit_info));
     clip.x = STATUS_X;
     clip.y = STATUS_Y;
     clip.w = STATUS_W;
@@ -434,6 +669,7 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
     }
     unit = &session->sim.units[session->sim.selected[0]];
     if (session->sim.selected_count == 1) {
+        has_unit_info = war_gameplay_hud_unit_info(session, unit, &unit_info);
         unit_name(unit->type, war_sim_is_building(unit), name, sizeof(name));
         if (unit->type < 52 &&
             unit_face[unit->type] < session->command_icons.frame_count) {
@@ -448,6 +684,19 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                 draw_group_badge(renderer, session->palette,
                                  STATUS_X + 27 * HUD_SCALE,
                                  STATUS_Y + 4 * HUD_SCALE, grp);
+            }
+        }
+        if (has_unit_info && unit_info.show_player_badge) {
+            draw_score_text_fit(renderer, unit_info.badge_top,
+                                STATUS_X + 0x25 * HUD_SCALE,
+                                STATUS_Y + 4 * HUD_SCALE, 56, 125,
+                                session->palette, unit_info.badge_highlight);
+            if (unit_info.badge_sub[0]) {
+                draw_score_text_fit(renderer, unit_info.badge_sub,
+                                    STATUS_X + 0x25 * HUD_SCALE,
+                                    STATUS_Y + 11 * HUD_SCALE, 56, 125,
+                                    session->palette,
+                                    unit_info.badge_highlight);
             }
         }
         war_draw_text(renderer, name, STATUS_X + 6 * HUD_SCALE,
@@ -477,7 +726,8 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             fill_rect(renderer, STATUS_X + 6 * HUD_SCALE,
                       STATUS_Y + 0x2c * HUD_SCALE, bar_w, 3 * HUD_SCALE,
                       90, 170, 255);
-        } else if (war_sim_is_building(unit) && unit->train_queued) {
+        } else if (war_sim_is_building(unit) && unit->train_queued &&
+                   war_gameplay_is_friendly(session, unit)) {
             int total = unit->train_total ? unit->train_total
                                           : WAR_TRAIN_WORKER_TICKS;
 
@@ -500,7 +750,8 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                                        STATUS_Y + 0x33 * HUD_SCALE, HUD_SCALE,
                                        session->palette, 0);
             }
-        } else if (war_sim_is_building(unit) && unit->research_queued) {
+        } else if (war_sim_is_building(unit) && unit->research_queued &&
+                   war_gameplay_is_friendly(session, unit)) {
             int total = unit->research_total ? unit->research_total : 120;
 
             value = 100 * (total - unit->research_ticks) / total;
@@ -648,12 +899,31 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             draw_command_button(renderer, session, &card->buttons[slot], slot,
                                 gameplay->pending_order == card->buttons[slot].kind);
         }
-    } else if (!(session->sim.selected_count == 1 &&
-                 (unit->type == WAR_SIM_GOLD_MINE_TYPE ||
-                  unit->type == 0x20 || unit->type == 0x21 ||
-                  war_sim_is_caster(unit->type)))) {
-        war_draw_text(renderer, "NO COMMAND", STATUS_X + 6 * HUD_SCALE,
-                      STATUS_Y + 50 * HUD_SCALE, TEXT_SCALE);
+    } else if (session->sim.selected_count == 1 && has_unit_info &&
+               unit_info.show_info_panel) {
+        int y_pos = STATUS_Y + 49 * HUD_SCALE;
+        const char *lines[4];
+        int focuses[4] = {1, 0, 0, 0};
+        int li;
+
+        if (war_gameplay_is_friendly(session, unit) &&
+            (unit->type == 0x20 || unit->type == 0x21 ||
+             war_sim_is_caster(unit->type))) {
+            y_pos = STATUS_Y + 76 * HUD_SCALE;
+        }
+        lines[0] = unit_info.owner_line;
+        lines[1] = unit_info.faction_line;
+        lines[2] = unit_info.detail_line;
+        lines[3] = unit_info.extra_line;
+        for (li = 0; li < 4; li++) {
+            if (lines[li][0]) {
+                draw_score_text_fit(renderer, lines[li],
+                                    STATUS_X + 6 * HUD_SCALE, y_pos, 122,
+                                    HUD_SCALE * 100, session->palette,
+                                    focuses[li]);
+                y_pos += 18;
+            }
+        }
     }
     SDL_RenderSetClipRect(renderer, NULL);
     draw_bottom_status_bar(renderer, gameplay);
@@ -711,13 +981,15 @@ static void draw_minimap_viewport(SDL_Renderer *renderer,
                                   const WarSession *session)
 {
     SDL_Rect rect;
+    int ww = war_session_world_view_w(session);
+    int wh = war_session_world_view_h(session);
 
     rect.x = MINIMAP_ORIGIN_X * HUD_SCALE +
              (war_session_view_px_x(session) * HUD_SCALE + 8) / 16;
     rect.y = MINIMAP_ORIGIN_Y * HUD_SCALE +
              (war_session_view_px_y(session) * HUD_SCALE + 8) / 16;
-    rect.w = VIEW_TILES_X * HUD_SCALE;
-    rect.h = VIEW_TILES_Y * HUD_SCALE;
+    rect.w = (ww + 8) / 16 * HUD_SCALE;
+    rect.h = (wh + 8) / 16 * HUD_SCALE;
     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
     SDL_RenderDrawRect(renderer, &rect);
     rect.x++;
@@ -843,7 +1115,13 @@ static void draw_global_production_bar(SDL_Renderer *renderer,
     }
     x0 = WAR_GAMEPLAY_VIEW_X + 4;
     y0 = WAR_GAMEPLAY_VIEW_Y + 4;
-    for (i = 0; i < n && i < 14; i++) {
+    {
+        int max_icons = (war_session_view_w(session) - 8) / 32;
+
+        if (max_icons > 16) {
+            max_icons = 16;
+        }
+        for (i = 0; i < n && i < max_icons; i++) {
         int bx = x0 + i * 32;
         SDL_Rect box = {bx, y0, 28, 24};
         SDL_Rect bar_bg = {bx + 2, y0 + 20, 24, 2};
@@ -883,6 +1161,7 @@ static void draw_global_production_bar(SDL_Renderer *renderer,
             war_draw_score_text_ui_percent(renderer, cbuf, bx + 26 - cw,
                                            y0 + 11, 125, session->palette, 1);
         }
+    }
     }
 }
 

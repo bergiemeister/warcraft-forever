@@ -25,6 +25,7 @@ void war_input_begin(WarInput *input)
     input->scroll_dy = 0;
     input->focus_lost = 0;
     input->focus_gained = 0;
+    input->resized = 0;
     input->quit = 0;
 }
 
@@ -154,6 +155,10 @@ void war_input_pump(WarInput *input)
         } else if (event.type == SDL_WINDOWEVENT &&
                    event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
             input->focus_gained = 1;
+        } else if (event.type == SDL_WINDOWEVENT &&
+                   (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+                    event.window.event == SDL_WINDOWEVENT_RESIZED)) {
+            input->resized = 1;
         } else if (event.type == SDL_KEYUP) {
             SDL_Keycode key = event.key.keysym.sym;
 

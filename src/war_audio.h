@@ -26,6 +26,8 @@ int war_audio_play_voice(const unsigned char *war, size_t war_size,
 int war_audio_play(const unsigned char *war, size_t war_size,
                    unsigned int resource_id);
 void war_audio_stop_voices(void);
+void war_audio_stop_sfx(void);
+int war_audio_voice_active(void);
 int war_audio_play_music(const unsigned char *war, size_t war_size,
                          unsigned int resource_id, int loop);
 void war_audio_set_music_suppressed(int suppressed);

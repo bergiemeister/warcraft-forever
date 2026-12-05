@@ -3,11 +3,26 @@
 
 #include "war_gameplay.h"
 
+typedef struct {
+    int show_player_badge;
+    char badge_top[16];
+    char badge_sub[16];
+    int badge_highlight;
+    int show_info_panel;
+    char owner_line[32];
+    char faction_line[32];
+    char detail_line[32];
+    char extra_line[32];
+} WarUnitHudInfo;
+
 void war_gameplay_hud_render(SDL_Renderer *renderer,
                              const WarGameplay *gameplay);
 int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                                  size_t size, int *show_costs,
                                  uint32_t *gold_cost, uint32_t *lumber_cost);
+int war_gameplay_hud_unit_info(const WarSession *session,
+                               const WarSimUnit *unit,
+                               WarUnitHudInfo *out);
 int war_gameplay_hud_group_slot_at(int x, int y);
 
 #endif

@@ -48,7 +48,7 @@ static unsigned char palette_color(const WarTerrain *terrain,
 }
 
 static void draw_minitile(SDL_Renderer *renderer, const WarTerrain *terrain,
-                          uint16_t id, int x, int y)
+                          uint16_t id, int x, int y, int scale)
 {
     size_t base = ((id & 0xffe0u) >> 5) * 64;
     unsigned flip_x = (id & 2u) != 0;
@@ -69,10 +69,10 @@ static void draw_minitile(SDL_Renderer *renderer, const WarTerrain *terrain,
             SDL_Rect r;
 
             index = src[source_col];
-            r.x = x + col * TILE_SCALE;
-            r.y = y + row * TILE_SCALE;
-            r.w = TILE_SCALE;
-            r.h = TILE_SCALE;
+            r.x = x + col * scale;
+            r.y = y + row * scale;
+            r.w = scale;
+            r.h = scale;
             SDL_SetRenderDrawColor(renderer,
                                    palette_color(terrain, index, 0),
                                    palette_color(terrain, index, 1),
@@ -83,7 +83,7 @@ static void draw_minitile(SDL_Renderer *renderer, const WarTerrain *terrain,
 }
 
 static void draw_tile(SDL_Renderer *renderer, const WarTerrain *terrain,
-                      uint16_t tile_word, int x, int y)
+                      uint16_t tile_word, int x, int y, int scale)
 {
     size_t quad = (tile_word & 0x7ffu) * 8;
     uint16_t ids[4];
@@ -95,11 +95,11 @@ static void draw_tile(SDL_Renderer *renderer, const WarTerrain *terrain,
     for (i = 0; i < 4; i++) {
         ids[i] = rd16(terrain->quads + quad + i * 2);
     }
-    draw_minitile(renderer, terrain, ids[0], x, y);
-    draw_minitile(renderer, terrain, ids[1], x + 8 * TILE_SCALE, y);
-    draw_minitile(renderer, terrain, ids[2], x, y + 8 * TILE_SCALE);
+    draw_minitile(renderer, terrain, ids[0], x, y, scale);
+    draw_minitile(renderer, terrain, ids[1], x + 8 * scale, y, scale);
+    draw_minitile(renderer, terrain, ids[2], x, y + 8 * scale, scale);
     draw_minitile(renderer, terrain, ids[3],
-                  x + 8 * TILE_SCALE, y + 8 * TILE_SCALE);
+                  x + 8 * scale, y + 8 * scale, scale);
 }
 
 static int load_terrain_table_count(const unsigned char *war, size_t war_size,
@@ -452,20 +452,38 @@ void war_terrain_place_wall(WarTerrain *terrain, int tx, int ty)
                           terrain->table_b_stride, terrain->table_b_base, 3);
 }
 
-void war_terrain_render_px(SDL_Renderer *renderer, const WarTerrain *terrain,
-                           int scroll_px, int scroll_py)
+void war_terrain_render_px_scaled(SDL_Renderer *renderer,
+                                  const WarTerrain *terrain, int scroll_px,
+                                  int scroll_py, int origin_x, int origin_y,
+                                  int world_w, int world_h, int scale)
 {
-    int max_px = (WAR_MAP_SIZE - VIEW_TILES_X) * 16;
-    int max_py = (WAR_MAP_SIZE - VIEW_TILES_Y) * 16;
+    int max_px;
+    int max_py;
     int start_tx;
     int start_ty;
     int off_x;
     int off_y;
+    int span_x;
+    int span_y;
     int tx;
     int ty;
 
-    if (!renderer || !terrain) {
+    if (!renderer || !terrain || scale < 1) {
         return;
+    }
+    if (world_w <= 0) {
+        world_w = VIEW_TILES_X * 16;
+    }
+    if (world_h <= 0) {
+        world_h = VIEW_TILES_Y * 16;
+    }
+    max_px = WAR_MAP_SIZE * 16 - world_w;
+    max_py = WAR_MAP_SIZE * 16 - world_h;
+    if (max_px < 0) {
+        max_px = 0;
+    }
+    if (max_py < 0) {
+        max_py = 0;
     }
     if (scroll_px < 0) {
         scroll_px = 0;
@@ -481,15 +499,37 @@ void war_terrain_render_px(SDL_Renderer *renderer, const WarTerrain *terrain,
     start_ty = scroll_py / 16;
     off_x = scroll_px % 16;
     off_y = scroll_py % 16;
-    for (ty = 0; ty <= VIEW_TILES_Y && start_ty + ty < WAR_MAP_SIZE; ty++) {
-        for (tx = 0; tx <= VIEW_TILES_X && start_tx + tx < WAR_MAP_SIZE; tx++) {
+    span_x = (off_x + world_w + 15) / 16;
+    span_y = (off_y + world_h + 15) / 16;
+    for (ty = 0; ty < span_y && start_ty + ty < WAR_MAP_SIZE; ty++) {
+        for (tx = 0; tx < span_x && start_tx + tx < WAR_MAP_SIZE; tx++) {
             uint16_t tile =
                 terrain->tiles[(start_ty + ty) * WAR_MAP_SIZE + start_tx + tx];
             draw_tile(renderer, terrain, tile,
-                      VIEW_ORIGIN_X + (tx * 16 - off_x) * TILE_SCALE,
-                      VIEW_ORIGIN_Y + (ty * 16 - off_y) * TILE_SCALE);
+                      origin_x + (tx * 16 - off_x) * scale,
+                      origin_y + (ty * 16 - off_y) * scale, scale);
         }
     }
+}
+
+void war_terrain_render_px_ex(SDL_Renderer *renderer, const WarTerrain *terrain,
+                              int scroll_px, int scroll_py, int view_w,
+                              int view_h)
+{
+    int world_w = (view_w > 0 ? view_w : VIEW_TILES_X * 16 * TILE_SCALE) / TILE_SCALE;
+    int world_h = (view_h > 0 ? view_h : VIEW_TILES_Y * 16 * TILE_SCALE) / TILE_SCALE;
+
+    war_terrain_render_px_scaled(renderer, terrain, scroll_px, scroll_py,
+                                 VIEW_ORIGIN_X, VIEW_ORIGIN_Y, world_w, world_h,
+                                 TILE_SCALE);
+}
+
+void war_terrain_render_px(SDL_Renderer *renderer, const WarTerrain *terrain,
+                           int scroll_px, int scroll_py)
+{
+    war_terrain_render_px_ex(renderer, terrain, scroll_px, scroll_py,
+                             VIEW_TILES_X * 16 * TILE_SCALE,
+                             VIEW_TILES_Y * 16 * TILE_SCALE);
 }
 
 void war_terrain_render(SDL_Renderer *renderer, const WarTerrain *terrain,

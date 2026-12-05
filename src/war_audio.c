@@ -503,6 +503,42 @@ void war_audio_stop_voices(void)
     SDL_UnlockAudioDevice(audio_device);
 }
 
+void war_audio_stop_sfx(void)
+{
+    int i;
+
+    if (!audio_device) {
+        return;
+    }
+    SDL_LockAudioDevice(audio_device);
+    for (i = 0; i < WAR_AUDIO_CHANNELS; i++) {
+        if (mix_channels[i].category == WAR_AUDIO_CAT_SFX) {
+            mix_channels[i].active = 0;
+        }
+    }
+    SDL_UnlockAudioDevice(audio_device);
+}
+
+int war_audio_voice_active(void)
+{
+    int i;
+    int active = 0;
+
+    if (!audio_device) {
+        return 0;
+    }
+    SDL_LockAudioDevice(audio_device);
+    for (i = 0; i < WAR_AUDIO_CHANNELS; i++) {
+        if (mix_channels[i].active &&
+            mix_channels[i].category == WAR_AUDIO_CAT_VOICE) {
+            active = 1;
+            break;
+        }
+    }
+    SDL_UnlockAudioDevice(audio_device);
+    return active;
+}
+
 void war_audio_set_music_suppressed(int suppressed)
 {
     music_suppressed = suppressed ? 1 : 0;

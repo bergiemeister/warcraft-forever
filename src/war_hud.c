@@ -156,10 +156,12 @@ static void draw_outline(SDL_Renderer *renderer, const uint8_t *palette,
 static void draw_minimap(SDL_Renderer *renderer, const WarHud *hud,
                          const WarTerrain *terrain, const WarFog *fog,
                          const WarSim *sim, const uint8_t *palette,
-                         int scroll_x, int scroll_y)
+                         int scroll_x, int scroll_y, int world_w, int world_h)
 {
     int row;
     int col;
+    int box_w = (world_w > 0 ? (world_w + 8) / 16 : VIEW_TILES_X);
+    int box_h = (world_h > 0 ? (world_h + 8) / 16 : VIEW_TILES_Y);
 
     if (!hud->ready || !terrain || !fog || !sim) {
         return;
@@ -212,7 +214,7 @@ static void draw_minimap(SDL_Renderer *renderer, const WarHud *hud,
     draw_outline(renderer, palette, 0xdb,
                  MINIMAP_ORIGIN_X + scroll_x,
                  MINIMAP_ORIGIN_Y + scroll_y,
-                 VIEW_TILES_X, VIEW_TILES_Y);
+                 box_w, box_h);
 }
 
 static void draw_food_icon(SDL_Renderer *renderer, int x, int y, int scale)
@@ -259,9 +261,45 @@ static void draw_food_icon(SDL_Renderer *renderer, int x, int y, int scale)
     }
 }
 
+static void draw_wide_bar(SDL_Renderer *renderer, const WarBitmap *bmp,
+                          int x, int y, int total_w, int fill_src_x,
+                          int fill_src_w, const uint8_t *palette)
+{
+    int base_w;
+
+    if (!bmp || !bmp->data) {
+        return;
+    }
+    base_w = (int)bmp->w * HUD_SCALE;
+    if (total_w <= base_w || bmp->w < 8 || fill_src_w <= 0) {
+        war_bitmap_draw(renderer, bmp, x, y, palette, HUD_SCALE);
+        return;
+    }
+    {
+        int cap_src = 4;
+        int body_src = (int)bmp->w - cap_src;
+        int cur_x = x + body_src * HUD_SCALE;
+        int end_x = x + total_w - cap_src * HUD_SCALE;
+
+        war_bitmap_draw_part(renderer, bmp, 0, 0, body_src, (int)bmp->h,
+                             x, y, palette, HUD_SCALE);
+        while (cur_x < end_x) {
+            int rem_src = (end_x - cur_x + HUD_SCALE - 1) / HUD_SCALE;
+            int chunk = rem_src < fill_src_w ? rem_src : fill_src_w;
+
+            war_bitmap_draw_part(renderer, bmp, fill_src_x, 0, chunk,
+                                 (int)bmp->h, cur_x, y, palette, HUD_SCALE);
+            cur_x += chunk * HUD_SCALE;
+        }
+        war_bitmap_draw_part(renderer, bmp, body_src, 0, cap_src, (int)bmp->h,
+                             end_x, y, palette, HUD_SCALE);
+    }
+}
+
 static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
-                         const uint8_t *palette, const WarFog *fog,
-                         const WarSim *sim, int scroll_x, int scroll_y)
+                        const uint8_t *palette, const WarFog *fog,
+                        const WarSim *sim, int scroll_x, int scroll_y,
+                        int view_w, int zoom_percent)
 {
     char text[128];
 
@@ -270,15 +308,17 @@ static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
     int pop_cap;
     int lw;
     int gw;
+    int bar_w;
 
     if (!hud->ready || !sim) {
         return;
     }
-    war_bitmap_draw(renderer, &hud->counter_panel, 72 * HUD_SCALE, 0,
-                    palette, HUD_SCALE);
-    war_bitmap_draw(renderer, &hud->message_panel, 72 * HUD_SCALE,
-                    188 * HUD_SCALE, palette, HUD_SCALE);
-    war_bitmap_draw(renderer, &hud->right_strip, 312 * HUD_SCALE, 0,
+    bar_w = view_w > 0 ? view_w : 240 * HUD_SCALE;
+    draw_wide_bar(renderer, &hud->counter_panel, 72 * HUD_SCALE, 0, bar_w,
+                  220, 16, palette);
+    draw_wide_bar(renderer, &hud->message_panel, 72 * HUD_SCALE,
+                  188 * HUD_SCALE, bar_w, 80, 120, palette);
+    war_bitmap_draw(renderer, &hud->right_strip, 72 * HUD_SCALE + bar_w, 0,
                     palette, HUD_SCALE);
     war_bitmap_draw(renderer, &hud->status_panel, 0, 72 * HUD_SCALE,
                     palette, HUD_SCALE);
@@ -320,6 +360,16 @@ static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
         war_draw_score_text_ui_percent(renderer, text,
                                        (WAR_HUD_COUNTER_X + 217) * HUD_SCALE,
                                        3 * HUD_SCALE, 130, palette, 0);
+    }
+    if (zoom_percent > 100 && bar_w >= 528) {
+        int zw;
+
+        snprintf(text, sizeof(text), "%d.%02dX", zoom_percent / 100,
+                 zoom_percent % 100);
+        zw = war_font_score_text_width(text, 1) * 130 / 100;
+        war_draw_score_text_ui_percent(
+            renderer, text, WAR_HUD_COUNTER_X * HUD_SCALE + bar_w - zw - 8,
+            3 * HUD_SCALE, 130, palette, 1);
     }
     (void)scroll_x;
     (void)scroll_y;
@@ -392,21 +442,35 @@ static void draw_score_page(SDL_Renderer *renderer, const WarHud *hud,
                                      0);
 }
 
+void war_hud_render_ex(SDL_Renderer *renderer, const WarHud *hud,
+                       const WarTerrain *terrain, const WarFog *fog,
+                       const WarSim *sim, const WarScore *score,
+                       const uint8_t *palette, int scroll_x, int scroll_y,
+                       int view_w, int view_h, int world_w, int world_h,
+                       int zoom_percent)
+{
+    if (!renderer || !hud) {
+        return;
+    }
+    (void)view_h;
+    if (score && score->page > 0) {
+        draw_score_page(renderer, hud, fog, sim, score, palette);
+    } else {
+        draw_minimap(renderer, hud, terrain, fog, sim, palette,
+                     scroll_x, scroll_y, world_w, world_h);
+    }
+    draw_panels(renderer, hud, palette, fog, sim, scroll_x, scroll_y, view_w,
+                zoom_percent);
+}
+
 void war_hud_render(SDL_Renderer *renderer, const WarHud *hud,
                     const WarTerrain *terrain, const WarFog *fog,
                     const WarSim *sim, const WarScore *score,
                     const uint8_t *palette, int scroll_x, int scroll_y)
 {
-    if (!renderer || !hud) {
-        return;
-    }
-    if (score && score->page > 0) {
-        draw_score_page(renderer, hud, fog, sim, score, palette);
-    } else {
-        draw_minimap(renderer, hud, terrain, fog, sim, palette,
-                     scroll_x, scroll_y);
-    }
-    draw_panels(renderer, hud, palette, fog, sim, scroll_x, scroll_y);
+    war_hud_render_ex(renderer, hud, terrain, fog, sim, score, palette,
+                      scroll_x, scroll_y, 240 * HUD_SCALE, 176 * HUD_SCALE,
+                      240, 176, 100);
 }
 
 int war_hud_score_panel_hit(int screen_x, int screen_y)

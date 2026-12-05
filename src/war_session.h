@@ -75,6 +75,9 @@ typedef struct WarSession {
     int scroll_y;
     int scroll_px;
     int scroll_py;
+    int view_w;
+    int view_h;
+    int zoom_percent;
     int custom_game;
     int net_play_flag;
     int own_campaign;
@@ -108,6 +111,17 @@ void war_session_shutdown(WarSession *session);
 void war_session_frame(WarSession *session);
 void war_session_scroll(WarSession *session, int dx, int dy);
 void war_session_scroll_px(WarSession *session, int dpx, int dpy);
+void war_session_set_view_size(WarSession *session, int view_w, int view_h);
+int war_session_view_w(const WarSession *session);
+int war_session_view_h(const WarSession *session);
+void war_session_set_zoom(WarSession *session, int zoom_percent);
+void war_session_zoom_at(WarSession *session, int delta_steps, int screen_x,
+                         int screen_y);
+int war_session_zoom_percent(const WarSession *session);
+int war_session_world_view_w(const WarSession *session);
+int war_session_world_view_h(const WarSession *session);
+void war_session_screen_to_world_px(const WarSession *session, int sx, int sy,
+                                    int *wx, int *wy);
 int war_session_view_px_x(const WarSession *session);
 int war_session_view_px_y(const WarSession *session);
 void war_session_center_on_tile(WarSession *session, int tile_x, int tile_y);

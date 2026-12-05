@@ -26,6 +26,7 @@ typedef struct {
     int arrow_down;
     int focus_lost;
     int focus_gained;
+    int resized;
     int quit;
 } WarInput;
 

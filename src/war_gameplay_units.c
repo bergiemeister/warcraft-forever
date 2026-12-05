@@ -91,8 +91,10 @@ int war_gameplay_unit_frame(const WarSimUnit *unit)
     return war_unit_animation_frame((uint8_t)unit->frame, unit->facing);
 }
 
-int war_gameplay_unit_selection_rect(const WarGameplay *gameplay,
-                                     const WarSimUnit *unit, SDL_Rect *rect)
+static int unit_selection_rect_scaled(const WarGameplay *gameplay,
+                                      const WarSimUnit *unit, int origin_x,
+                                      int origin_y, int scale_num,
+                                      int scale_den, SDL_Rect *rect)
 {
     int fw;
     int fh;
@@ -102,7 +104,7 @@ int war_gameplay_unit_selection_rect(const WarGameplay *gameplay,
     int ph;
 
     if (!gameplay || !gameplay->session || !unit || !rect ||
-        unit->type >= 52) {
+        unit->type >= 52 || scale_den <= 0) {
         return 0;
     }
     war_sim_unit_footprint(unit->type, &fw, &fh);
@@ -110,11 +112,22 @@ int war_gameplay_unit_selection_rect(const WarGameplay *gameplay,
     ph = unit_pixel_size[unit->type][1];
     x0 = unit->px + fw * 8 - war_session_view_px_x(gameplay->session) - 1 - pw / 2;
     y0 = unit->py + fh * 8 - war_session_view_px_y(gameplay->session) - 1 - ph / 2;
-    rect->x = VIEW_ORIGIN_X + x0 * VIEW_TILE_SCALE;
-    rect->y = VIEW_ORIGIN_Y + y0 * VIEW_TILE_SCALE;
-    rect->w = (pw + 1) * VIEW_TILE_SCALE;
-    rect->h = (ph + 1) * VIEW_TILE_SCALE;
+    rect->x = origin_x + x0 * scale_num / scale_den;
+    rect->y = origin_y + y0 * scale_num / scale_den;
+    rect->w = (pw + 1) * scale_num / scale_den;
+    rect->h = (ph + 1) * scale_num / scale_den;
     return 1;
+}
+
+int war_gameplay_unit_selection_rect(const WarGameplay *gameplay,
+                                     const WarSimUnit *unit, SDL_Rect *rect)
+{
+    int z = gameplay && gameplay->session
+                ? war_session_zoom_percent(gameplay->session)
+                : 100;
+
+    return unit_selection_rect_scaled(gameplay, unit, VIEW_ORIGIN_X,
+                                      VIEW_ORIGIN_Y, 200, z, rect);
 }
 
 const WarGrp *war_gameplay_unit_sprite(const WarGameplay *gameplay,
@@ -189,8 +202,10 @@ const WarGrp *war_gameplay_unit_sprite(const WarGameplay *gameplay,
     return NULL;
 }
 
-int war_gameplay_unit_screen_bounds(const WarGameplay *gameplay,
-                                    const WarSimUnit *unit, SDL_Rect *bounds)
+static int unit_screen_bounds_scaled(const WarGameplay *gameplay,
+                                     const WarSimUnit *unit, int origin_x,
+                                     int origin_y, int scale_num, int scale_den,
+                                     SDL_Rect *bounds)
 {
     const WarGrp *grp;
     const WarGrpFrame *frame;
@@ -200,7 +215,7 @@ int war_gameplay_unit_screen_bounds(const WarGameplay *gameplay,
     int x;
     int y;
 
-    if (!gameplay || !gameplay->session || !unit || !bounds) {
+    if (!gameplay || !gameplay->session || !unit || !bounds || scale_den <= 0) {
         return 0;
     }
     war_sim_unit_footprint(unit->type, &fw, &fh);
@@ -208,10 +223,10 @@ int war_gameplay_unit_screen_bounds(const WarGameplay *gameplay,
     if (!grp || !grp->frame_count) {
         x = unit->px - war_session_view_px_x(gameplay->session);
         y = unit->py - war_session_view_px_y(gameplay->session);
-        bounds->x = VIEW_ORIGIN_X + x * VIEW_TILE_SCALE;
-        bounds->y = VIEW_ORIGIN_Y + y * VIEW_TILE_SCALE;
-        bounds->w = fw * 16 * VIEW_TILE_SCALE;
-        bounds->h = fh * 16 * VIEW_TILE_SCALE;
+        bounds->x = origin_x + x * scale_num / scale_den;
+        bounds->y = origin_y + y * scale_num / scale_den;
+        bounds->w = fw * 16 * scale_num / scale_den;
+        bounds->h = fh * 16 * scale_num / scale_den;
         return 1;
     }
     frame_index = war_gameplay_unit_frame(unit) % grp->frame_count;
@@ -224,11 +239,22 @@ int war_gameplay_unit_screen_bounds(const WarGameplay *gameplay,
         x += (int)frame->xoff - grp->max_w / 2;
     }
     y += (int)frame->yoff - grp->max_h / 2;
-    bounds->x = VIEW_ORIGIN_X + x * VIEW_TILE_SCALE;
-    bounds->y = VIEW_ORIGIN_Y + y * VIEW_TILE_SCALE;
-    bounds->w = frame->w * VIEW_TILE_SCALE;
-    bounds->h = frame->h * VIEW_TILE_SCALE;
+    bounds->x = origin_x + x * scale_num / scale_den;
+    bounds->y = origin_y + y * scale_num / scale_den;
+    bounds->w = frame->w * scale_num / scale_den;
+    bounds->h = frame->h * scale_num / scale_den;
     return 1;
+}
+
+int war_gameplay_unit_screen_bounds(const WarGameplay *gameplay,
+                                    const WarSimUnit *unit, SDL_Rect *bounds)
+{
+    int z = gameplay && gameplay->session
+                ? war_session_zoom_percent(gameplay->session)
+                : 100;
+
+    return unit_screen_bounds_scaled(gameplay, unit, VIEW_ORIGIN_X,
+                                     VIEW_ORIGIN_Y, 200, z, bounds);
 }
 
 int war_gameplay_unit_visible(const WarGameplay *gameplay,
@@ -249,15 +275,19 @@ int war_gameplay_unit_visible(const WarGameplay *gameplay,
     }
     war_sim_unit_footprint(unit->type, &fw, &fh);
     {
-        int sx0 = war_session_view_px_x(session) / 16;
-        int sy0 = war_session_view_px_y(session) / 16;
-        int sx_extra = (war_session_view_px_x(session) % 16) != 0 ? 1 : 0;
-        int sy_extra = (war_session_view_px_y(session) % 16) != 0 ? 1 : 0;
+        int vpx = war_session_view_px_x(session);
+        int vpy = war_session_view_px_y(session);
+        int world_w = war_session_world_view_w(session);
+        int world_h = war_session_world_view_h(session);
+        int sx0 = vpx / 16;
+        int sy0 = vpy / 16;
+        int sx1 = (vpx + world_w - 1) / 16;
+        int sy1 = (vpy + world_h - 1) / 16;
 
         if (unit->tx + fw <= sx0 ||
-            unit->tx >= sx0 + VIEW_TILES_X + sx_extra ||
+            unit->tx > sx1 ||
             unit->ty + fh <= sy0 ||
-            unit->ty >= sy0 + VIEW_TILES_Y + sy_extra) {
+            unit->ty > sy1) {
             return 0;
         }
     }
@@ -278,7 +308,8 @@ int war_gameplay_unit_visible(const WarGameplay *gameplay,
 
 static void draw_selection(SDL_Renderer *renderer,
                            const WarGameplay *gameplay,
-                           const WarSimUnit *unit)
+                           const WarSimUnit *unit, int origin_x, int origin_y,
+                           int scale)
 {
     const WarSession *session;
     SDL_Rect outline;
@@ -287,7 +318,8 @@ static void draw_selection(SDL_Renderer *renderer,
     int p2_sel;
 
     if (!gameplay || !gameplay->session ||
-        !war_gameplay_unit_selection_rect(gameplay, unit, &outline)) {
+        !unit_selection_rect_scaled(gameplay, unit, origin_x, origin_y, scale,
+                                    1, &outline)) {
         return;
     }
     session = gameplay->session;
@@ -377,15 +409,17 @@ static void draw_selection(SDL_Renderer *renderer,
 
         if (grp >= 1 && grp <= 4) {
             char gbuf[4];
-            SDL_Rect bg = {outline.x + 2, outline.y + 2, 14, 14};
+            int bsz = 7 * scale;
+            SDL_Rect bg = {outline.x + scale, outline.y + scale, bsz, bsz};
 
             SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
             SDL_RenderFillRect(renderer, &bg);
             SDL_SetRenderDrawColor(renderer, 224, 192, 88, 255);
             SDL_RenderDrawRect(renderer, &bg);
             snprintf(gbuf, sizeof(gbuf), "%d", grp);
-            war_draw_score_text_ui(renderer, gbuf, bg.x + 2, bg.y + 1,
-                                   VIEW_TILE_SCALE, session->palette, 1);
+            war_draw_score_text_ui(renderer, gbuf, bg.x + scale,
+                                   bg.y + (scale > 1 ? 1 : 0), scale,
+                                   session->palette, 1);
         }
     }
 }
@@ -464,8 +498,9 @@ void war_gameplay_units_render_drag_box(SDL_Renderer *renderer,
     SDL_RenderDrawRect(renderer, &rect);
 }
 
-int war_gameplay_place_box_rect(const WarGameplay *gameplay, SDL_Rect *rect,
-                                int *valid)
+static int place_box_rect_scaled(const WarGameplay *gameplay, int origin_x,
+                                 int origin_y, int scale_num, int scale_den,
+                                 SDL_Rect *rect, int *valid)
 {
     const WarSession *session;
     uint8_t kind;
@@ -478,7 +513,7 @@ int war_gameplay_place_box_rect(const WarGameplay *gameplay, SDL_Rect *rect,
     if (valid) {
         *valid = 0;
     }
-    if (!gameplay || !gameplay->session || !rect) {
+    if (!gameplay || !gameplay->session || !rect || scale_den <= 0) {
         return 0;
     }
     kind = gameplay->controls.target_kind;
@@ -488,17 +523,21 @@ int war_gameplay_place_box_rect(const WarGameplay *gameplay, SDL_Rect *rect,
     }
     if (gameplay->mouse_x < VIEW_ORIGIN_X ||
         gameplay->mouse_y < VIEW_ORIGIN_Y ||
-        gameplay->mouse_x >= VIEW_ORIGIN_X + VIEW_TILES_X * 16 * VIEW_TILE_SCALE ||
-        gameplay->mouse_y >= VIEW_ORIGIN_Y + VIEW_TILES_Y * 16 * VIEW_TILE_SCALE) {
+        gameplay->mouse_x >= VIEW_ORIGIN_X + war_session_view_w(gameplay->session) ||
+        gameplay->mouse_y >= VIEW_ORIGIN_Y + war_session_view_h(gameplay->session)) {
         return 0;
     }
     session = gameplay->session;
     {
         int vpx = war_session_view_px_x(session);
         int vpy = war_session_view_px_y(session);
+        int wx;
+        int wy;
 
-        tile_x = ((gameplay->mouse_x - VIEW_ORIGIN_X) / VIEW_TILE_SCALE + vpx) / 16;
-        tile_y = ((gameplay->mouse_y - VIEW_ORIGIN_Y) / VIEW_TILE_SCALE + vpy) / 16;
+        war_session_screen_to_world_px(session, gameplay->mouse_x,
+                                       gameplay->mouse_y, &wx, &wy);
+        tile_x = wx / 16;
+        tile_y = wy / 16;
         arg = gameplay->controls.target_arg;
         if (arg == WAR_SIM_ROAD_TYPE || arg == WAR_SIM_WALL_TYPE) {
             w = 1;
@@ -506,11 +545,11 @@ int war_gameplay_place_box_rect(const WarGameplay *gameplay, SDL_Rect *rect,
         } else {
             war_sim_unit_footprint(arg, &w, &h);
         }
-        rect->x = VIEW_ORIGIN_X + (tile_x * 16 - vpx) * VIEW_TILE_SCALE;
-        rect->y = VIEW_ORIGIN_Y + (tile_y * 16 - vpy) * VIEW_TILE_SCALE;
+        rect->x = origin_x + (tile_x * 16 - vpx) * scale_num / scale_den;
+        rect->y = origin_y + (tile_y * 16 - vpy) * scale_num / scale_den;
     }
-    rect->w = w * 16 * VIEW_TILE_SCALE;
-    rect->h = h * 16 * VIEW_TILE_SCALE;
+    rect->w = w * 16 * scale_num / scale_den;
+    rect->h = h * 16 * scale_num / scale_den;
     if (valid) {
         *valid = war_controls_build_placement_valid(&gameplay->controls,
                                                     session, arg, tile_x,
@@ -519,20 +558,35 @@ int war_gameplay_place_box_rect(const WarGameplay *gameplay, SDL_Rect *rect,
     return 1;
 }
 
-void war_gameplay_units_render_place_box(SDL_Renderer *renderer,
-                                         const WarGameplay *gameplay)
+int war_gameplay_place_box_rect(const WarGameplay *gameplay, SDL_Rect *rect,
+                                int *valid)
+{
+    int z = gameplay && gameplay->session
+                ? war_session_zoom_percent(gameplay->session)
+                : 100;
+
+    return place_box_rect_scaled(gameplay, VIEW_ORIGIN_X, VIEW_ORIGIN_Y, 200, z,
+                                 rect, valid);
+}
+
+void war_gameplay_units_render_place_box_scaled(SDL_Renderer *renderer,
+                                                const WarGameplay *gameplay,
+                                                int origin_x, int origin_y,
+                                                int scale)
 {
     SDL_Rect rect;
     SDL_Rect view;
     int valid = 0;
 
-    if (!renderer || !war_gameplay_place_box_rect(gameplay, &rect, &valid)) {
+    if (!renderer || !gameplay || !gameplay->session || scale < 1 ||
+        !place_box_rect_scaled(gameplay, origin_x, origin_y, scale, 1, &rect,
+                               &valid)) {
         return;
     }
-    view.x = VIEW_ORIGIN_X;
-    view.y = VIEW_ORIGIN_Y;
-    view.w = VIEW_TILES_X * 16 * VIEW_TILE_SCALE;
-    view.h = VIEW_TILES_Y * 16 * VIEW_TILE_SCALE;
+    view.x = origin_x;
+    view.y = origin_y;
+    view.w = war_session_world_view_w(gameplay->session) * scale;
+    view.h = war_session_world_view_h(gameplay->session) * scale;
     SDL_RenderSetClipRect(renderer, &view);
     SDL_SetRenderDrawColor(renderer, valid ? 0 : 255, valid ? 255 : 48,
                            valid ? 0 : 48, 255);
@@ -545,15 +599,24 @@ void war_gameplay_units_render_place_box(SDL_Renderer *renderer,
     SDL_RenderSetClipRect(renderer, NULL);
 }
 
-void war_gameplay_units_render(SDL_Renderer *renderer,
-                               const WarGameplay *gameplay)
+void war_gameplay_units_render_place_box(SDL_Renderer *renderer,
+                                         const WarGameplay *gameplay)
+{
+    war_gameplay_units_render_place_box_scaled(renderer, gameplay,
+                                               VIEW_ORIGIN_X, VIEW_ORIGIN_Y,
+                                               VIEW_TILE_SCALE);
+}
+
+void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
+                                      const WarGameplay *gameplay,
+                                      int origin_x, int origin_y, int scale)
 {
     const WarSession *session;
     int order[WAR_SIM_MAX_UNITS];
     int count = 0;
     int i;
 
-    if (!renderer || !gameplay || !gameplay->session) {
+    if (!renderer || !gameplay || !gameplay->session || scale < 1) {
         return;
     }
     session = gameplay->session;
@@ -563,10 +626,10 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
     {
         SDL_Rect view;
 
-        view.x = VIEW_ORIGIN_X;
-        view.y = VIEW_ORIGIN_Y;
-        view.w = VIEW_TILES_X * 16 * VIEW_TILE_SCALE;
-        view.h = VIEW_TILES_Y * 16 * VIEW_TILE_SCALE;
+        view.x = origin_x;
+        view.y = origin_y;
+        view.w = war_session_world_view_w(session) * scale;
+        view.h = war_session_world_view_h(session) * scale;
         SDL_RenderSetClipRect(renderer, &view);
     }
     if (getenv("WAR_NATIVE_DEBUG_GAMEPLAY") && gameplay->frame <= 1) {
@@ -627,7 +690,8 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
         const WarGrp *grp = war_gameplay_unit_sprite(gameplay, unit);
         SDL_Rect bounds;
 
-        war_gameplay_unit_screen_bounds(gameplay, unit, &bounds);
+        unit_screen_bounds_scaled(gameplay, unit, origin_x, origin_y, scale, 1,
+                                  &bounds);
         if (grp) {
             int frame = war_gameplay_unit_frame(unit);
 
@@ -635,7 +699,7 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
                 frame %= grp->frame_count;
             }
             war_grp_draw(renderer, grp, frame, bounds.x, bounds.y,
-                         session->palette, unit->facing >= 5, VIEW_TILE_SCALE);
+                         session->palette, unit->facing >= 5, scale);
         } else {
             SDL_SetRenderDrawColor(renderer, 255, 0, 255, 255);
             SDL_RenderFillRect(renderer, &bounds);
@@ -647,7 +711,7 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
             SDL_SetRenderDrawColor(renderer, 255, 50, 50, 255);
             SDL_RenderDrawRect(renderer, &bounds);
         }
-        draw_selection(renderer, gameplay, unit);
+        draw_selection(renderer, gameplay, unit, origin_x, origin_y, scale);
         if (gameplay->gameplay_new && unit->type == WAR_SIM_GOLD_MINE_TYPE) {
             int assigned = 0;
             int optimal = 0;
@@ -667,16 +731,16 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
                 } else {
                     snprintf(mbuf, sizeof(mbuf), "%d/-", assigned);
                 }
-                tw = war_font_score_text_width(mbuf, VIEW_TILE_SCALE);
+                tw = war_font_score_text_width(mbuf, scale);
                 bx = bounds.x + bounds.w / 2 - tw / 2;
-                by = bounds.y - 16;
-                if (by < VIEW_ORIGIN_Y + 2) {
-                    by = bounds.y + 2;
+                by = bounds.y - 8 * scale;
+                if (by < origin_y + scale) {
+                    by = bounds.y + scale;
                 }
-                pill.x = bx - 4;
-                pill.y = by - 2;
-                pill.w = tw + 8;
-                pill.h = 16;
+                pill.x = bx - 2 * scale;
+                pill.y = by - scale;
+                pill.w = tw + 4 * scale;
+                pill.h = 8 * scale;
                 SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
                 SDL_RenderFillRect(renderer, &pill);
                 if (over) {
@@ -685,7 +749,7 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
                     SDL_SetRenderDrawColor(renderer, 224, 192, 88, 255);
                 }
                 SDL_RenderDrawRect(renderer, &pill);
-                war_draw_score_text_ui(renderer, mbuf, bx, by, VIEW_TILE_SCALE,
+                war_draw_score_text_ui(renderer, mbuf, bx, by, scale,
                                        session->palette, over ? 1 : 0);
             }
         }
@@ -698,20 +762,24 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
         if (!hz->active) {
             continue;
         }
-        sx = VIEW_ORIGIN_X +
-             (hz->tx * 16 - war_session_view_px_x(session)) * VIEW_TILE_SCALE;
-        sy = VIEW_ORIGIN_Y +
-             (hz->ty * 16 - war_session_view_px_y(session)) * VIEW_TILE_SCALE;
+        sx = origin_x +
+             (hz->tx * 16 - war_session_view_px_x(session)) * scale;
+        sy = origin_y +
+             (hz->ty * 16 - war_session_view_px_y(session)) * scale;
         if (hz->kind == WAR_HAZARD_RAIN_FIRE) {
-            SDL_Rect r = {sx - 16, sy - 16, 64, 64};
+            SDL_Rect r = {sx - 8 * scale, sy - 8 * scale, 32 * scale,
+                          32 * scale};
 
             SDL_SetRenderDrawColor(renderer, 255, 110, 30, 255);
             SDL_RenderDrawRect(renderer, &r);
         } else if (hz->kind == WAR_HAZARD_POISON_CLOUD) {
-            SDL_Rect r = {sx - 12, sy - 12, 56, 56};
-            SDL_Rect inner = {sx + 2 + (int)((hz->ticks % 4u) * 3u),
-                              sy + 2 + (int)(((hz->ticks + 2u) % 4u) * 3u),
-                              24, 24};
+            SDL_Rect r = {sx - 6 * scale, sy - 6 * scale, 28 * scale,
+                          28 * scale};
+            SDL_Rect inner = {
+                sx + scale + (int)((hz->ticks % 4u) * 3u) * scale / 2,
+                sy + scale + (int)(((hz->ticks + 2u) % 4u) * 3u) * scale / 2,
+                12 * scale, 12 * scale
+            };
 
             SDL_SetRenderDrawColor(renderer, 80, 220, 70, 255);
             SDL_RenderDrawRect(renderer, &r);
@@ -730,31 +798,29 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
         if (!fx->active || fx->total_ticks == 0) {
             continue;
         }
-        sx = VIEW_ORIGIN_X +
-             (fx->x - war_session_view_px_x(session)) * VIEW_TILE_SCALE;
-        sy = VIEW_ORIGIN_Y +
-             (fx->y - war_session_view_px_y(session)) * VIEW_TILE_SCALE;
-        ex = VIEW_ORIGIN_X +
-             (fx->tx - war_session_view_px_x(session)) * VIEW_TILE_SCALE;
-        ey = VIEW_ORIGIN_Y +
-             (fx->ty - war_session_view_px_y(session)) * VIEW_TILE_SCALE;
+        sx = origin_x + (fx->x - war_session_view_px_x(session)) * scale;
+        sy = origin_y + (fx->y - war_session_view_px_y(session)) * scale;
+        ex = origin_x + (fx->tx - war_session_view_px_x(session)) * scale;
+        ey = origin_y + (fx->ty - war_session_view_px_y(session)) * scale;
         px = sx + (ex - sx) * (int)fx->ticks / (int)fx->total_ticks;
         py = sy + (ey - sy) * (int)fx->ticks / (int)fx->total_ticks;
         if (fx->kind == WAR_FX_PROJECTILE_ARROW) {
             SDL_SetRenderDrawColor(renderer, 240, 220, 120, 255);
-            SDL_RenderDrawLine(renderer, px - 3, py - 3, px + 3, py + 3);
+            SDL_RenderDrawLine(renderer, px - 2 * scale, py - 2 * scale,
+                               px + 2 * scale, py + 2 * scale);
         } else if (fx->kind == WAR_FX_PROJECTILE_BOULDER) {
-            SDL_Rect r = {px - 4, py - 4, 8, 8};
+            SDL_Rect r = {px - 2 * scale, py - 2 * scale, 4 * scale,
+                          4 * scale};
 
             SDL_SetRenderDrawColor(renderer, 160, 150, 130, 255);
             SDL_RenderFillRect(renderer, &r);
         } else if (fx->kind == WAR_FX_PROJECTILE_MAGIC) {
-            SDL_Rect r = {px - 3, py - 3, 6, 6};
+            SDL_Rect r = {px - scale, py - scale, 3 * scale, 3 * scale};
 
             SDL_SetRenderDrawColor(renderer, 120, 210, 255, 255);
             SDL_RenderFillRect(renderer, &r);
         } else {
-            int rad = 4 + (int)fx->ticks * 2;
+            int rad = (2 + (int)fx->ticks) * scale;
             SDL_Rect r = {px - rad, py - rad, rad * 2, rad * 2};
 
             if (fx->kind == WAR_FX_HEAL) {
@@ -772,4 +838,11 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
         }
     }
     SDL_RenderSetClipRect(renderer, NULL);
+}
+
+void war_gameplay_units_render(SDL_Renderer *renderer,
+                               const WarGameplay *gameplay)
+{
+    war_gameplay_units_render_scaled(renderer, gameplay, VIEW_ORIGIN_X,
+                                     VIEW_ORIGIN_Y, VIEW_TILE_SCALE);
 }

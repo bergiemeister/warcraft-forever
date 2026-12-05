@@ -34,13 +34,18 @@ static void session_play_sound(const WarSession *session, unsigned int human_id,
 
 static int session_in_view(const WarSession *session, int tx, int ty)
 {
+    int tiles_x;
+    int tiles_y;
+
     if (!session) {
         return 0;
     }
+    tiles_x = (war_session_world_view_w(session) + 15) / 16;
+    tiles_y = (war_session_world_view_h(session) + 15) / 16;
     return tx >= session->scroll_x - 1 &&
-           tx <= session->scroll_x + VIEW_TILES_X &&
+           tx <= session->scroll_x + tiles_x &&
            ty >= session->scroll_y - 1 &&
-           ty <= session->scroll_y + VIEW_TILES_Y;
+           ty <= session->scroll_y + tiles_y;
 }
 
 static unsigned int unit_attack_sfx(uint8_t type)
@@ -394,6 +399,9 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
     session->screen_mode = session->net_play_flag ? session->own_campaign : 1;
     session->fog_owner = 0;
     session->tick = 0;
+    session->view_w = VIEW_TILES_X * 16 * VIEW_TILE_SCALE;
+    session->view_h = VIEW_TILES_Y * 16 * VIEW_TILE_SCALE;
+    session->zoom_percent = 100;
     if (config) {
         session->has_custom_config = 1;
         session->custom_config = *config;
@@ -688,6 +696,9 @@ int war_session_init_lan(WarSession *session, const unsigned char *war,
     session->screen_mode = 1;
     session->fog_owner = local_seat;
     session->tick = 0;
+    session->view_w = VIEW_TILES_X * 16 * VIEW_TILE_SCALE;
+    session->view_h = VIEW_TILES_Y * 16 * VIEW_TILE_SCALE;
+    session->zoom_percent = 100;
     if (config->seed != 0) {
         seed = config->seed;
     }
@@ -893,6 +904,153 @@ void war_session_shutdown(WarSession *session)
     memset(session, 0, sizeof(*session));
 }
 
+int war_session_view_w(const WarSession *session)
+{
+    if (session && session->view_w > 0) {
+        return session->view_w;
+    }
+    return VIEW_TILES_X * 16 * VIEW_TILE_SCALE;
+}
+
+int war_session_view_h(const WarSession *session)
+{
+    if (session && session->view_h > 0) {
+        return session->view_h;
+    }
+    return VIEW_TILES_Y * 16 * VIEW_TILE_SCALE;
+}
+
+int war_session_zoom_percent(const WarSession *session)
+{
+    if (session && session->zoom_percent >= 100 &&
+        session->zoom_percent <= 200) {
+        return session->zoom_percent;
+    }
+    return 100;
+}
+
+int war_session_world_view_w(const WarSession *session)
+{
+    int vw = war_session_view_w(session);
+    int z = war_session_zoom_percent(session);
+    int ww = vw * z / 200;
+
+    if (ww > 64 * 16) {
+        ww = 64 * 16;
+    }
+    return ww;
+}
+
+int war_session_world_view_h(const WarSession *session)
+{
+    int vh = war_session_view_h(session);
+    int z = war_session_zoom_percent(session);
+    int wh = vh * z / 200;
+
+    if (wh > 64 * 16) {
+        wh = 64 * 16;
+    }
+    return wh;
+}
+
+void war_session_screen_to_world_px(const WarSession *session, int sx, int sy,
+                                    int *wx, int *wy)
+{
+    int z = war_session_zoom_percent(session);
+    int vpx = war_session_view_px_x(session);
+    int vpy = war_session_view_px_y(session);
+
+    if (wx) {
+        *wx = vpx + (sx - VIEW_ORIGIN_X) * z / 200;
+    }
+    if (wy) {
+        *wy = vpy + (sy - VIEW_ORIGIN_Y) * z / 200;
+    }
+}
+
+void war_session_set_zoom(WarSession *session, int zoom_percent)
+{
+    if (!session) {
+        return;
+    }
+    if (zoom_percent < 100) {
+        zoom_percent = 100;
+    } else if (zoom_percent > 200) {
+        zoom_percent = 200;
+    }
+    session->zoom_percent = zoom_percent;
+    war_session_scroll_px(session, 0, 0);
+}
+
+void war_session_zoom_at(WarSession *session, int delta_steps, int screen_x,
+                         int screen_y)
+{
+    int old_zoom;
+    int new_zoom;
+    int vw;
+    int vh;
+    int anchor_wx;
+    int anchor_wy;
+    int off_x;
+    int off_y;
+    int old_vpx;
+    int old_vpy;
+    int new_vpx;
+    int new_vpy;
+
+    if (!session || delta_steps == 0) {
+        return;
+    }
+    old_zoom = war_session_zoom_percent(session);
+    new_zoom = old_zoom + delta_steps * 25;
+    if (new_zoom < 100) {
+        new_zoom = 100;
+    } else if (new_zoom > 200) {
+        new_zoom = 200;
+    }
+    if (new_zoom == old_zoom) {
+        return;
+    }
+    vw = war_session_view_w(session);
+    vh = war_session_view_h(session);
+    old_vpx = war_session_view_px_x(session);
+    old_vpy = war_session_view_px_y(session);
+    if (screen_x >= VIEW_ORIGIN_X && screen_x < VIEW_ORIGIN_X + vw &&
+        screen_y >= VIEW_ORIGIN_Y && screen_y < VIEW_ORIGIN_Y + vh) {
+        off_x = screen_x - VIEW_ORIGIN_X;
+        off_y = screen_y - VIEW_ORIGIN_Y;
+    } else {
+        off_x = vw / 2;
+        off_y = vh / 2;
+    }
+    anchor_wx = old_vpx + off_x * old_zoom / 200;
+    anchor_wy = old_vpy + off_y * old_zoom / 200;
+    session->zoom_percent = new_zoom;
+    new_vpx = anchor_wx - off_x * new_zoom / 200;
+    new_vpy = anchor_wy - off_y * new_zoom / 200;
+    war_session_scroll_px(session, new_vpx - old_vpx, new_vpy - old_vpy);
+}
+
+void war_session_set_view_size(WarSession *session, int view_w, int view_h)
+{
+    if (!session) {
+        return;
+    }
+    if (view_w < VIEW_TILES_X * 16 * VIEW_TILE_SCALE) {
+        view_w = VIEW_TILES_X * 16 * VIEW_TILE_SCALE;
+    } else if (view_w > 64 * 16 * VIEW_TILE_SCALE) {
+        view_w = 64 * 16 * VIEW_TILE_SCALE;
+    }
+    if (view_h < VIEW_TILES_Y * 16 * VIEW_TILE_SCALE) {
+        view_h = VIEW_TILES_Y * 16 * VIEW_TILE_SCALE;
+    } else if (view_h > 64 * 16 * VIEW_TILE_SCALE) {
+        view_h = 64 * 16 * VIEW_TILE_SCALE;
+    }
+    session->view_w = view_w;
+    session->view_h = view_h;
+    war_session_scroll_px(session, 0, 0);
+}
+
 int war_session_view_px_x(const WarSession *session)
 {
     if (!session) {
@@ -913,13 +1071,25 @@ int war_session_view_px_y(const WarSession *session)
 
 void war_session_scroll_px(WarSession *session, int dpx, int dpy)
 {
-    int max_px = (64 - VIEW_TILES_X) * 16;
-    int max_py = (64 - VIEW_TILES_Y) * 16;
+    int world_w;
+    int world_h;
+    int max_px;
+    int max_py;
     int px;
     int py;
 
     if (!session) {
         return;
+    }
+    world_w = war_session_world_view_w(session);
+    world_h = war_session_world_view_h(session);
+    max_px = 64 * 16 - world_w;
+    max_py = 64 * 16 - world_h;
+    if (max_px < 0) {
+        max_px = 0;
+    }
+    if (max_py < 0) {
+        max_py = 0;
     }
     px = war_session_view_px_x(session) + dpx;
     py = war_session_view_px_y(session) + dpy;
@@ -941,23 +1111,37 @@ void war_session_scroll_px(WarSession *session, int dpx, int dpy)
 
 void war_session_scroll(WarSession *session, int dx, int dy)
 {
+    int world_w;
+    int world_h;
+    int max_tx;
+    int max_ty;
     int sx;
     int sy;
 
     if (!session) {
         return;
     }
+    world_w = war_session_world_view_w(session);
+    world_h = war_session_world_view_h(session);
+    max_tx = (64 * 16 - world_w) / 16;
+    max_ty = (64 * 16 - world_h) / 16;
+    if (max_tx < 0) {
+        max_tx = 0;
+    }
+    if (max_ty < 0) {
+        max_ty = 0;
+    }
     sx = session->scroll_x + dx;
     sy = session->scroll_y + dy;
     if (sx < 0) {
         sx = 0;
-    } else if (sx > 64 - VIEW_TILES_X) {
-        sx = 64 - VIEW_TILES_X;
+    } else if (sx > max_tx) {
+        sx = max_tx;
     }
     if (sy < 0) {
         sy = 0;
-    } else if (sy > 64 - VIEW_TILES_Y) {
-        sy = 64 - VIEW_TILES_Y;
+    } else if (sy > max_ty) {
+        sy = max_ty;
     }
     session->scroll_x = sx;
     session->scroll_y = sy;
@@ -967,11 +1151,16 @@ void war_session_scroll(WarSession *session, int dx, int dy)
 
 void war_session_center_on_tile(WarSession *session, int tile_x, int tile_y)
 {
+    int tiles_x;
+    int tiles_y;
+
     if (!session) {
         return;
     }
-    war_session_scroll(session, tile_x - VIEW_TILES_X / 2 - session->scroll_x,
-                       tile_y - VIEW_TILES_Y / 2 - session->scroll_y);
+    tiles_x = war_session_world_view_w(session) / 16;
+    tiles_y = war_session_world_view_h(session) / 16;
+    war_session_scroll(session, tile_x - tiles_x / 2 - session->scroll_x,
+                       tile_y - tiles_y / 2 - session->scroll_y);
 }
 
 void war_session_frame(WarSession *session)
@@ -1136,6 +1325,8 @@ void war_session_order_tile(WarSession *session, int tile_x, int tile_y,
 void war_session_order_click(WarSession *session, int x, int y,
                              uint16_t target_ref, uint8_t forced_order)
 {
+    int wx;
+    int wy;
     int tile_x;
     int tile_y;
 
@@ -1143,17 +1334,14 @@ void war_session_order_click(WarSession *session, int x, int y,
         return;
     }
     if (x < VIEW_ORIGIN_X ||
-        x >= VIEW_ORIGIN_X + VIEW_TILES_X * 16 * VIEW_TILE_SCALE ||
+        x >= VIEW_ORIGIN_X + war_session_view_w(session) ||
         y < VIEW_ORIGIN_Y ||
-        y >= VIEW_ORIGIN_Y + VIEW_TILES_Y * 16 * VIEW_TILE_SCALE) {
+        y >= VIEW_ORIGIN_Y + war_session_view_h(session)) {
         return;
     }
-    tile_x = ((x - VIEW_ORIGIN_X) / VIEW_TILE_SCALE +
-              war_session_view_px_x(session)) /
-             16;
-    tile_y = ((y - VIEW_ORIGIN_Y) / VIEW_TILE_SCALE +
-              war_session_view_px_y(session)) /
-             16;
+    war_session_screen_to_world_px(session, x, y, &wx, &wy);
+    tile_x = wx / 16;
+    tile_y = wy / 16;
     war_session_order_tile(session, tile_x, tile_y, target_ref, forced_order);
 }
 
@@ -1161,6 +1349,8 @@ void war_session_click(WarSession *session, int x, int y, int right_button)
 {
     int tile_x;
     int tile_y;
+    int wx;
+    int wy;
     int index;
 
     if (!session) {
@@ -1176,12 +1366,9 @@ void war_session_click(WarSession *session, int x, int y, int right_button)
         war_session_scroll(session, tile_x - 7, tile_y - 5);
         return;
     }
-    tile_x = ((x - VIEW_ORIGIN_X) / VIEW_TILE_SCALE +
-              war_session_view_px_x(session)) /
-             16;
-    tile_y = ((y - VIEW_ORIGIN_Y) / VIEW_TILE_SCALE +
-              war_session_view_px_y(session)) /
-             16;
+    war_session_screen_to_world_px(session, x, y, &wx, &wy);
+    tile_x = wx / 16;
+    tile_y = wy / 16;
     if (tile_x < 0 || tile_x >= 64 || tile_y < 0 || tile_y >= 64) {
         return;
     }
@@ -1209,20 +1396,24 @@ void war_session_click(WarSession *session, int x, int y, int right_button)
 void war_session_render_world(SDL_Renderer *renderer, const WarSession *session)
 {
     SDL_Rect view;
+    int vw;
+    int vh;
 
     SDL_SetRenderDrawColor(renderer, 16, 24, 16, 255);
     SDL_RenderClear(renderer);
     if (!session || !session->terrain_ready) {
         return;
     }
+    vw = war_session_view_w(session);
+    vh = war_session_view_h(session);
     view.x = VIEW_ORIGIN_X;
     view.y = VIEW_ORIGIN_Y;
-    view.w = VIEW_TILES_X * 16 * VIEW_TILE_SCALE;
-    view.h = VIEW_TILES_Y * 16 * VIEW_TILE_SCALE;
+    view.w = vw;
+    view.h = vh;
     SDL_RenderSetClipRect(renderer, &view);
-    war_terrain_render_px(renderer, &session->terrain,
-                          war_session_view_px_x(session),
-                          war_session_view_px_y(session));
+    war_terrain_render_px_ex(renderer, &session->terrain,
+                             war_session_view_px_x(session),
+                             war_session_view_px_y(session), vw, vh);
 }
 
 void war_session_render_fog(SDL_Renderer *renderer, const WarSession *session)
@@ -1230,10 +1421,11 @@ void war_session_render_fog(SDL_Renderer *renderer, const WarSession *session)
     if (!renderer || !session || !session->terrain_ready) {
         return;
     }
-    war_fog_render_px(renderer, &session->fog, &session->terrain,
-                      session->palette, war_session_view_px_x(session),
-                      war_session_view_px_y(session), VIEW_ORIGIN_X,
-                      VIEW_ORIGIN_Y);
+    war_fog_render_px_ex(renderer, &session->fog, &session->terrain,
+                         session->palette, war_session_view_px_x(session),
+                         war_session_view_px_y(session), VIEW_ORIGIN_X,
+                         VIEW_ORIGIN_Y, war_session_view_w(session),
+                         war_session_view_h(session));
     SDL_RenderSetClipRect(renderer, NULL);
 }
 
@@ -1242,9 +1434,13 @@ void war_session_render_hud(SDL_Renderer *renderer, const WarSession *session)
     if (!renderer || !session || !session->terrain_ready) {
         return;
     }
-    war_hud_render(renderer, &session->hud, &session->terrain, &session->fog,
-                   &session->sim, &session->score, session->palette,
-                   session->scroll_x, session->scroll_y);
+    war_hud_render_ex(renderer, &session->hud, &session->terrain, &session->fog,
+                      &session->sim, &session->score, session->palette,
+                      session->scroll_x, session->scroll_y,
+                      war_session_view_w(session), war_session_view_h(session),
+                      war_session_world_view_w(session),
+                      war_session_world_view_h(session),
+                      war_session_zoom_percent(session));
 }
 
 void war_session_render(SDL_Renderer *renderer, const WarSession *session)

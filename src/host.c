@@ -21,6 +21,7 @@
 #include "war_session.h"
 #include "war_settings.h"
 #include "war_slot.h"
+#include "war_vulkan.h"
 
 #define MAIN_MENU_ID 0x105
 #define GAME_TYPE_ID 0x17c
@@ -62,9 +63,10 @@
 #define OPTION_DIFFICULTY_CODE 0x51
 #define OPTION_POP_LIMIT_CODE 0x52
 #define OPTION_GAMEPLAY_MODE_CODE 0x53
+#define OPTION_GRAPHICS_STYLE_CODE 0x54
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft - Forever v0.1.2"
+#define WAR_FOREVER_TITLE "Warcraft - Forever v0.2"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -415,9 +417,13 @@ static int game_gameplay_options_ready;
 static int game_language_ready;
 static int game_misc_ready;
 static int game_keys_ready;
-static int option_mode;
+static int option_mode = 2;
 static int option_size = OPTION_SIZE_DEFAULT;
 static SDL_Texture *option_screen_texture;
+static SDL_Surface *vk_frame_surface;
+static WarVulkan *vk_presenter;
+static int current_logical_w = OPTION_WINDOW_W;
+static int current_logical_h = OPTION_WINDOW_H;
 static SDL_Rect option_screen_dest = {0, 0, OPTION_WINDOW_W, OPTION_WINDOW_H};
 static int option_output_w = OPTION_WINDOW_W;
 static int option_output_h = OPTION_WINDOW_H;
@@ -432,13 +438,21 @@ static int sim_clock_ready;
 static int option_language;
 static int option_controls_new = 1;
 static int option_gameplay_new = 1;
+static int option_graphics_new = 1;
 static int option_difficulty = WAR_AI_CLASSIC;
 static int option_pop_limit = 100;
 static const int option_pop_presets[] = {25, 50, 100, 150, 200, 0};
 static const OptionSize option_sizes[] = {
     {640, 400}, {960, 600}, {1280, 800}, {1600, 1000},
-    {1280, 720}, {1600, 900}, {1920, 1080}
+    {1280, 720}, {1600, 900}, {1920, 1080},
+    {1920, 1200}, {2560, 1440}, {2560, 1600}, {3840, 2160}
 };
+#define OPTION_SIZE_COUNT ((int)(sizeof(option_sizes) / sizeof(option_sizes[0])))
+static const int option_size_order[OPTION_SIZE_COUNT] = {
+    0, 1, 4, 2, 5, 3, 6, 7, 8, 9, 10
+};
+static int res_dropdown_open;
+static int res_dropdown_scroll;
 static const char *const option_mode_names[] = {
     "WINDOWED", "FULLSCREEN", "BORDERLESS"
 };
@@ -478,6 +492,17 @@ static uint32_t briefing_input_lock_until;
 static unsigned int briefing_last_logged_frame;
 static int briefing_last_logged_scroll;
 static int briefing_active;
+static WarFlicClip intro_clip;
+static int intro_active;
+static int intro_scene_index;
+static int intro_sfx_played;
+static uint32_t intro_scene_ms;
+static uint32_t intro_movie_ms;
+static uint32_t intro_fade_ms;
+static int intro_fading_out;
+static uint32_t intro_last_tick;
+static uint32_t intro_input_lock_until;
+static unsigned int intro_frame_count;
 static uint8_t last_mission_result = WAR_MISSION_NONE;
 static unsigned int campaign_auto_steps;
 
@@ -676,6 +701,7 @@ static void save_host_settings(void)
                             : option_language;
     settings.graphics_mode = option_mode;
     settings.graphics_size = option_size;
+    settings.graphics_new = option_graphics_new ? 1 : 0;
     war_settings_save(&settings, path);
 }
 
@@ -707,6 +733,7 @@ static void load_host_settings(void)
             : 0;
     option_mode = settings.graphics_mode;
     option_size = settings.graphics_size;
+    option_graphics_new = settings.graphics_new ? 1 : 0;
 }
 
 static void reset_sim_clock(void)
@@ -1153,18 +1180,25 @@ static void build_graphics_dialog(void)
     snprintf(text, sizeof(text), "%s BORDERLESS", option_mark(option_mode == 2));
     option_add_styled_item(&graphics_dialog, data, &used, 40, 68,
                            OPTION_MODE_BASE + 2, 'D', text, 112);
-    snprintf(text, sizeof(text), "%d X %d",
-             option_sizes[option_size].w, option_sizes[option_size].h);
-    option_add_text(&graphics_dialog, data, &used, 224, 30, "RESOLUTION");
-    option_add_styled_item(&graphics_dialog, data, &used, 168, 48,
+    snprintf(text, sizeof(text), "%d X %d %s",
+             option_sizes[option_size].w, option_sizes[option_size].h,
+             res_dropdown_open ? "^" : "v");
+    option_add_text(&graphics_dialog, data, &used, 224, 24, "RESOLUTION");
+    option_add_styled_item(&graphics_dialog, data, &used, 168, 34,
                            OPTION_RESOLUTION_CODE, 'R', text, 112);
+    option_add_text(&graphics_dialog, data, &used, 224, 56, "GRAPHICS MODE");
+    snprintf(text, sizeof(text), "MODE: %s",
+             option_graphics_new ? "NEW" : "CLASSIC");
+    option_add_styled_item(&graphics_dialog, data, &used, 168, 68,
+                           OPTION_GRAPHICS_STYLE_CODE, 'M', text, 112);
     option_add_styled_item(&graphics_dialog, data, &used, 133, 104,
                            OPTION_BACK_CODE, 'B', "BACK", 54);
     graphics_dialog.size = used;
     graphics_ready = 1;
-    fprintf(stderr, "graphics menu: mode=%s size=%dx%d items=%d\n",
+    fprintf(stderr, "graphics menu: mode=%s size=%dx%d style=%s items=%d\n",
             option_mode_names[option_mode], option_sizes[option_size].w,
-            option_sizes[option_size].h, graphics_dialog.count);
+            option_sizes[option_size].h,
+            option_graphics_new ? "NEW" : "CLASSIC", graphics_dialog.count);
 }
 
 static void build_resolution_dialog(void)
@@ -1181,7 +1215,7 @@ static void build_resolution_dialog(void)
     }
     option_reset_dialog(&resolution_dialog, data, 1024);
     option_add_text(&resolution_dialog, data, &used, 160, 12, "RESOLUTION");
-    for (i = 0; i < (int)(sizeof(option_sizes) / sizeof(option_sizes[0])); i++) {
+    for (i = 0; i < OPTION_SIZE_COUNT && i < 8; i++) {
         int column = i < 4 ? 0 : 1;
         int row = i < 4 ? i : i - 4;
         int x = column ? 168 : 40;
@@ -1407,26 +1441,33 @@ static void build_game_graphics_dialog(void)
     option_reset_dialog(&game_graphics_dialog, data, 1024);
     option_add_text(&game_graphics_dialog, data, &used, 76, 7, "GRAPHICS");
     snprintf(text, sizeof(text), "%s WINDOWED", option_mark(option_mode == 0));
-    option_add_game_item(&game_graphics_dialog, data, &used, 21, 28,
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 20,
                          OPTION_MODE_BASE + 0, 'W', text, 112);
     snprintf(text, sizeof(text), "%s FULLSCREEN", option_mark(option_mode == 1));
-    option_add_game_item(&game_graphics_dialog, data, &used, 21, 48,
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 36,
                          OPTION_MODE_BASE + 1, 'F', text, 112);
     snprintf(text, sizeof(text), "%s BORDERLESS", option_mark(option_mode == 2));
-    option_add_game_item(&game_graphics_dialog, data, &used, 21, 68,
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 52,
                          OPTION_MODE_BASE + 2, 'D', text, 112);
-    snprintf(text, sizeof(text), "RES: %d X %d",
-             option_sizes[option_size].w, option_sizes[option_size].h);
-    option_add_game_item(&game_graphics_dialog, data, &used, 21, 88,
+    snprintf(text, sizeof(text), "%d X %d %s",
+             option_sizes[option_size].w, option_sizes[option_size].h,
+             res_dropdown_open ? "^" : "v");
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 68,
                          OPTION_RESOLUTION_CODE, 'R', text, 112);
+    snprintf(text, sizeof(text), "MODE: %s",
+             option_graphics_new ? "NEW" : "CLASSIC");
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 84,
+                         OPTION_GRAPHICS_STYLE_CODE, 'M', text, 112);
     option_add_game_item(&game_graphics_dialog, data, &used, 49, 113,
                          OPTION_BACK_CODE, 'B', "BACK", 54);
     game_graphics_dialog.size = used;
     prepare_game_options_dialog(&game_graphics_dialog);
     game_graphics_ready = 1;
-    fprintf(stderr, "game graphics menu: mode=%s size=%dx%d items=%d\n",
+    fprintf(stderr, "game graphics menu: mode=%s size=%dx%d style=%s items=%d\n",
             option_mode_names[option_mode], option_sizes[option_size].w,
-            option_sizes[option_size].h, game_graphics_dialog.count);
+            option_sizes[option_size].h,
+            option_graphics_new ? "NEW" : "CLASSIC",
+            game_graphics_dialog.count);
 }
 
 static void build_game_resolution_dialog(void)
@@ -1443,7 +1484,7 @@ static void build_game_resolution_dialog(void)
     }
     option_reset_dialog(&game_resolution_dialog, data, 1024);
     option_add_text(&game_resolution_dialog, data, &used, 76, 7, "RESOLUTION");
-    for (i = 0; i < (int)(sizeof(option_sizes) / sizeof(option_sizes[0])); i++) {
+    for (i = 0; i < OPTION_SIZE_COUNT && i < 8; i++) {
         int column = i < 4 ? 0 : 1;
         int row = i < 4 ? i : i - 4;
 
@@ -1752,23 +1793,160 @@ static void option_update_screen_dest(SDL_Window *window)
     SDL_GetWindowSize(window, &out_w, &out_h);
     option_output_w = out_w;
     option_output_h = out_h;
-    scale = (float)out_w / (float)OPTION_WINDOW_W;
-    if ((float)out_h / (float)OPTION_WINDOW_H < scale) {
-        scale = (float)out_h / (float)OPTION_WINDOW_H;
+    if (out_w > 0 && out_h > 0 && current_logical_w > OPTION_WINDOW_W) {
+        int diff = current_logical_w * out_h - out_w * current_logical_h;
+
+        if (diff < 0) {
+            diff = -diff;
+        }
+        if (diff <= out_h * 2) {
+            option_screen_dest.x = 0;
+            option_screen_dest.y = 0;
+            option_screen_dest.w = out_w;
+            option_screen_dest.h = out_h;
+            return;
+        }
     }
-    option_screen_dest.w = (int)(OPTION_WINDOW_W * scale);
-    option_screen_dest.h = (int)(OPTION_WINDOW_H * scale);
+    scale = (float)out_w / (float)current_logical_w;
+    if ((float)out_h / (float)current_logical_h < scale) {
+        scale = (float)out_h / (float)current_logical_h;
+    }
+    option_screen_dest.w = (int)(current_logical_w * scale);
+    option_screen_dest.h = (int)(current_logical_h * scale);
     option_screen_dest.x = (out_w - option_screen_dest.w) / 2;
     option_screen_dest.y = (out_h - option_screen_dest.h) / 2;
 }
 
+static int is_gameplay_ui_state(UiState state);
+static int is_game_dialog_ui_state(UiState state);
+
+static int desired_logical_width(UiState state, int session_active)
+{
+    const char *force_wide = getenv("WAR_NATIVE_TEST_WIDESCREEN");
+    int ingame = session_active &&
+                 (is_gameplay_ui_state(state) ||
+                  is_game_dialog_ui_state(state));
+    int can_wide = vk_presenter != NULL ||
+                   (force_wide && atoi(force_wide) > 0);
+    int w;
+
+    if (!option_graphics_new || intro_active || briefing_active || !ingame ||
+        !can_wide || option_output_h <= 0 ||
+        option_output_w * OPTION_WINDOW_H <=
+            option_output_h * OPTION_WINDOW_W) {
+        return OPTION_WINDOW_W;
+    }
+    w = (option_output_w * OPTION_WINDOW_H + option_output_h / 2) /
+        option_output_h;
+    w = (w + 1) & ~1;
+    if (w < OPTION_WINDOW_W) {
+        w = OPTION_WINDOW_W;
+    } else if (w > 896) {
+        w = 896;
+    }
+    return w;
+}
+
+static void sync_logical_frame_size(SDL_Window *window,
+                                    SDL_Renderer **renderer_ptr, int target_w,
+                                    WarSession *session, int session_active)
+{
+    if (target_w < OPTION_WINDOW_W) {
+        target_w = OPTION_WINDOW_W;
+    }
+    if (session_active && session) {
+        int view_w = target_w - 160;
+
+        if (view_w < WAR_GAMEPLAY_VIEW_W) {
+            view_w = WAR_GAMEPLAY_VIEW_W;
+        }
+        if (war_session_view_w(session) != view_w) {
+            war_session_set_view_size(session, view_w, WAR_GAMEPLAY_VIEW_H);
+        }
+    }
+    if (target_w == current_logical_w) {
+        return;
+    }
+    current_logical_w = target_w;
+    current_logical_h = OPTION_WINDOW_H;
+    if (vk_presenter && renderer_ptr) {
+        SDL_Surface *new_surf = SDL_CreateRGBSurfaceWithFormat(
+            0, current_logical_w, current_logical_h, 32,
+            SDL_PIXELFORMAT_ABGR8888);
+        SDL_Renderer *new_rend =
+            new_surf ? SDL_CreateSoftwareRenderer(new_surf) : NULL;
+
+        if (new_surf && new_rend) {
+            if (*renderer_ptr) {
+                SDL_DestroyRenderer(*renderer_ptr);
+            }
+            if (vk_frame_surface) {
+                SDL_FreeSurface(vk_frame_surface);
+            }
+            vk_frame_surface = new_surf;
+            *renderer_ptr = new_rend;
+            war_vulkan_set_frame_size(vk_presenter, current_logical_w,
+                                      current_logical_h);
+        } else {
+            if (new_rend) {
+                SDL_DestroyRenderer(new_rend);
+            }
+            if (new_surf) {
+                SDL_FreeSurface(new_surf);
+            }
+        }
+    } else if (option_screen_texture && renderer_ptr && *renderer_ptr) {
+        SDL_Texture *new_tex = SDL_CreateTexture(
+            *renderer_ptr, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET,
+            current_logical_w, current_logical_h);
+
+        if (new_tex) {
+            SDL_DestroyTexture(option_screen_texture);
+            option_screen_texture = new_tex;
+        }
+    }
+    if (renderer_ptr && *renderer_ptr) {
+        SDL_RenderSetLogicalSize(*renderer_ptr, current_logical_w,
+                                 current_logical_h);
+    }
+    option_update_screen_dest(window);
+    fprintf(stderr, "widescreen mode: logical=%dx%d view=%dx%d dest=%d,%d %dx%d\n",
+            current_logical_w, current_logical_h,
+            session_active && session ? war_session_view_w(session) : 0,
+            session_active && session ? war_session_view_h(session) : 0,
+            option_screen_dest.x, option_screen_dest.y,
+            option_screen_dest.w, option_screen_dest.h);
+}
+
+static void render_gameplay_synced(SDL_Window *window,
+                                   SDL_Renderer **renderer_ptr,
+                                   const WarGameplay *gameplay,
+                                   UiState state, WarSession *session,
+                                   int session_active)
+{
+    sync_logical_frame_size(window, renderer_ptr,
+                            desired_logical_width(state, session_active),
+                            session, session_active);
+    war_gameplay_render(*renderer_ptr, gameplay);
+}
+
 static void option_begin_render(SDL_Renderer *renderer)
 {
-    if (!renderer || !option_screen_texture) {
+    if (!renderer) {
+        return;
+    }
+    if (vk_presenter && vk_frame_surface) {
+        SDL_RenderSetLogicalSize(renderer, current_logical_w, current_logical_h);
+        SDL_RenderSetViewport(renderer, NULL);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        return;
+    }
+    if (!option_screen_texture) {
         return;
     }
     SDL_SetRenderTarget(renderer, option_screen_texture);
-    SDL_RenderSetLogicalSize(renderer, OPTION_WINDOW_W, OPTION_WINDOW_H);
+    SDL_RenderSetLogicalSize(renderer, current_logical_w, current_logical_h);
     SDL_RenderSetViewport(renderer, NULL);
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
@@ -1777,6 +1955,18 @@ static void option_begin_render(SDL_Renderer *renderer)
 static void option_present(SDL_Renderer *renderer)
 {
     if (!renderer) {
+        return;
+    }
+    if (vk_presenter && vk_frame_surface) {
+        if (SDL_MUSTLOCK(vk_frame_surface)) {
+            SDL_LockSurface(vk_frame_surface);
+        }
+        war_vulkan_present(vk_presenter, vk_frame_surface->pixels,
+                           vk_frame_surface->pitch, vk_frame_surface->w,
+                           vk_frame_surface->h, &option_screen_dest);
+        if (SDL_MUSTLOCK(vk_frame_surface)) {
+            SDL_UnlockSurface(vk_frame_surface);
+        }
         return;
     }
     if (option_screen_texture) {
@@ -1790,7 +1980,7 @@ static void option_present(SDL_Renderer *renderer)
     SDL_RenderPresent(renderer);
     if (option_screen_texture) {
         SDL_SetRenderTarget(renderer, option_screen_texture);
-        SDL_RenderSetLogicalSize(renderer, OPTION_WINDOW_W, OPTION_WINDOW_H);
+        SDL_RenderSetLogicalSize(renderer, current_logical_w, current_logical_h);
     }
 }
 
@@ -1852,15 +2042,163 @@ static void apply_graphics_mode(SDL_Window *window, SDL_Renderer *renderer)
         SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED,
                               SDL_WINDOWPOS_CENTERED);
     }
-    SDL_RenderSetLogicalSize(renderer, OPTION_WINDOW_W, OPTION_WINDOW_H);
+    SDL_RenderSetLogicalSize(renderer, current_logical_w, current_logical_h);
     SDL_RenderSetIntegerScale(renderer, SDL_FALSE);
     option_update_screen_dest(window);
+    if (vk_presenter) {
+        war_vulkan_resize_surface(vk_presenter);
+    }
     update_window_grab(window);
     SDL_GetWindowSize(window, &out_w, &out_h);
     fprintf(stderr,
             "graphics applied: mode=%s size=%dx%d window=%dx%d logical=%dx%d\n",
             option_mode_names[option_mode], w, h, out_w, out_h,
-            OPTION_WINDOW_W, OPTION_WINDOW_H);
+            current_logical_w, current_logical_h);
+}
+
+static void res_dropdown_layout(const WarDialog *dialog, int *rx, int *ry,
+                                int *rw, int *rh, int *vis_rows)
+{
+    int game = options_use_game_layout();
+    int vis = game ? 3 : 4;
+
+    if (rx) {
+        *rx = (dialog ? dialog->x : 0) + (game ? 21 : 168);
+    }
+    if (ry) {
+        *ry = (dialog ? dialog->y : 0) + (game ? 82 : 50);
+    }
+    if (rw) {
+        *rw = 112;
+    }
+    if (rh) {
+        *rh = vis * 15 + 4;
+    }
+    if (vis_rows) {
+        *vis_rows = vis;
+    }
+}
+
+static void res_dropdown_clamp_scroll(int vis_rows)
+{
+    int max_scroll = OPTION_SIZE_COUNT - vis_rows;
+
+    if (max_scroll < 0) {
+        max_scroll = 0;
+    }
+    if (res_dropdown_scroll < 0) {
+        res_dropdown_scroll = 0;
+    } else if (res_dropdown_scroll > max_scroll) {
+        res_dropdown_scroll = max_scroll;
+    }
+}
+
+static void res_dropdown_center_current(int vis_rows)
+{
+    int i;
+    int pos = 0;
+
+    for (i = 0; i < OPTION_SIZE_COUNT; i++) {
+        if (option_size_order[i] == option_size) {
+            pos = i;
+            break;
+        }
+    }
+    res_dropdown_scroll = pos - vis_rows / 2;
+    res_dropdown_clamp_scroll(vis_rows);
+}
+
+static void draw_res_dropdown(SDL_Renderer *renderer, const WarDialog *dialog,
+                              const WarUiRenderer *ui, int hover_mx,
+                              int hover_my)
+{
+    int rx = 0;
+    int ry = 0;
+    int rw = 0;
+    int rh = 0;
+    int vis = 0;
+    int r;
+    SDL_Rect box;
+    SDL_Rect sb;
+
+    if (!renderer || !dialog || !ui || !res_dropdown_open) {
+        return;
+    }
+    res_dropdown_layout(dialog, &rx, &ry, &rw, &rh, &vis);
+    res_dropdown_clamp_scroll(vis);
+    box.x = rx * UI_SCALE;
+    box.y = ry * UI_SCALE;
+    box.w = rw * UI_SCALE;
+    box.h = rh * UI_SCALE;
+    SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
+    SDL_RenderFillRect(renderer, &box);
+    SDL_SetRenderDrawColor(renderer, 224, 192, 88, 255);
+    SDL_RenderDrawRect(renderer, &box);
+
+    sb.x = (rx + rw - 11) * UI_SCALE;
+    sb.y = ry * UI_SCALE;
+    sb.w = 11 * UI_SCALE;
+    sb.h = rh * UI_SCALE;
+    SDL_SetRenderDrawColor(renderer, 24, 20, 14, 255);
+    SDL_RenderFillRect(renderer, &sb);
+    SDL_SetRenderDrawColor(renderer, 168, 138, 64, 255);
+    SDL_RenderDrawRect(renderer, &sb);
+    war_draw_score_text_ui_percent(renderer, "^", (rx + rw - 8) * UI_SCALE,
+                                   (ry + 3) * UI_SCALE, 140, ui->palette,
+                                   res_dropdown_scroll > 0 ? 1 : 0);
+    war_draw_score_text_ui_percent(
+        renderer, "v", (rx + rw - 8) * UI_SCALE, (ry + rh - 10) * UI_SCALE, 140,
+        ui->palette,
+        res_dropdown_scroll < OPTION_SIZE_COUNT - vis ? 1 : 0);
+    if (OPTION_SIZE_COUNT > vis) {
+        int track_h = rh - 20;
+        int thumb_h = track_h * vis / OPTION_SIZE_COUNT;
+        int thumb_y;
+        SDL_Rect thumb;
+
+        if (thumb_h < 6) {
+            thumb_h = 6;
+        }
+        thumb_y = ry + 10 +
+                  (track_h - thumb_h) * res_dropdown_scroll /
+                      (OPTION_SIZE_COUNT - vis);
+        thumb.x = (rx + rw - 9) * UI_SCALE;
+        thumb.y = thumb_y * UI_SCALE;
+        thumb.w = 7 * UI_SCALE;
+        thumb.h = thumb_h * UI_SCALE;
+        SDL_SetRenderDrawColor(renderer, 180, 148, 72, 255);
+        SDL_RenderFillRect(renderer, &thumb);
+    }
+
+    for (r = 0; r < vis && res_dropdown_scroll + r < OPTION_SIZE_COUNT; r++) {
+        int idx = option_size_order[res_dropdown_scroll + r];
+        int y = ry + 2 + r * 15;
+        int selected = (idx == option_size);
+        int hovered = (hover_mx >= rx + 2 && hover_mx < rx + rw - 11 &&
+                       hover_my >= y && hover_my < y + 15);
+        char label[32];
+
+        if (selected || hovered) {
+            SDL_Rect row_r = {(rx + 2) * UI_SCALE, y * UI_SCALE,
+                              (rw - 14) * UI_SCALE, 15 * UI_SCALE};
+
+            SDL_SetRenderDrawColor(renderer, selected ? 36 : 48,
+                                   selected ? 56 : 40, selected ? 32 : 24, 255);
+            SDL_RenderFillRect(renderer, &row_r);
+        }
+        if (selected) {
+            SDL_Rect mark = {(rx + 2) * UI_SCALE, (y + 2) * UI_SCALE,
+                             2 * UI_SCALE, 11 * UI_SCALE};
+
+            SDL_SetRenderDrawColor(renderer, 224, 192, 88, 255);
+            SDL_RenderFillRect(renderer, &mark);
+        }
+        snprintf(label, sizeof(label), "%d X %d",
+                 option_sizes[idx].w, option_sizes[idx].h);
+        war_draw_score_text_ui_percent(renderer, label, (rx + 7) * UI_SCALE,
+                                       (y + 2) * UI_SCALE, 180, ui->palette,
+                                       selected || hovered ? 1 : 0);
+    }
 }
 
 static void draw_slider(SDL_Renderer *renderer, const WarDialog *dialog,
@@ -2172,6 +2510,266 @@ static void free_briefing(void)
         briefing_credit_frames[i] = 0;
     }
     briefing_text[0] = '\0';
+}
+
+typedef struct {
+    const char *flic_name;
+    unsigned int voice_id;
+    unsigned int sfx_id;
+    int sfx_frame;
+    int loop_while_voice;
+    int wait_voice_start;
+    int wait_voice_end;
+    uint32_t fade_in_ms;
+    uint32_t fade_out_ms;
+    unsigned int palette_id;
+    uint32_t max_ms;
+} IntroScene;
+
+static const IntroScene intro_scenes[] = {
+    {"DATA\\HINTRO1.WAR", 0x224u, 0u, -1, 0, 1, 0, 1000u, 0u, 0u, 24000u},
+    {"DATA\\HINTRO1.WAR", 0x225u, 0u, -1, 0, 0, 0, 0u, 0u, 0u, 15000u},
+    {"DATA\\HINTRO2.WAR", 0u, 0u, -1, 1, 0, 0, 0u, 500u, 0u, 15000u},
+    {"DATA\\OINTRO1.WAR", 0x226u, 0u, -1, 0, 0, 0, 1000u, 0u, 0u, 18000u},
+    {"DATA\\OINTRO2.WAR", 0u, 0u, -1, 1, 0, 0, 0u, 0u, 0u, 8000u},
+    {"DATA\\OINTRO3.WAR", 0u, 0x1dbu, 5, 0, 0, 0, 0u, 0u, 0u, 12000u},
+    {"DATA\\CAVE1.WAR", 0x227u, 0u, -1, 0, 0, 0, 0u, 0u, 0u, 15000u},
+    {"DATA\\CAVE2.WAR", 0u, 0u, -1, 1, 0, 0, 0u, 0u, 0u, 24000u},
+    {"DATA\\CAVE3.WAR", 0x228u, 0u, -1, 0, 0, 0, 0u, 0u, 0u, 10000u},
+    {"DATA\\TITLE.WAR", 0u, 0u, -1, 0, 0, 1, 0u, 400u, 0x108u, 22000u}
+};
+
+#define INTRO_SCENE_COUNT ((int)(sizeof(intro_scenes) / sizeof(intro_scenes[0])))
+
+static void free_intro(void)
+{
+    war_flic_free_clip(&intro_clip);
+    intro_active = 0;
+    intro_scene_index = 0;
+    intro_sfx_played = 0;
+    intro_scene_ms = 0;
+    intro_movie_ms = 0;
+    intro_fade_ms = 0;
+    intro_fading_out = 0;
+    intro_last_tick = 0;
+    intro_input_lock_until = 0;
+    intro_frame_count = 0;
+}
+
+static int intro_enter_scene(const char *data_dir, const unsigned char *war,
+                             size_t war_size, int index)
+{
+    while (index < INTRO_SCENE_COUNT) {
+        const IntroScene *sc = &intro_scenes[index];
+        int need_load = 1;
+
+        if (sc->loop_while_voice && !war_audio_voice_active()) {
+            index++;
+            continue;
+        }
+        if (index == 1 && intro_clip.count > 0) {
+            need_load = 0;
+        }
+        if (need_load) {
+            char flic_path[1024];
+            int ok = 0;
+
+            war_flic_free_clip(&intro_clip);
+            join_data_path(flic_path, sizeof(flic_path), data_dir,
+                           sc->flic_name);
+            if (sc->palette_id != 0 && war) {
+                size_t pal_size = 0;
+                unsigned char *pal =
+                    war_load_resource(war, war_size, sc->palette_id, &pal_size);
+
+                if (pal && pal_size >= WAR_PALETTE_SIZE) {
+                    ok = war_flic_load_clip_ex(&intro_clip, flic_path, pal, 0);
+                }
+                free(pal);
+            }
+            if (!ok) {
+                ok = war_flic_load_clip(&intro_clip, flic_path);
+            }
+            if (!ok || intro_clip.count == 0) {
+                fprintf(stderr, "intro flic: cannot decode %s\n", flic_path);
+                war_flic_free_clip(&intro_clip);
+                index++;
+                continue;
+            }
+        }
+        intro_scene_index = index;
+        intro_clip.current = 0;
+        intro_sfx_played = 0;
+        intro_scene_ms = 0;
+        intro_movie_ms = 0;
+        intro_fade_ms = 0;
+        intro_fading_out = 0;
+        if (sc->voice_id && war) {
+            war_audio_stop_voices();
+            war_audio_play_voice(war, war_size, sc->voice_id);
+        }
+        if (sc->sfx_id && sc->sfx_frame == 0 && war) {
+            war_audio_play_sfx(war, war_size, sc->sfx_id);
+            intro_sfx_played = 1;
+        }
+        fprintf(stderr, "intro scene %d: %s frames=%u speed=%ums voice=%04x\n",
+                index, sc->flic_name, intro_clip.count,
+                (unsigned)intro_clip.speed_ms, sc->voice_id);
+        return 1;
+    }
+    return 0;
+}
+
+static int start_intro_sequence(const char *data_dir, const unsigned char *war,
+                                size_t war_size)
+{
+    free_intro();
+    war_audio_stop_voices();
+    war_audio_stop_sfx();
+    war_audio_play_music(war, war_size, 0x1fu, 1);
+    if (!intro_enter_scene(data_dir, war, war_size, 0)) {
+        free_intro();
+        return 0;
+    }
+    intro_active = 1;
+    intro_last_tick = SDL_GetTicks();
+    intro_input_lock_until = intro_last_tick + 300u;
+    fprintf(stderr, "intro start: active=1\n");
+    return 1;
+}
+
+static void finish_intro_sequence(const unsigned char *war, size_t war_size,
+                                  int skipped)
+{
+    free_intro();
+    war_audio_stop_voices();
+    war_audio_stop_sfx();
+    war_audio_play_music(war, war_size, 0x1fu, 1);
+    fprintf(stderr, "intro end: skipped=%d\n", skipped ? 1 : 0);
+}
+
+static int advance_intro_sequence(const char *data_dir, const unsigned char *war,
+                                  size_t war_size, uint32_t dt)
+{
+    const IntroScene *sc;
+    uint32_t frame_ms;
+    int done_scene = 0;
+
+    if (!intro_active || intro_scene_index < 0 ||
+        intro_scene_index >= INTRO_SCENE_COUNT) {
+        return 0;
+    }
+    sc = &intro_scenes[intro_scene_index];
+    intro_scene_ms += dt;
+    if (intro_fading_out) {
+        intro_fade_ms += dt;
+        if (intro_fade_ms >= sc->fade_out_ms) {
+            return intro_enter_scene(data_dir, war, war_size,
+                                     intro_scene_index + 1);
+        }
+        return 1;
+    }
+    if (sc->fade_in_ms > 0 && intro_fade_ms < sc->fade_in_ms) {
+        intro_fade_ms += dt;
+        if (intro_fade_ms > sc->fade_in_ms) {
+            intro_fade_ms = sc->fade_in_ms;
+        }
+    }
+    frame_ms = intro_clip.speed_ms ? intro_clip.speed_ms : 71u;
+    if (sc->wait_voice_start) {
+        if ((sc->fade_in_ms == 0 || intro_fade_ms >= sc->fade_in_ms) &&
+            (!war_audio_voice_active() || intro_scene_ms >= sc->max_ms)) {
+            done_scene = 1;
+        }
+    } else if (sc->loop_while_voice) {
+        intro_movie_ms += dt;
+        while (intro_movie_ms >= frame_ms) {
+            intro_movie_ms -= frame_ms;
+            if (intro_clip.count > 0) {
+                intro_clip.current = (intro_clip.current + 1u) % intro_clip.count;
+            }
+        }
+        if (!war_audio_voice_active() || intro_scene_ms >= sc->max_ms) {
+            done_scene = 1;
+        }
+    } else {
+        intro_movie_ms += dt;
+        while (intro_movie_ms >= frame_ms &&
+               intro_clip.current + 1u < intro_clip.count) {
+            intro_movie_ms -= frame_ms;
+            intro_clip.current++;
+            if (sc->sfx_id && !intro_sfx_played &&
+                (int)intro_clip.current >= sc->sfx_frame && war) {
+                war_audio_play_sfx(war, war_size, sc->sfx_id);
+                intro_sfx_played = 1;
+            }
+        }
+        if (intro_clip.current + 1u >= intro_clip.count &&
+            intro_movie_ms >= frame_ms) {
+            if (sc->wait_voice_end) {
+                if (!war_audio_voice_active() || intro_scene_ms >= sc->max_ms) {
+                    done_scene = 1;
+                }
+            } else {
+                done_scene = 1;
+            }
+        }
+    }
+    if (done_scene) {
+        if (sc->fade_out_ms > 0) {
+            intro_fading_out = 1;
+            intro_fade_ms = 0;
+            return 1;
+        }
+        return intro_enter_scene(data_dir, war, war_size,
+                                 intro_scene_index + 1);
+    }
+    return 1;
+}
+
+static void draw_intro_screen(SDL_Renderer *renderer)
+{
+    const IntroScene *sc;
+    WarFlicFrame *frame;
+    int draw_x;
+    int draw_y;
+    int fade_alpha = 255;
+
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    if (!intro_active || intro_scene_index < 0 ||
+        intro_scene_index >= INTRO_SCENE_COUNT || intro_clip.count == 0) {
+        return;
+    }
+    sc = &intro_scenes[intro_scene_index];
+    if (intro_clip.current >= intro_clip.count) {
+        intro_clip.current = intro_clip.count - 1u;
+    }
+    frame = &intro_clip.frames[intro_clip.current];
+    draw_x = (640 - (int)frame->width * 2) / 2;
+    draw_y = (400 - (int)frame->height * 2) / 2;
+    war_flic_draw_at(renderer, frame, draw_x, draw_y, 2);
+
+    if (intro_fading_out && sc->fade_out_ms > 0) {
+        uint32_t rem = intro_fade_ms >= sc->fade_out_ms
+                           ? 0u
+                           : (sc->fade_out_ms - intro_fade_ms);
+
+        fade_alpha = (int)(rem * 255u / sc->fade_out_ms);
+    } else if (sc->fade_in_ms > 0 && intro_fade_ms < sc->fade_in_ms) {
+        fade_alpha = (int)(intro_fade_ms * 255u / sc->fade_in_ms);
+    }
+    if (fade_alpha < 255) {
+        SDL_Rect veil = {0, 0, 640, 400};
+
+        if (fade_alpha < 0) {
+            fade_alpha = 0;
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, (Uint8)(255 - fade_alpha));
+        SDL_RenderFillRect(renderer, &veil);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    }
 }
 
 
@@ -2791,6 +3389,7 @@ static int start_custom_game_session(WarSession *session, int *session_active,
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
+        war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
     }
     campaign_state.active = 0;
     campaign_state.complete = 0;
@@ -3074,6 +3673,7 @@ static int start_coop_campaign_session(WarSession *session, int *session_active,
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
+        war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
     }
     campaign_state.active = *session_active;
     campaign_state.complete = 0;
@@ -3498,6 +4098,7 @@ static int start_lan_game_session(WarSession *session, int *session_active,
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
+        war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
     }
     campaign_state.active = 0;
     campaign_state.complete = 0;
@@ -4082,6 +4683,7 @@ static int start_campaign_session(WarSession *session, int *session_active,
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(&gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(&gameplay, option_gameplay_new);
+        war_gameplay_set_graphics_mode(&gameplay, option_graphics_new);
     }
     campaign_state.active = *session_active;
     campaign_state.complete = 0;
@@ -4808,6 +5410,7 @@ static int apply_mp_loaded_blob(const uint8_t *blob, size_t blob_size,
     war_audio_play_music(war, war_size, 0x11u + (session->id % 6u), 1);
     war_gameplay_enter(gameplay, session, option_controls_new);
     war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
+        war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
     if (ui_state) {
         *ui_state = UI_STATE_MAIN;
     }
@@ -5322,6 +5925,7 @@ static int apply_singleplayer_loaded_slot(WarSession *session,
     sync_campaign_state_from_session(session);
     war_gameplay_enter(gameplay, session, option_controls_new);
     war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
+        war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
     fprintf(stderr, "slot load ok: path=%s scenario=%04x tick=%u\n",
             path, session->id, session->sim.tick);
     return 1;
@@ -5389,6 +5993,7 @@ static void apply_save_now(WarSession *session, int *session_active,
         if (ok && gameplay.session) {
             war_gameplay_enter(&gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(&gameplay, option_gameplay_new);
+        war_gameplay_set_graphics_mode(&gameplay, option_graphics_new);
         }
     } else if (strcmp(action, "roundtrip") == 0) {
         ok = write_save(session, path, slot);
@@ -6370,6 +6975,7 @@ static void restart_game_session(WarSession *session, int *session_active,
             war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
             war_gameplay_enter(gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
+        war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
         }
         campaign_state.active = 0;
         campaign_state.complete = 0;
@@ -6419,8 +7025,8 @@ int main(int argc, char **argv)
     WarCoopState coop;
     WarInput input;
     WarNet net = {0};
-    SDL_Window *window;
-    SDL_Renderer *renderer;
+    SDL_Window *window = NULL;
+    SDL_Renderer *renderer = NULL;
     const WarDialog *current;
     UiState ui_state = UI_STATE_MAIN;
     int game_type_ready = 0;
@@ -6538,11 +7144,53 @@ int main(int argc, char **argv)
                               option_volumes[2], option_volumes[3]);
         war_audio_play_music(war, war_size, 0x1fu, 1);
     }
-    window = SDL_CreateWindow(WAR_FOREVER_TITLE,
-                              SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                              option_sizes[OPTION_SIZE_DEFAULT].w,
-                              option_sizes[OPTION_SIZE_DEFAULT].h,
-                              SDL_WINDOW_SHOWN);
+    {
+        const char *force_sw = getenv("WAR_NATIVE_RENDERER");
+        const char *video_drv = getenv("SDL_VIDEODRIVER");
+        int try_vulkan = (!force_sw || strcmp(force_sw, "software") != 0) &&
+                         (!video_drv || strcmp(video_drv, "dummy") != 0);
+
+        if (try_vulkan) {
+            window = SDL_CreateWindow(WAR_FOREVER_TITLE,
+                                      SDL_WINDOWPOS_CENTERED,
+                                      SDL_WINDOWPOS_CENTERED,
+                                      option_sizes[OPTION_SIZE_DEFAULT].w,
+                                      option_sizes[OPTION_SIZE_DEFAULT].h,
+                                      SDL_WINDOW_SHOWN | SDL_WINDOW_VULKAN);
+            if (window) {
+                vk_presenter = war_vulkan_create(window, OPTION_WINDOW_W,
+                                                 OPTION_WINDOW_H);
+                if (vk_presenter) {
+                    vk_frame_surface = SDL_CreateRGBSurfaceWithFormat(
+                        0, OPTION_WINDOW_W, OPTION_WINDOW_H, 32,
+                        SDL_PIXELFORMAT_ABGR8888);
+                    if (vk_frame_surface) {
+                        renderer = SDL_CreateSoftwareRenderer(vk_frame_surface);
+                    }
+                    if (!renderer) {
+                        war_vulkan_destroy(vk_presenter);
+                        vk_presenter = NULL;
+                        if (vk_frame_surface) {
+                            SDL_FreeSurface(vk_frame_surface);
+                            vk_frame_surface = NULL;
+                        }
+                    }
+                }
+                if (!vk_presenter) {
+                    SDL_DestroyWindow(window);
+                    window = NULL;
+                }
+            }
+        }
+        if (!window) {
+            window = SDL_CreateWindow(WAR_FOREVER_TITLE,
+                                      SDL_WINDOWPOS_CENTERED,
+                                      SDL_WINDOWPOS_CENTERED,
+                                      option_sizes[OPTION_SIZE_DEFAULT].w,
+                                      option_sizes[OPTION_SIZE_DEFAULT].h,
+                                      SDL_WINDOW_SHOWN);
+        }
+    }
     if (!window) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
@@ -6556,18 +7204,26 @@ int main(int argc, char **argv)
         free(war);
         return 1;
     }
-    renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+    if (!renderer) {
+        renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+    }
     SDL_ShowCursor(SDL_DISABLE);
     if (renderer) {
         SDL_RenderSetLogicalSize(renderer, OPTION_WINDOW_W, OPTION_WINDOW_H);
         SDL_RenderSetIntegerScale(renderer, SDL_FALSE);
         option_update_screen_dest(window);
-        option_screen_texture =
-            SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888,
-                              SDL_TEXTUREACCESS_TARGET,
-                              OPTION_WINDOW_W, OPTION_WINDOW_H);
-        if (!option_screen_texture) {
-            fprintf(stderr, "screen texture: %s\n", SDL_GetError());
+        if (vk_presenter) {
+            fprintf(stderr, "graphics backend: Vulkan (%s)\n",
+                    war_vulkan_device_name(vk_presenter));
+        } else {
+            option_screen_texture =
+                SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888,
+                                  SDL_TEXTUREACCESS_TARGET,
+                                  OPTION_WINDOW_W, OPTION_WINDOW_H);
+            if (!option_screen_texture) {
+                fprintf(stderr, "screen texture: %s\n", SDL_GetError());
+            }
+            fprintf(stderr, "graphics backend: SDL software\n");
         }
         apply_graphics_mode(window, renderer);
     }
@@ -6613,6 +7269,22 @@ int main(int argc, char **argv)
         if (speed_env && *speed_env) {
             set_game_speed(atoi(speed_env));
             fprintf(stderr, "speed test: %d\n", option_speed);
+        }
+    }
+    {
+        const char *startup_intro_env = getenv("WAR_NATIVE_TEST_STARTUP_INTRO");
+        int has_test_hook =
+            getenv("WAR_NATIVE_TEST_EXIT_FRAME") ||
+            getenv("WAR_NATIVE_TEST_ACTIVATE") ||
+            getenv("WAR_NATIVE_TEST_SEQUENCE") ||
+            getenv("WAR_NATIVE_TEST_OPTIONS") ||
+            getenv("WAR_NATIVE_TEST_CAMPAIGN_AUTO") ||
+            getenv("WAR_NATIVE_TEST_SCREENSHOT") ||
+            getenv("WAR_NET_MODE");
+
+        if ((startup_intro_env && atoi(startup_intro_env) > 0) ||
+            (!startup_intro_env && !has_test_hook)) {
+            start_intro_sequence(data_dir, war, war_size);
         }
     }
 
@@ -6706,15 +7378,24 @@ int main(int argc, char **argv)
         } else if (input.focus_gained) {
             update_window_grab(window);
         }
+        if (input.resized) {
+            option_update_screen_dest(window);
+            if (vk_presenter) {
+                war_vulkan_resize_surface(vk_presenter);
+            }
+        }
+        sync_logical_frame_size(window, &renderer,
+                                desired_logical_width(ui_state, session_active),
+                                &session, session_active);
         option_begin_render(renderer);
         if (getenv("WAR_NATIVE_TEST_INFO_LINE_CLICK") && session_active &&
             is_gameplay_ui_state(ui_state) && !info_click_test_done) {
             input.mouse_x = option_screen_dest.x +
                             (GAME_MENU_INFO_X1 + 1) * UI_SCALE *
-                                option_screen_dest.w / OPTION_WINDOW_W;
+                                option_screen_dest.w / current_logical_w;
             input.mouse_y = option_screen_dest.y +
                             (GAME_MENU_INFO_Y1 + 1) * UI_SCALE *
-                                option_screen_dest.h / OPTION_WINDOW_H;
+                                option_screen_dest.h / current_logical_h;
             input.click = 1;
             info_click_test_done = 1;
             fprintf(stderr, "game menu: synthetic info line click\n");
@@ -6734,10 +7415,10 @@ int main(int argc, char **argv)
                            &click_button) == 3) {
                     input.mouse_x = option_screen_dest.x +
                                     click_x * option_screen_dest.w /
-                                        OPTION_WINDOW_W;
+                                        current_logical_w;
                     input.mouse_y = option_screen_dest.y +
                                     click_y * option_screen_dest.h /
-                                        OPTION_WINDOW_H;
+                                        current_logical_h;
                     if (click_button) {
                         input.right_click = 1;
                     } else {
@@ -6750,20 +7431,20 @@ int main(int argc, char **argv)
                 }
             }
         }
-        logical_x = (input.mouse_x - option_screen_dest.x) * OPTION_WINDOW_W /
+        logical_x = (input.mouse_x - option_screen_dest.x) * current_logical_w /
                     option_screen_dest.w;
-        logical_y = (input.mouse_y - option_screen_dest.y) * OPTION_WINDOW_H /
+        logical_y = (input.mouse_y - option_screen_dest.y) * current_logical_h /
                     option_screen_dest.h;
         if (option_mode != 0 && input.mouse_seen) {
             if (logical_x < 0) {
                 logical_x = 0;
-            } else if (logical_x >= OPTION_WINDOW_W) {
-                logical_x = OPTION_WINDOW_W - 1;
+            } else if (logical_x >= current_logical_w) {
+                logical_x = current_logical_w - 1;
             }
             if (logical_y < 0) {
                 logical_y = 0;
-            } else if (logical_y >= OPTION_WINDOW_H) {
-                logical_y = OPTION_WINDOW_H - 1;
+            } else if (logical_y >= current_logical_h) {
+                logical_y = current_logical_h - 1;
             }
         }
         gear_hover = ui_state == UI_STATE_MAIN &&
@@ -6841,6 +7522,13 @@ int main(int argc, char **argv)
                    input.key == 27) {
             enter_end_screen(&session, data_dir, war, war_size, &ui_state);
             input.key = 0;
+        } else if (ui_state == UI_STATE_OPTIONS_GRAPHICS && res_dropdown_open &&
+                   input.key == 27) {
+            res_dropdown_open = 0;
+            rebuild_graphics_dialog();
+            input.key = 0;
+            input.click = 0;
+            input.right_click = 0;
         } else if ((input.key == 27 || input.pause_key) &&
                    (ui_state == UI_STATE_GAME_MENU ||
                     is_game_menu_substate(ui_state) ||
@@ -7000,7 +7688,7 @@ int main(int argc, char **argv)
                                           &coop_active, &gameplay, &net, war,
                                           war_size, &ui_state);
             if (session_active && is_gameplay_ui_state(ui_state)) {
-                war_gameplay_render(renderer, &gameplay);
+                render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                 option_present(renderer);
                 SDL_Delay(16);
                 frame++;
@@ -7058,7 +7746,7 @@ int main(int argc, char **argv)
                             war, war_size);
             if (session_active) {
                 issue_test_command(&session);
-                war_gameplay_render(renderer, &gameplay);
+                render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                 option_present(renderer);
                 SDL_Delay(16);
                 frame++;
@@ -7121,7 +7809,7 @@ int main(int argc, char **argv)
                            &lan_lobby_ready, &ui_state, war, war_size);
             if (session_active) {
                 issue_test_command(&session);
-                war_gameplay_render(renderer, &gameplay);
+                render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                 option_present(renderer);
                 SDL_Delay(16);
                 frame++;
@@ -7137,6 +7825,58 @@ int main(int argc, char **argv)
             build_lan_lobby_dialog(&lan_lobby_dialog, &lan_lobby_ready);
             ui_state = UI_STATE_LAN_GAME;
             input.key = 0;
+            continue;
+        }
+        if (intro_active) {
+            const char *intro_test_frames = getenv("WAR_NATIVE_TEST_INTRO_FRAMES");
+            int skip = 0;
+            uint32_t now = SDL_GetTicks();
+            uint32_t dt = now - intro_last_tick;
+
+            intro_last_tick = now;
+            if (dt > 100u) {
+                dt = 100u;
+            }
+            if (intro_test_frames && *intro_test_frames &&
+                atoi(intro_test_frames) > 0 &&
+                (int)intro_frame_count >= atoi(intro_test_frames)) {
+                skip = 1;
+            }
+            if (now >= intro_input_lock_until) {
+                if (input.key == 27 || input.key == '\r' ||
+                    input.key == '\n' || input.key == ' ' ||
+                    input.click || input.right_click) {
+                    skip = 1;
+                }
+            }
+            if (skip) {
+                finish_intro_sequence(war, war_size, 1);
+                ui_state = UI_STATE_MAIN;
+                focus = 0;
+                stable_hover = -1;
+                hover = -1;
+                continue;
+            }
+            draw_intro_screen(renderer);
+            option_present(renderer);
+            if (screenshot_path && frame == screenshot_frame) {
+                if (war_render_dump_bmp(renderer, screenshot_path)) {
+                    fprintf(stderr, "screenshot: %s\n", screenshot_path);
+                } else {
+                    fprintf(stderr, "screenshot: failed %s\n", screenshot_path);
+                }
+            }
+            if (!advance_intro_sequence(data_dir, war, war_size, dt)) {
+                finish_intro_sequence(war, war_size, 0);
+                ui_state = UI_STATE_MAIN;
+                focus = 0;
+                stable_hover = -1;
+                hover = -1;
+            } else {
+                intro_frame_count++;
+            }
+            SDL_Delay(16);
+            frame++;
             continue;
         }
         if (briefing_active) {
@@ -7431,7 +8171,7 @@ int main(int argc, char **argv)
                     if (session.palette) {
                         memcpy(game_ui.palette, session.palette, WAR_PALETTE_SIZE);
                     }
-                    war_gameplay_render(renderer, &gameplay);
+                    render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     war_render_dialog_overlay(renderer, current, -1, 0,
                                               &game_ui, UI_SCALE);
                     if (cursors_ready[0]) {
@@ -7461,7 +8201,7 @@ int main(int argc, char **argv)
                     }
                 }
                 war_gameplay_update(&gameplay, &input, logical_x, logical_y,
-                                    OPTION_WINDOW_W, OPTION_WINDOW_H);
+                                    current_logical_w, current_logical_h);
                 war_controls_update(&gameplay.controls, &gameplay, &input,
                                     logical_x, logical_y);
                 if (!gameplay.paused) {
@@ -7523,7 +8263,7 @@ int main(int argc, char **argv)
                         }
                     }
                     if (!is_gameplay_ui_state(ui_state)) {
-                        war_gameplay_render(renderer, &gameplay);
+                        render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                         option_present(renderer);
                         SDL_Delay(16);
                         frame++;
@@ -7573,7 +8313,7 @@ int main(int argc, char **argv)
                     }
                 }
                 if (session_active) {
-                    war_gameplay_render(renderer, &gameplay);
+                    render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     draw_campaign_overlay(renderer);
                     draw_gameplay_cursor(renderer, &gameplay, &session,
                                          cursors, cursors_ready, ui.palette,
@@ -7600,21 +8340,29 @@ int main(int argc, char **argv)
         if (current->count && focus >= current->count) {
             focus = 0;
         }
-        if (current->count && input.scroll_dy < 0) {
-            focus = (focus + current->count - 1) % current->count;
-        } else if (current->count && input.scroll_dy > 0) {
-            focus = (focus + 1) % current->count;
+        if (!(ui_state == UI_STATE_OPTIONS_GRAPHICS && res_dropdown_open)) {
+            if (current->count && input.scroll_dy < 0) {
+                focus = (focus + current->count - 1) % current->count;
+            } else if (current->count && input.scroll_dy > 0) {
+                focus = (focus + 1) % current->count;
+            }
         }
         if (stable_hover >= current->count) {
             stable_hover = -1;
         }
-        raw_hover = war_dialog_hit(current, logical_x / UI_SCALE,
-                                   logical_y / UI_SCALE,
-                                   current->x, current->y);
-        if (raw_hover >= 0) {
-            stable_hover = raw_hover;
+        if (ui_state == UI_STATE_OPTIONS_GRAPHICS && res_dropdown_open) {
+            raw_hover = -1;
+            stable_hover = -1;
+            hover = -1;
+        } else {
+            raw_hover = war_dialog_hit(current, logical_x / UI_SCALE,
+                                       logical_y / UI_SCALE,
+                                       current->x, current->y);
+            if (raw_hover >= 0) {
+                stable_hover = raw_hover;
+            }
+            hover = raw_hover >= 0 ? raw_hover : stable_hover;
         }
-        hover = raw_hover >= 0 ? raw_hover : stable_hover;
         if (getenv("WAR_NATIVE_DEBUG_INPUT") &&
             (logical_x != last_mouse_x || logical_y != last_mouse_y ||
              hover != last_hover)) {
@@ -7698,6 +8446,60 @@ int main(int argc, char **argv)
         }
         if (!input.mouse_held) {
             speed_drag_index = -1;
+        }
+        if (ui_state == UI_STATE_OPTIONS_GRAPHICS && res_dropdown_open) {
+            int mx = logical_x / UI_SCALE;
+            int my = logical_y / UI_SCALE;
+            int rx = 0;
+            int ry = 0;
+            int rw = 0;
+            int rh = 0;
+            int vis = 0;
+
+            res_dropdown_layout(current, &rx, &ry, &rw, &rh, &vis);
+            if (input.scroll_dy != 0) {
+                res_dropdown_scroll += (input.scroll_dy > 0 ? 1 : -1);
+                res_dropdown_clamp_scroll(vis);
+                input.scroll_dy = 0;
+            }
+            if (input.key == 0 && (input.arrow_up || input.arrow_down)) {
+                res_dropdown_scroll += input.arrow_down ? 1 : -1;
+                res_dropdown_clamp_scroll(vis);
+            }
+            if (input.click) {
+                if (mx >= rx + rw - 11 && mx < rx + rw &&
+                    my >= ry && my < ry + rh) {
+                    res_dropdown_scroll += (my < ry + rh / 2) ? -1 : 1;
+                    res_dropdown_clamp_scroll(vis);
+                    war_audio_play_sfx(war, war_size, 0x1e7u);
+                } else if (mx >= rx && mx < rx + rw - 11 &&
+                           my >= ry + 2 && my < ry + 2 + vis * 15) {
+                    int row = (my - (ry + 2)) / 15;
+
+                    if (row >= 0 && res_dropdown_scroll + row < OPTION_SIZE_COUNT) {
+                        option_size = option_size_order[res_dropdown_scroll + row];
+                        res_dropdown_open = 0;
+                        apply_graphics_mode(window, renderer);
+                        sync_logical_frame_size(
+                            window, &renderer,
+                            desired_logical_width(ui_state, session_active),
+                            &session, session_active);
+                        save_host_settings();
+                        rebuild_graphics_dialog();
+                        current = options_dialog_for_state(ui_state);
+                        war_audio_play_sfx(war, war_size, 0x1e7u);
+                    }
+                } else {
+                    res_dropdown_open = 0;
+                    rebuild_graphics_dialog();
+                    current = options_dialog_for_state(ui_state);
+                    war_audio_play_sfx(war, war_size, 0x1e7u);
+                }
+                input.click = 0;
+                input.right_click = 0;
+            }
+            hover = -1;
+            stable_hover = -1;
         }
         if (ui_state == UI_STATE_OPTIONS_GAMEPLAY &&
             (input.click || input.mouse_held) &&
@@ -7807,6 +8609,13 @@ int main(int argc, char **argv)
                     focus = 0;
                     stable_hover = -1;
                 }
+            } else if (ui_state == UI_STATE_MAIN && code == 2) {
+                if (start_intro_sequence(data_dir, war, war_size)) {
+                    focus = 0;
+                    stable_hover = -1;
+                    hover = -1;
+                    continue;
+                }
             } else if (ui_state == UI_STATE_MAIN && code == 4) {
                 build_multiplayer_dialog(&game_type, &game_type_ready, NULL);
                 if (game_type_ready) {
@@ -7840,17 +8649,41 @@ int main(int argc, char **argv)
                 ui_state = options_return_state;
             } else if (ui_state == UI_STATE_OPTIONS_GRAPHICS &&
                        code == OPTION_BACK_CODE) {
+                res_dropdown_open = 0;
                 ui_state = UI_STATE_OPTIONS;
             } else if (ui_state == UI_STATE_OPTIONS_GRAPHICS &&
                        code >= OPTION_MODE_BASE && code <= OPTION_MODE_BASE + 2) {
+                res_dropdown_open = 0;
                 option_mode = (int)(code - OPTION_MODE_BASE);
                 apply_graphics_mode(window, renderer);
                 save_host_settings();
                 rebuild_graphics_dialog();
             } else if (ui_state == UI_STATE_OPTIONS_GRAPHICS &&
                        code == OPTION_RESOLUTION_CODE) {
-                rebuild_resolution_dialog();
-                ui_state = UI_STATE_OPTIONS_RESOLUTION;
+                int vis = 0;
+
+                res_dropdown_layout(current, NULL, NULL, NULL, NULL, &vis);
+                res_dropdown_open = !res_dropdown_open;
+                if (res_dropdown_open) {
+                    res_dropdown_center_current(vis);
+                }
+                rebuild_graphics_dialog();
+            } else if (ui_state == UI_STATE_OPTIONS_GRAPHICS &&
+                       code == OPTION_GRAPHICS_STYLE_CODE) {
+                res_dropdown_open = 0;
+                option_graphics_new = option_graphics_new ? 0 : 1;
+                if (session_active) {
+                    war_gameplay_set_graphics_mode(&gameplay,
+                                                   option_graphics_new);
+                }
+                sync_logical_frame_size(
+                    window, &renderer,
+                    desired_logical_width(ui_state, session_active),
+                    &session, session_active);
+                save_host_settings();
+                rebuild_graphics_dialog();
+                fprintf(stderr, "graphics mode style: %s\n",
+                        option_graphics_new ? "NEW" : "CLASSIC");
             } else if (ui_state == UI_STATE_OPTIONS_RESOLUTION &&
                        code == OPTION_BACK_CODE) {
                 ui_state = UI_STATE_OPTIONS_GRAPHICS;
@@ -8001,7 +8834,7 @@ int main(int argc, char **argv)
                        code == GAME_MENU_CODE_CONTINUE) {
                 resume_game(&ui_state, &game_menu_return_state);
                 if (session_active && is_gameplay_ui_state(ui_state)) {
-                    war_gameplay_render(renderer, &gameplay);
+                    render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     draw_gameplay_cursor(renderer, &gameplay, &session,
                                          cursors, cursors_ready, ui.palette,
                                          logical_x, logical_y);
@@ -8039,7 +8872,7 @@ int main(int argc, char **argv)
                 }
                 resume_game(&ui_state, &game_debug_return_state);
                 if (session_active && is_gameplay_ui_state(ui_state)) {
-                    war_gameplay_render(renderer, &gameplay);
+                    render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     draw_gameplay_cursor(renderer, &gameplay, &session,
                                          cursors, cursors_ready, ui.palette,
                                          logical_x, logical_y);
@@ -8052,7 +8885,7 @@ int main(int argc, char **argv)
                        code == GAME_DEBUG_CODE_CLOSE) {
                 resume_game(&ui_state, &game_debug_return_state);
                 if (session_active && is_gameplay_ui_state(ui_state)) {
-                    war_gameplay_render(renderer, &gameplay);
+                    render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     draw_gameplay_cursor(renderer, &gameplay, &session,
                                          cursors, cursors_ready, ui.palette,
                                          logical_x, logical_y);
@@ -8078,7 +8911,7 @@ int main(int argc, char **argv)
                 campaign_state.pending = 0;
                 ui_state = UI_STATE_MAIN;
                 if (session_active && is_gameplay_ui_state(ui_state)) {
-                    war_gameplay_render(renderer, &gameplay);
+                    render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     draw_gameplay_cursor(renderer, &gameplay, &session,
                                          cursors, cursors_ready, ui.palette,
                                          logical_x, logical_y);
@@ -8162,7 +8995,7 @@ int main(int argc, char **argv)
                     save_status_notice[0] = '\0';
                     ui_state = UI_STATE_MAIN;
                     issue_test_command(&session);
-                    war_gameplay_render(renderer, &gameplay);
+                    render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     option_present(renderer);
                     SDL_Delay(16);
                     frame++;
@@ -8260,7 +9093,7 @@ int main(int argc, char **argv)
                 issue_test_command(&session);
                 ui_state = UI_STATE_MAIN;
                 if (session_active) {
-                    war_gameplay_render(renderer, &gameplay);
+                    render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     option_present(renderer);
                     SDL_Delay(16);
                     frame++;
@@ -8329,7 +9162,7 @@ int main(int argc, char **argv)
                 issue_test_command(&session);
                 ui_state = UI_STATE_MAIN;
                 if (session_active) {
-                    war_gameplay_render(renderer, &gameplay);
+                    render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     option_present(renderer);
                     SDL_Delay(16);
                     frame++;
@@ -8576,7 +9409,7 @@ int main(int argc, char **argv)
                         ui_state = UI_STATE_MAIN;
                         if (session_active) {
                             issue_test_command(&session);
-                            war_gameplay_render(renderer, &gameplay);
+                            render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                             option_present(renderer);
                             SDL_Delay(16);
                             frame++;
@@ -8606,6 +9439,7 @@ int main(int argc, char **argv)
                 if (session_active) {
                     war_gameplay_enter(&gameplay, &session, option_controls_new);
         war_gameplay_set_gameplay_mode(&gameplay, option_gameplay_new);
+        war_gameplay_set_graphics_mode(&gameplay, option_graphics_new);
                 }
                 campaign_state.active = 0;
                 campaign_state.complete = 0;
@@ -8785,7 +9619,7 @@ int main(int argc, char **argv)
                 ui_state = UI_STATE_MAIN;
                 if (session_active) {
                     issue_test_command(&session);
-                    war_gameplay_render(renderer, &gameplay);
+                    render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     option_present(renderer);
                     SDL_Delay(16);
                     frame++;
@@ -8827,7 +9661,7 @@ int main(int argc, char **argv)
                         ui_state = UI_STATE_MAIN;
                         if (session_active) {
                             issue_test_command(&session);
-                            war_gameplay_render(renderer, &gameplay);
+                            render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                             option_present(renderer);
                             SDL_Delay(16);
                             frame++;
@@ -8944,6 +9778,10 @@ int main(int argc, char **argv)
             stable_hover = -1;
             hover = -1;
             if (ui_state == UI_STATE_END_SCREEN && end_screen.active) {
+                sync_logical_frame_size(
+                    window, &renderer,
+                    desired_logical_width(ui_state, session_active),
+                    &session, session_active);
                 draw_end_screen(renderer);
                 option_present(renderer);
                 SDL_Delay(16);
@@ -8953,7 +9791,7 @@ int main(int argc, char **argv)
         }
         highlight = hover >= 0 ? -1 : (current->count ? focus : -1);
         if (session_active && is_gameplay_ui_state(ui_state)) {
-            war_gameplay_render(renderer, &gameplay);
+            render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
             draw_gameplay_cursor(renderer, &gameplay, &session, cursors,
                                  cursors_ready, ui.palette, logical_x,
                                  logical_y);
@@ -8968,11 +9806,25 @@ int main(int argc, char **argv)
             if (session.palette) {
                 memcpy(game_ui.palette, session.palette, WAR_PALETTE_SIZE);
             }
-            war_gameplay_render(renderer, &gameplay);
+            render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
             war_render_dialog_overlay(renderer, current, hover, highlight,
                                       &game_ui, UI_SCALE);
         } else {
+            sync_logical_frame_size(
+                window, &renderer,
+                desired_logical_width(ui_state, session_active),
+                &session, session_active);
             war_render_dialog(renderer, current, hover, highlight, &ui, UI_SCALE);
+        }
+        if (ui_state == UI_STATE_OPTIONS_GRAPHICS && res_dropdown_open) {
+            WarUiRenderer dd_ui = ui;
+
+            if (session_active && is_game_dialog_ui_state(ui_state) &&
+                session.palette) {
+                memcpy(dd_ui.palette, session.palette, WAR_PALETTE_SIZE);
+            }
+            draw_res_dropdown(renderer, current, &dd_ui, logical_x / UI_SCALE,
+                              logical_y / UI_SCALE);
         }
         if (ui_state == UI_STATE_OPTIONS_AUDIO) {
             draw_audio_sliders(renderer, current, hover);
@@ -9009,6 +9861,7 @@ int main(int argc, char **argv)
         frame++;
     }
 
+    free_intro();
     free_briefing();
     free_help_screen();
     free_end_screen();
@@ -9017,6 +9870,14 @@ int main(int argc, char **argv)
         option_screen_texture = NULL;
     }
     SDL_DestroyRenderer(renderer);
+    if (vk_frame_surface) {
+        SDL_FreeSurface(vk_frame_surface);
+        vk_frame_surface = NULL;
+    }
+    if (vk_presenter) {
+        war_vulkan_destroy(vk_presenter);
+        vk_presenter = NULL;
+    }
     SDL_DestroyWindow(window);
     war_ui_free(&ui);
     war_audio_shutdown();

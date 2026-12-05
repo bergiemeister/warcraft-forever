@@ -34,5 +34,14 @@ void war_fog_render(SDL_Renderer *renderer, const WarFog *fog,
 void war_fog_render_px(SDL_Renderer *renderer, const WarFog *fog,
                        const WarTerrain *terrain, const uint8_t *palette,
                        int scroll_px, int scroll_py, int origin_x, int origin_y);
+void war_fog_render_px_ex(SDL_Renderer *renderer, const WarFog *fog,
+                          const WarTerrain *terrain, const uint8_t *palette,
+                          int scroll_px, int scroll_py, int origin_x,
+                          int origin_y, int view_w, int view_h);
+void war_fog_render_px_scaled(SDL_Renderer *renderer, const WarFog *fog,
+                              const WarTerrain *terrain, const uint8_t *palette,
+                              int scroll_px, int scroll_py, int origin_x,
+                              int origin_y, int world_w, int world_h,
+                              int scale);
 
 #endif

@@ -36,8 +36,9 @@ void war_settings_defaults(WarSettings *settings)
     settings->volumes[2] = 80;
     settings->volumes[3] = 80;
     settings->language = 0;
-    settings->graphics_mode = 0;
+    settings->graphics_mode = 2;
     settings->graphics_size = 4;
+    settings->graphics_new = 1;
 }
 
 int war_settings_load(WarSettings *settings, const char *path)
@@ -88,7 +89,9 @@ int war_settings_load(WarSettings *settings, const char *path)
         } else if (strcmp(line, "graphics_mode") == 0) {
             settings->graphics_mode = clamp_int(val, 0, 2);
         } else if (strcmp(line, "graphics_size") == 0) {
-            settings->graphics_size = clamp_int(val, 0, 6);
+            settings->graphics_size = clamp_int(val, 0, 10);
+        } else if (strcmp(line, "graphics_new") == 0) {
+            settings->graphics_new = val ? 1 : 0;
         }
     }
     fclose(fp);
@@ -148,7 +151,8 @@ int war_settings_save(const WarSettings *settings, const char *path)
     fprintf(fp, "vol_voice=%d\n", clamp_int(settings->volumes[3], 0, 100));
     fprintf(fp, "language=%d\n", clamp_int(settings->language, 0, 1));
     fprintf(fp, "graphics_mode=%d\n", clamp_int(settings->graphics_mode, 0, 2));
-    fprintf(fp, "graphics_size=%d\n", clamp_int(settings->graphics_size, 0, 6));
+    fprintf(fp, "graphics_size=%d\n", clamp_int(settings->graphics_size, 0, 10));
+    fprintf(fp, "graphics_new=%d\n", settings->graphics_new ? 1 : 0);
     fclose(fp);
     return 1;
 }

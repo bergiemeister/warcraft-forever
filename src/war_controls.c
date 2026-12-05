@@ -213,27 +213,33 @@ static int building_placement_valid(const WarControls *controls,
 static int view_tile(const WarGameplay *gameplay, int x, int y, int *tile_x,
                      int *tile_y)
 {
-    if (!gameplay || !gameplay->session || !tile_x || !tile_y ||
+    const WarSession *session = gameplay ? gameplay->session : NULL;
+
+    if (!session || !tile_x || !tile_y ||
         x < WAR_GAMEPLAY_VIEW_X || y < WAR_GAMEPLAY_VIEW_Y ||
-        x >= WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W ||
-        y >= WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H) {
+        x >= WAR_GAMEPLAY_VIEW_X + war_session_view_w(session) ||
+        y >= WAR_GAMEPLAY_VIEW_Y + war_session_view_h(session)) {
         return 0;
     }
-    *tile_x = ((x - WAR_GAMEPLAY_VIEW_X) / 2 +
-               war_session_view_px_x(gameplay->session)) /
-              16;
-    *tile_y = ((y - WAR_GAMEPLAY_VIEW_Y) / 2 +
-               war_session_view_px_y(gameplay->session)) /
-              16;
+    {
+        int wx;
+        int wy;
+
+        war_session_screen_to_world_px(session, x, y, &wx, &wy);
+        *tile_x = wx / 16;
+        *tile_y = wy / 16;
+    }
     return 1;
 }
 
-static int in_view_for_controls(int x, int y)
+static int in_view_for_controls(const WarGameplay *gameplay, int x, int y)
 {
+    const WarSession *session = gameplay ? gameplay->session : NULL;
+
     return x >= WAR_GAMEPLAY_VIEW_X &&
            y >= WAR_GAMEPLAY_VIEW_Y &&
-           x < WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W &&
-           y < WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H;
+           x < WAR_GAMEPLAY_VIEW_X + war_session_view_w(session) &&
+           y < WAR_GAMEPLAY_VIEW_Y + war_session_view_h(session);
 }
 
 static int find_friendly_target(const WarGameplay *gameplay, int x, int y)
@@ -243,7 +249,7 @@ static int find_friendly_target(const WarGameplay *gameplay, int x, int y)
     int best_bottom = -1;
     int i;
 
-    if (!gameplay || !gameplay->session || !in_view_for_controls(x, y)) {
+    if (!gameplay || !gameplay->session || !in_view_for_controls(gameplay, x, y)) {
         return -1;
     }
     session = gameplay->session;
@@ -642,7 +648,7 @@ void war_controls_update(WarControls *controls, WarGameplay *gameplay,
         } else if (controls->rules &&
                    !controls->rules->drag_box_without_modifier &&
                    input && input->ctrl_held &&
-                   in_view_for_controls(logical_x, logical_y)) {
+                   in_view_for_controls(gameplay, logical_x, logical_y)) {
             controls->cursor_shape = WAR_CONTROL_CURSOR_DRAG;
         } else if (gameplay->mouse_edge_x != 0 || gameplay->mouse_edge_y != 0) {
             static const uint8_t scroll_shapes[9] = {
