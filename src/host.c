@@ -1306,7 +1306,8 @@ static void build_language_dialog(void)
         return;
     }
     option_reset_dialog(&language_dialog, data, 1024);
-    option_add_text(&language_dialog, data, &used, 160, 12, "LANGUAGE");
+    option_add_text(&language_dialog, data, &used, 160, 12,
+                    war_loc_get("ui.options.language", "LANGUAGE"));
     for (i = 0; i < OPTION_LANG_COUNT; i++) {
         snprintf(text, sizeof(text), "%s %s",
                  option_mark(option_language == i), option_language_names[i]);
@@ -1315,7 +1316,8 @@ static void build_language_dialog(void)
                                192);
     }
     option_add_styled_item(&language_dialog, data, &used, 133, 104,
-                           OPTION_BACK_CODE, 'B', "BACK", 54);
+                           OPTION_BACK_CODE, 'B',
+                           war_loc_get("ui.common.back", "BACK"), 54);
     language_dialog.size = used;
     language_ready = 1;
     fprintf(stderr, "language menu: selected=%s items=%d\n",
@@ -1602,7 +1604,8 @@ static void build_game_language_dialog(void)
         return;
     }
     option_reset_dialog(&game_language_dialog, data, 1024);
-    option_add_text(&game_language_dialog, data, &used, 76, 7, "LANGUAGE");
+    option_add_text(&game_language_dialog, data, &used, 76, 7,
+                    war_loc_get("ui.options.language", "LANGUAGE"));
     for (i = 0; i < OPTION_LANG_COUNT; i++) {
         snprintf(text, sizeof(text), "%s %s",
                  option_mark(option_language == i), option_language_names[i]);
@@ -1611,7 +1614,8 @@ static void build_game_language_dialog(void)
                              OPTION_LANG_BASE + (uint16_t)i, '1' + i, text, 112);
     }
     option_add_game_item(&game_language_dialog, data, &used, 49, 113,
-                         OPTION_BACK_CODE, 'B', "BACK", 54);
+                         OPTION_BACK_CODE, 'B',
+                         war_loc_get("ui.common.back", "BACK"), 54);
     game_language_dialog.size = used;
     prepare_game_options_dialog(&game_language_dialog);
     game_language_ready = 1;
@@ -8847,6 +8851,7 @@ int main(int argc, char **argv)
                                      option_language == 1 ? "de" : "en");
                 save_host_settings();
                 rebuild_language_dialog();
+                rebuild_options_dialog();
                 fprintf(stderr, "language option: %s\n",
                         option_language_names[option_language]);
             } else if (ui_state == UI_STATE_OPTIONS_MISC &&

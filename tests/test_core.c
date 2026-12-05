@@ -6366,6 +6366,28 @@ int main(int argc, char **argv)
             }
             war_loc_catalog_free(&custom_cat);
             remove(custom_path);
+            if (!check(war_loc_set_language(argv[1], "de") &&
+                           strcmp(war_command_label(WAR_COMMAND_MOVE),
+                                  "BEW") == 0 &&
+                           strcmp(war_command_label_text(WAR_COMMAND_MOVE),
+                                  "bewegen (@1M@2)") == 0 &&
+                           strcmp(war_command_button_help_text(&btn_test),
+                                  "baue @1F@2arm") == 0,
+                       "war_loc loads de.json and translates commands")) {
+                war_loc_shutdown();
+                free(war);
+                return 1;
+            }
+            if (!check(war_loc_set_language(argv[1], "en") &&
+                           strcmp(war_command_label(WAR_COMMAND_MOVE),
+                                  "MOVE") == 0 &&
+                           strcmp(war_command_button_help_text(&btn_test),
+                                  "build @1f@2arm") == 0,
+                       "war_loc switches cleanly back to en.json")) {
+                war_loc_shutdown();
+                free(war);
+                return 1;
+            }
             war_loc_shutdown();
         }
         free(war);
