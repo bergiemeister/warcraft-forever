@@ -64,7 +64,7 @@
 #define OPTION_GAMEPLAY_MODE_CODE 0x53
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft - Forever v0.1.1"
+#define WAR_FOREVER_TITLE "Warcraft - Forever v0.1.2"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -6485,7 +6485,7 @@ int main(int argc, char **argv)
                  "DATA\\DATA.WAR not found at:\n%s\n\nCopy your Warcraft DATA and DRIVERS folders next to this executable.",
                  war_path);
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                                 "Warcraft Co-op v0.1.1", msg, NULL);
+                                 WAR_FOREVER_TITLE, msg, NULL);
         return 1;
     }
     fprintf(stderr, "DATA.WAR: %u bytes\n", (unsigned)war_size);
