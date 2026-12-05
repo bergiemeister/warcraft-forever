@@ -1,0 +1,1075 @@
+#include "war_gameplay_selection.h"
+
+#include "war_audio.h"
+#include "war_commands.h"
+#include "war_fog.h"
+#include "war_gameplay_units.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define DRAG_THRESHOLD 6
+
+static int unit_visible(const WarGameplay *gameplay, const WarSimUnit *unit)
+{
+    const WarSession *session;
+
+    if (!gameplay || !gameplay->session || !unit || !unit->active) {
+        return 0;
+    }
+    session = gameplay->session;
+    if (unit->invis_ticks > 0 && !war_gameplay_is_friendly(session, unit)) {
+        return 0;
+    }
+    if (unit->tx < session->scroll_x ||
+        unit->tx >= session->scroll_x + 15 ||
+        unit->ty < session->scroll_y ||
+        unit->ty >= session->scroll_y + 11) {
+        return 0;
+    }
+    return war_fog_in_sight(&session->fog, unit->tx, unit->ty);
+}
+
+static int unit_selectable(const WarGameplay *gameplay, const WarSimUnit *unit)
+{
+    return unit && unit->type != WAR_SIM_CORPSE_TYPE &&
+           unit_visible(gameplay, unit);
+}
+
+static void apply_selection(WarGameplay *gameplay, const uint16_t *indices,
+                            int count)
+{
+    static uint16_t last_unit = 0xffffu;
+    static int repeat_clicks = 0;
+    WarSession *session;
+
+    if (!gameplay || !gameplay->session) {
+        return;
+    }
+    session = gameplay->session;
+    gameplay->command_menu = 0;
+    war_sim_select(&session->sim, indices, count);
+    if (session->packets.lockstep_enabled) {
+        war_packet_enqueue_selection(&session->packets, session->sim.selected,
+                                     session->sim.selected_count);
+    }
+    if (session->war && session->sim.selected_count > 0) {
+        uint16_t first_idx = session->sim.selected[0];
+        const WarSimUnit *first = &session->sim.units[first_idx];
+
+        if (war_gameplay_is_controllable(session, first)) {
+            if (war_sim_is_building(first)) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1e7u);
+                last_unit = 0xffffu;
+                repeat_clicks = 0;
+            } else {
+                int orc = session->player_race ? 1 : 0;
+                unsigned int snd_id;
+
+                if (first_idx == last_unit) {
+                    repeat_clicks++;
+                } else {
+                    last_unit = first_idx;
+                    repeat_clicks = 0;
+                }
+                if (repeat_clicks >= 4) {
+                    snd_id = (orc ? 0x20fu : 0x212u) +
+                             ((unsigned int)(repeat_clicks - 4) % 3u);
+                } else {
+                    snd_id = (orc ? 0x205u : 0x20au) +
+                             ((unsigned int)(session->tick + repeat_clicks) % 5u);
+                }
+                war_audio_play_voice(session->war, session->war_size, snd_id);
+            }
+        }
+    }
+    fprintf(stderr, "gameplay selection: count=%d", session->sim.selected_count);
+    if (session->sim.selected_count > 0) {
+        const WarSimUnit *first = &session->sim.units[session->sim.selected[0]];
+        SDL_Rect bounds;
+
+        fprintf(stderr, " first=%u owner=%u type=%02x",
+                (unsigned)(first - session->sim.units), first->owner,
+                first->type);
+        if (war_gameplay_unit_screen_bounds(gameplay, first, &bounds)) {
+            fprintf(stderr, " screen=%d,%d %dx%d",
+                    bounds.x, bounds.y, bounds.w, bounds.h);
+        }
+    }
+    fprintf(stderr, "\n");
+}
+
+const WarCommandCard *war_gameplay_active_card(const WarGameplay *gameplay)
+{
+    const WarSession *session;
+    const WarSimUnit *unit;
+    const WarCommandCard *card;
+
+    if (!gameplay || !gameplay->session ||
+        gameplay->session->sim.selected_count <= 0) {
+        return NULL;
+    }
+    session = gameplay->session;
+    unit = &session->sim.units[session->sim.selected[0]];
+    if (!war_gameplay_is_controllable(session, unit)) {
+        return NULL;
+    }
+    if ((unit->type == 2 || unit->type == 3) && gameplay->command_menu) {
+        card = war_command_card(gameplay->command_menu, unit->owner, 0,
+                                session->player_race);
+        if (card && card->count > 0) {
+            return card;
+        }
+    }
+    if ((unit->type == 2 || unit->type == 3) && unit->carry > 0) {
+        return war_command_worker_carrying_card(session->player_race);
+    }
+    return war_command_card((uint8_t)unit->type, unit->owner,
+                            war_sim_is_building(unit), session->player_race);
+}
+
+int war_gameplay_find_unit_at_point(const WarGameplay *gameplay, int x, int y)
+{
+    const WarSession *session;
+    int best = -1;
+    int best_bottom = -1;
+    int i;
+
+    if (!gameplay || !gameplay->session) {
+        return -1;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *unit = &session->sim.units[i];
+        SDL_Rect bounds;
+
+        if (!unit_selectable(gameplay, unit) ||
+            !war_gameplay_unit_screen_bounds(gameplay, unit, &bounds)) {
+            continue;
+        }
+        if (x < bounds.x || x >= bounds.x + bounds.w ||
+            y < bounds.y || y >= bounds.y + bounds.h) {
+            continue;
+        }
+        if (bounds.y + bounds.h > best_bottom) {
+            best = i;
+            best_bottom = bounds.y + bounds.h;
+        }
+    }
+    return best;
+}
+
+static int in_view(int x, int y)
+{
+    return x >= WAR_GAMEPLAY_VIEW_X &&
+           x < WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W &&
+           y >= WAR_GAMEPLAY_VIEW_Y &&
+           y < WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H;
+}
+
+int war_gameplay_find_command_target(const WarGameplay *gameplay, int x, int y)
+{
+    const WarSession *session;
+    int best = -1;
+    int best_bottom = -1;
+    int i;
+
+    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+        return -1;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *unit = &session->sim.units[i];
+        SDL_Rect bounds;
+
+        if (!unit_visible(gameplay, unit) || war_gameplay_is_friendly(gameplay->session, unit) ||
+            unit->type == WAR_SIM_GOLD_MINE_TYPE ||
+            unit->type == WAR_SIM_CORPSE_TYPE ||
+            !war_gameplay_unit_screen_bounds(gameplay, unit, &bounds)) {
+            continue;
+        }
+        if (x < bounds.x || x >= bounds.x + bounds.w ||
+            y < bounds.y || y >= bounds.y + bounds.h) {
+            continue;
+        }
+        if (bounds.y + bounds.h > best_bottom) {
+            best = i;
+            best_bottom = bounds.y + bounds.h;
+        }
+    }
+    return best;
+}
+
+int war_gameplay_find_gold_mine_target(const WarGameplay *gameplay, int x, int y)
+{
+    const WarSession *session;
+    int i;
+
+    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+        return -1;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *unit = &session->sim.units[i];
+        SDL_Rect bounds;
+
+        if (unit->type != WAR_SIM_GOLD_MINE_TYPE ||
+            !war_gameplay_unit_visible(gameplay, unit) ||
+            !war_gameplay_unit_screen_bounds(gameplay, unit, &bounds)) {
+            continue;
+        }
+        if (x >= bounds.x && x < bounds.x + bounds.w &&
+            y >= bounds.y && y < bounds.y + bounds.h) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int war_gameplay_find_lumber_tile(const WarGameplay *gameplay, int x, int y,
+                                  int *tile_x, int *tile_y)
+{
+    const WarSession *session;
+    int tx;
+    int ty;
+
+    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+        return 0;
+    }
+    session = gameplay->session;
+    if (!session->terrain_ready) {
+        return 0;
+    }
+    tx = (x - WAR_GAMEPLAY_VIEW_X) / (WAR_GAMEPLAY_VIEW_W / 15) +
+         session->scroll_x;
+    ty = (y - WAR_GAMEPLAY_VIEW_Y) / (WAR_GAMEPLAY_VIEW_H / 11) +
+         session->scroll_y;
+    if (!war_fog_visible(&session->fog, tx, ty, session->fog_owner) ||
+        !war_terrain_is_tree(&session->terrain, tx, ty)) {
+        return 0;
+    }
+    if (tile_x) {
+        *tile_x = tx;
+    }
+    if (tile_y) {
+        *tile_y = ty;
+    }
+    return 1;
+}
+
+static int find_friendly_repair_target(const WarGameplay *gameplay, int x, int y)
+{
+    const WarSession *session;
+    int i;
+
+    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+        return -1;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *unit = &session->sim.units[i];
+        SDL_Rect bounds;
+        uint16_t max_hp;
+
+        if (!unit->active || !war_gameplay_is_friendly(session, unit) ||
+            !war_sim_is_building(unit) ||
+            unit->type == WAR_SIM_GOLD_MINE_TYPE ||
+            !war_gameplay_unit_screen_bounds(gameplay, unit, &bounds)) {
+            continue;
+        }
+        max_hp = war_sim_unit_max_hp(unit->type);
+        if (!unit->under_construction && unit->hp >= max_hp) {
+            continue;
+        }
+        if (x >= bounds.x && x < bounds.x + bounds.w &&
+            y >= bounds.y && y < bounds.y + bounds.h) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int find_friendly_depot_target(const WarGameplay *gameplay, int x, int y)
+{
+    const WarSession *session;
+    int i;
+
+    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+        return -1;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *unit = &session->sim.units[i];
+        SDL_Rect bounds;
+
+        if (!unit->active || !war_gameplay_is_friendly(session, unit) ||
+            (unit->type != WAR_SIM_TOWN_HALL_TYPE &&
+             unit->type != WAR_SIM_TOWN_HALL_TYPE_ALT &&
+             unit->type != WAR_SIM_DEPOT_TYPE_A &&
+             unit->type != WAR_SIM_DEPOT_TYPE_B) ||
+            !war_gameplay_unit_screen_bounds(gameplay, unit, &bounds)) {
+            continue;
+        }
+        if (x >= bounds.x && x < bounds.x + bounds.w &&
+            y >= bounds.y && y < bounds.y + bounds.h) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int first_visible_enemy(const WarGameplay *gameplay)
+{
+    const WarSession *session;
+    int i;
+
+    if (!gameplay || !gameplay->session) {
+        return -1;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *unit = &session->sim.units[i];
+
+        if (unit_visible(gameplay, unit) && !war_gameplay_is_friendly(gameplay->session, unit)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int all_selected_buildings(const WarSession *session)
+{
+    int i;
+
+    if (!session || session->sim.selected_count <= 0) {
+        return 0;
+    }
+    for (i = 0; i < session->sim.selected_count; i++) {
+        const WarSimUnit *unit =
+            &session->sim.units[session->sim.selected[i]];
+
+        if (!war_sim_is_building(unit)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void issue_order(WarGameplay *gameplay, int x, int y,
+                        uint8_t forced_order)
+{
+    WarSession *session;
+    int target;
+    int command_target;
+    int mine_target;
+    int lumber_hit;
+    int depot_target;
+    int repair_target;
+    int has_worker = 0;
+    int has_carrying_worker = 0;
+    int i;
+
+    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+        return;
+    }
+    session = gameplay->session;
+    if (session->sim.selected_count <= 0) {
+        return;
+    }
+    for (i = 0; i < session->sim.selected_count; i++) {
+        const WarSimUnit *unit =
+            &session->sim.units[session->sim.selected[i]];
+
+        if (unit->type == WAR_SIM_WORKER_TYPE ||
+            unit->type == WAR_SIM_WORKER_TYPE_ALT) {
+            has_worker = 1;
+            if (unit->carry > 0) {
+                has_carrying_worker = 1;
+            }
+        }
+    }
+    command_target = war_gameplay_find_command_target(gameplay, x, y);
+    mine_target = war_gameplay_find_gold_mine_target(gameplay, x, y);
+    lumber_hit = war_gameplay_find_lumber_tile(gameplay, x, y, NULL, NULL);
+    depot_target = find_friendly_depot_target(gameplay, x, y);
+    repair_target = find_friendly_repair_target(gameplay, x, y);
+    if (forced_order == WAR_ORDER_SPELL) {
+        uint8_t spell_id = gameplay->controls.target_arg;
+        uint16_t encoded = (uint16_t)((uint16_t)spell_id << 8);
+
+        if (war_sim_spell_targets_unit(spell_id)) {
+            int hit = war_gameplay_find_unit_at_point(gameplay, x, y);
+            const WarSimUnit *tu;
+
+            if (hit < 0) {
+                gameplay->pending_order = 0;
+                return;
+            }
+            tu = &session->sim.units[hit];
+            if (war_sim_is_building(tu) || tu->type == WAR_SIM_CORPSE_TYPE ||
+                (spell_id != 0x11 && !war_gameplay_is_friendly(session, tu))) {
+                gameplay->pending_order = 0;
+                return;
+            }
+            encoded = (uint16_t)(encoded | (uint16_t)(hit + 1));
+        }
+        war_session_order_click(session, x, y, encoded, WAR_ORDER_SPELL);
+        gameplay->pending_order = 0;
+        return;
+    }
+    if (forced_order == WAR_ORDER_HARVEST) {
+        target = mine_target;
+    } else if (forced_order == WAR_ORDER_REPAIR) {
+        target = repair_target;
+    } else if (forced_order != 0) {
+        target = command_target;
+    } else if (command_target >= 0) {
+        target = command_target;
+    } else if (mine_target >= 0 && has_worker) {
+        target = mine_target;
+        forced_order = WAR_ORDER_HARVEST;
+    } else if (lumber_hit && has_worker) {
+        target = -1;
+        forced_order = WAR_ORDER_HARVEST;
+    } else if (depot_target >= 0 && has_carrying_worker) {
+        target = depot_target;
+        forced_order = WAR_ORDER_RETURN;
+    } else if (repair_target >= 0 && has_worker) {
+        target = repair_target;
+        forced_order = WAR_ORDER_REPAIR;
+    } else {
+        target = -1;
+    }
+    if (target < 0 && all_selected_buildings(session)) {
+        fprintf(stderr, "order ignored: selected buildings cannot move\n");
+        gameplay->pending_order = 0;
+        return;
+    }
+    war_session_order_click(session, x, y,
+                            target >= 0 ? (uint16_t)(target + 1) : 0,
+                            forced_order);
+    gameplay->pending_order = 0;
+}
+
+void war_gameplay_issue_order(WarGameplay *gameplay, int x, int y)
+{
+    issue_order(gameplay, x, y, 0);
+}
+
+void war_gameplay_issue_order_forced(WarGameplay *gameplay, int x, int y,
+                                     uint8_t order)
+{
+    issue_order(gameplay, x, y, order);
+}
+
+int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
+{
+    const WarCommandCard *card;
+    const WarCommandButton *button;
+    const WarSimUnit *unit;
+    WarSession *session;
+
+    if (!gameplay || !gameplay->session ||
+        gameplay->session->sim.selected_count <= 0 || slot < 0) {
+        return 0;
+    }
+    session = gameplay->session;
+    unit = &session->sim.units[session->sim.selected[0]];
+    if (!war_gameplay_is_controllable(session, unit)) {
+        return 0;
+    }
+    card = war_gameplay_active_card(gameplay);
+    if (!card || slot >= card->count) {
+        return 0;
+    }
+    button = &card->buttons[slot];
+    if (!war_command_button_available(&session->sim, unit,
+                                      gameplay->command_menu, button)) {
+        return 0;
+    }
+    if (button->kind == WAR_COMMAND_STOP) {
+        if (!war_packet_enqueue_order(&session->packets, 0, 0, 0,
+                                      WAR_ORDER_STOP)) {
+            return 1;
+        }
+        war_controls_cancel(&gameplay->controls, gameplay);
+        fprintf(stderr, "command button: stop selected=%d\n",
+                session->sim.selected_count);
+        return 1;
+    }
+    if (button->kind == WAR_COMMAND_TRAIN && button->arg < 0x20 &&
+        war_sim_is_building(unit)) {
+        if (!war_packet_enqueue_order(&session->packets, button->arg, 0, 0,
+                                      WAR_ORDER_TRAIN)) {
+            return 1;
+        }
+        war_controls_cancel(&gameplay->controls, gameplay);
+        fprintf(stderr, "command button: train type=%d selected=%d\n",
+                (int)button->arg, session->sim.selected_count);
+        return 1;
+    }
+    if (button->kind == WAR_COMMAND_RESEARCH && war_sim_is_building(unit)) {
+        if (!war_packet_enqueue_order(&session->packets, button->arg, 0, 0,
+                                      WAR_ORDER_RESEARCH)) {
+            return 1;
+        }
+        war_controls_cancel(&gameplay->controls, gameplay);
+        fprintf(stderr, "command button: research row=%d selected=%d\n",
+                (int)button->arg, session->sim.selected_count);
+        return 1;
+    }
+    if (button->kind == WAR_COMMAND_CANCEL) {
+        if (gameplay->command_menu) {
+            gameplay->command_menu = 0;
+            war_controls_cancel(&gameplay->controls, gameplay);
+            fprintf(stderr, "command button: build menu cancel\n");
+            return 1;
+        }
+        if (war_sim_is_building(unit)) {
+            if (!war_packet_enqueue_order(&session->packets, 0, 0, 0,
+                                          WAR_ORDER_CANCEL)) {
+                return 1;
+            }
+            war_controls_cancel(&gameplay->controls, gameplay);
+            fprintf(stderr, "command button: building cancel\n");
+            return 1;
+        }
+    }
+    if (button->kind == WAR_COMMAND_BUILD &&
+        (button->arg == 0x35 || button->arg == 0x36 ||
+         button->arg == 0x37 || button->arg == 0x38)) {
+        gameplay->command_menu = button->arg;
+        war_controls_cancel(&gameplay->controls, gameplay);
+        fprintf(stderr, "command button: build menu=%02x\n",
+                (unsigned)button->arg);
+        return 1;
+    }
+    if (button->kind == WAR_COMMAND_NONE) {
+        return 0;
+    }
+    if (button->kind == WAR_COMMAND_SPELL) {
+        uint8_t cost = war_sim_spell_mana_cost(button->arg);
+
+        if (unit->mana < cost) {
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+            }
+            fprintf(stderr, "command button: spell=%02x insufficient mana %u < %u\n",
+                    (unsigned)button->arg, (unsigned)unit->mana, (unsigned)cost);
+            return 1;
+        }
+        if (!war_sim_spell_is_targeted(button->arg)) {
+            war_packet_enqueue_order(
+                &session->packets, 0, 0,
+                (uint16_t)((uint16_t)button->arg << 8), WAR_ORDER_SPELL);
+            war_controls_cancel(&gameplay->controls, gameplay);
+            fprintf(stderr, "command button: instant spell=%02x\n",
+                    (unsigned)button->arg);
+            return 1;
+        }
+        war_controls_begin(&gameplay->controls, gameplay, button->kind,
+                           button->arg);
+        return 1;
+    }
+    if (war_controls_target_command(button->kind)) {
+        war_controls_begin(&gameplay->controls, gameplay, button->kind,
+                           button->arg);
+        return 1;
+    }
+    war_controls_cancel(&gameplay->controls, gameplay);
+    fprintf(stderr, "command button: immediate kind=%d arg=%d\n",
+            (int)button->kind, (int)button->arg);
+    return 1;
+}
+
+int war_gameplay_command_click(WarGameplay *gameplay, int x, int y)
+{
+    int slot = war_command_slot_at(x, y);
+
+    if (slot < 0) {
+        return 0;
+    }
+    return war_gameplay_command_slot(gameplay, slot);
+}
+
+static int selection_limit(const WarGameplay *gameplay)
+{
+    int limit = WAR_GAMEPLAY_MAX_SELECTION;
+
+    if (gameplay && gameplay->controls.rules &&
+        gameplay->controls.rules->max_selection > 0 &&
+        gameplay->controls.rules->max_selection < limit) {
+        limit = gameplay->controls.rules->max_selection;
+    }
+    return limit;
+}
+
+static int selection_contains(const uint16_t *indices, int count, uint16_t unit)
+{
+    for (int i = 0; i < count; i++) {
+        if (indices[i] == unit) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void apply_selection_merged(WarGameplay *gameplay,
+                                   const uint16_t *indices, int count)
+{
+    WarSession *session;
+    uint16_t merged[WAR_GAMEPLAY_MAX_SELECTION];
+    int merged_count = 0;
+    int limit;
+
+    if (!gameplay || !gameplay->session) {
+        return;
+    }
+    session = gameplay->session;
+    limit = selection_limit(gameplay);
+    for (int i = 0; i < session->sim.selected_count && merged_count < limit;
+         i++) {
+        uint16_t unit = session->sim.selected[i];
+        const WarSimUnit *sim_unit;
+
+        if (unit >= session->sim.count) {
+            continue;
+        }
+        sim_unit = &session->sim.units[unit];
+        if (!war_gameplay_is_controllable(session, sim_unit) ||
+            war_sim_is_building(sim_unit)) {
+            continue;
+        }
+        if (!selection_contains(merged, merged_count, unit)) {
+            merged[merged_count++] = unit;
+        }
+    }
+    for (int i = 0; i < count && merged_count < limit; i++) {
+        if (!selection_contains(merged, merged_count, indices[i])) {
+            merged[merged_count++] = indices[i];
+        }
+    }
+    apply_selection(gameplay, merged, merged_count);
+}
+
+void war_gameplay_selection_add_unit(WarGameplay *gameplay, int index)
+{
+    WarSession *session;
+    uint16_t selection[WAR_GAMEPLAY_MAX_SELECTION];
+    int count;
+    int limit;
+    int found = -1;
+
+    if (!gameplay || !gameplay->session || index < 0 ||
+        index >= gameplay->session->sim.count) {
+        return;
+    }
+    session = gameplay->session;
+    count = session->sim.selected_count;
+    limit = selection_limit(gameplay);
+    for (int i = 0; i < count; i++) {
+        if (session->sim.selected[i] == (uint16_t)index) {
+            found = i;
+            break;
+        }
+    }
+    if (found >= 0) {
+        count--;
+        for (int i = found; i < count; i++) {
+            selection[i] = session->sim.selected[i + 1];
+        }
+        fprintf(stderr, "gameplay selection: ctrl toggle off unit=%d count=%d\n",
+                index, count);
+        apply_selection(gameplay, selection, count);
+        return;
+    }
+    if (count >= limit) {
+        return;
+    }
+    for (int i = 0; i < count; i++) {
+        selection[i] = session->sim.selected[i];
+    }
+    selection[count++] = (uint16_t)index;
+    fprintf(stderr, "gameplay selection: ctrl toggle on unit=%d count=%d\n",
+            index, count);
+    apply_selection(gameplay, selection, count);
+}
+
+void war_gameplay_selection_begin_ex(WarGameplay *gameplay, int x, int y,
+                                     int additive)
+{
+    uint16_t selection[1];
+    int index;
+
+    if (!gameplay || !gameplay->session || !in_view(x, y)) {
+        return;
+    }
+    {
+        int show_box = additive;
+
+        if (gameplay->controls.rules &&
+            gameplay->controls.rules->drag_box_without_modifier) {
+            show_box = 1;
+        }
+        gameplay->drag.visible = show_box ? 1 : 0;
+        gameplay->drag.box_enabled = show_box ? 1 : 0;
+    }
+    gameplay->drag.active = 1;
+    gameplay->drag.dragged = 0;
+    gameplay->drag.additive = additive ? 1 : 0;
+    gameplay->drag.press_unit = -1;
+    gameplay->drag.start_x = x;
+    gameplay->drag.start_y = y;
+    gameplay->drag.x = x;
+    gameplay->drag.y = y;
+    index = war_gameplay_find_unit_at_point(gameplay, x, y);
+    if (additive) {
+        gameplay->drag.press_unit = index;
+        return;
+    }
+    if (index >= 0) {
+        selection[0] = (uint16_t)index;
+        apply_selection(gameplay, selection, 1);
+    } else {
+        apply_selection(gameplay, NULL, 0);
+    }
+}
+
+void war_gameplay_selection_begin(WarGameplay *gameplay, int x, int y)
+{
+    war_gameplay_selection_begin_ex(gameplay, x, y, 0);
+}
+
+void war_gameplay_selection_move(WarGameplay *gameplay, int x, int y)
+{
+    if (!gameplay || !gameplay->drag.active) {
+        return;
+    }
+    gameplay->drag.x = x;
+    gameplay->drag.y = y;
+    if (gameplay->drag.box_enabled) {
+        gameplay->drag.visible = 1;
+    }
+    if (!gameplay->drag.dragged) {
+        int dx = x - gameplay->drag.start_x;
+        int dy = y - gameplay->drag.start_y;
+        if (dx < -DRAG_THRESHOLD || dx > DRAG_THRESHOLD ||
+            dy < -DRAG_THRESHOLD || dy > DRAG_THRESHOLD) {
+            gameplay->drag.dragged = 1;
+        }
+    }
+}
+
+void war_gameplay_selection_finish(WarGameplay *gameplay)
+{
+    const WarSession *session;
+    uint16_t selection[WAR_GAMEPLAY_MAX_SELECTION];
+    int count = 0;
+    int x0;
+    int x1;
+    int y0;
+    int y1;
+    int i;
+
+    if (!gameplay || !gameplay->session || !gameplay->drag.active) {
+        return;
+    }
+    gameplay->drag.active = 0;
+    gameplay->drag.visible = 0;
+    if (!gameplay->drag.dragged || !gameplay->drag.box_enabled) {
+        if (gameplay->drag.additive && gameplay->drag.press_unit >= 0) {
+            war_gameplay_selection_add_unit(gameplay, gameplay->drag.press_unit);
+        }
+        gameplay->drag.additive = 0;
+        gameplay->drag.box_enabled = 0;
+        gameplay->drag.press_unit = -1;
+        return;
+    }
+    session = gameplay->session;
+    x0 = gameplay->drag.start_x < gameplay->drag.x
+             ? gameplay->drag.start_x : gameplay->drag.x;
+    x1 = gameplay->drag.start_x > gameplay->drag.x
+             ? gameplay->drag.start_x : gameplay->drag.x;
+    y0 = gameplay->drag.start_y < gameplay->drag.y
+             ? gameplay->drag.start_y : gameplay->drag.y;
+    y1 = gameplay->drag.start_y > gameplay->drag.y
+             ? gameplay->drag.start_y : gameplay->drag.y;
+    {
+        int limit = WAR_GAMEPLAY_MAX_SELECTION;
+        int allow_workers = 1;
+
+        if (gameplay->controls.rules) {
+            limit = gameplay->controls.rules->max_selection;
+            allow_workers = gameplay->controls.rules->allow_worker_multiselection;
+        }
+        if (limit > WAR_GAMEPLAY_MAX_SELECTION) {
+            limit = WAR_GAMEPLAY_MAX_SELECTION;
+        }
+        for (i = 0; i < session->sim.count && count < limit; i++) {
+            const WarSimUnit *unit = &session->sim.units[i];
+            SDL_Rect bounds;
+            int worker;
+
+            if (!unit_visible(gameplay, unit) ||
+                !war_gameplay_unit_screen_bounds(gameplay, unit, &bounds)) {
+                continue;
+            }
+            if (bounds.x >= x1 || bounds.x + bounds.w <= x0 ||
+                bounds.y >= y1 || bounds.y + bounds.h <= y0) {
+                continue;
+            }
+            if (!war_gameplay_is_controllable(session, unit) ||
+                war_sim_is_building(unit)) {
+                continue;
+            }
+            worker = unit->type == 2 || unit->type == 3;
+            if (worker && !allow_workers && count > 0) {
+                continue;
+            }
+            selection[count++] = (uint16_t)i;
+        }
+    }
+    if (gameplay->drag.additive) {
+        apply_selection_merged(gameplay, selection, count);
+    } else {
+        apply_selection(gameplay, selection, count);
+    }
+    gameplay->drag.additive = 0;
+    gameplay->drag.box_enabled = 0;
+    gameplay->drag.press_unit = -1;
+}
+
+static int select_first(WarGameplay *gameplay, int buildings, int enemy)
+{
+    const WarSession *session;
+    int i;
+
+    if (!gameplay || !gameplay->session) {
+        return 0;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *unit = &session->sim.units[i];
+        uint16_t selection[1];
+
+        if (!unit_selectable(gameplay, unit) ||
+            war_gameplay_is_building(unit) != buildings) {
+            continue;
+        }
+        if (enemy && war_gameplay_is_friendly(gameplay->session, unit)) {
+            continue;
+        }
+        if (!enemy && !war_gameplay_is_controllable(gameplay->session, unit)) {
+            continue;
+        }
+        selection[0] = (uint16_t)i;
+        apply_selection(gameplay, selection, 1);
+        return 1;
+    }
+    return 0;
+}
+
+static int select_first_worker(WarGameplay *gameplay)
+{
+    const WarSession *session;
+    uint16_t selection[1];
+    int i;
+
+    if (!gameplay || !gameplay->session) {
+        return 0;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *unit = &session->sim.units[i];
+
+        if (!unit_selectable(gameplay, unit) ||
+            !war_gameplay_is_controllable(session, unit) ||
+            war_sim_is_building(unit) ||
+            (unit->type != 2 && unit->type != 3)) {
+            continue;
+        }
+        selection[0] = (uint16_t)i;
+        apply_selection(gameplay, selection, 1);
+        return 1;
+    }
+    return 0;
+}
+
+static void select_box(WarGameplay *gameplay)
+{
+    const WarSession *session;
+    uint16_t selection[WAR_GAMEPLAY_MAX_SELECTION];
+    int count = 0;
+    int i;
+
+    if (!gameplay || !gameplay->session) {
+        return;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count && count < WAR_GAMEPLAY_MAX_SELECTION;
+         i++) {
+        const WarSimUnit *unit = &session->sim.units[i];
+        SDL_Rect bounds;
+
+        if (!unit_selectable(gameplay, unit) ||
+            !war_gameplay_is_controllable(gameplay->session, unit) ||
+            war_gameplay_is_building(unit) ||
+            !war_gameplay_unit_screen_bounds(gameplay, unit, &bounds)) {
+            continue;
+        }
+        selection[count++] = (uint16_t)i;
+        if (count == 1) {
+            gameplay->drag.start_x = bounds.x + bounds.w / 2 - 4;
+            gameplay->drag.start_y = bounds.y + bounds.h / 2 - 4;
+            gameplay->drag.x = gameplay->drag.start_x;
+            gameplay->drag.y = gameplay->drag.start_y;
+        }
+        {
+            int cx = bounds.x + bounds.w / 2;
+            int cy = bounds.y + bounds.h / 2;
+
+            if (cx - 4 < gameplay->drag.start_x) {
+                gameplay->drag.start_x = cx - 4;
+            }
+            if (cy - 4 < gameplay->drag.start_y) {
+                gameplay->drag.start_y = cy - 4;
+            }
+            if (cx + 4 > gameplay->drag.x) {
+                gameplay->drag.x = cx + 4;
+            }
+            if (cy + 4 > gameplay->drag.y) {
+                gameplay->drag.y = cy + 4;
+            }
+        }
+    }
+    if (count > 0) {
+        gameplay->drag.active = 1;
+        gameplay->drag.dragged = 1;
+        gameplay->drag.visible = 1;
+    }
+    apply_selection(gameplay, selection, count);
+}
+
+static int spawn_test_enemy(WarGameplay *gameplay)
+{
+    WarSession *session;
+    const WarSimUnit *friend;
+    WarSimUnit *enemy;
+    int px;
+    int index;
+
+    if (!gameplay || !gameplay->session) {
+        return -1;
+    }
+    session = gameplay->session;
+    if (session->sim.selected_count <= 0 ||
+        session->sim.count >= WAR_SIM_MAX_UNITS) {
+        return -1;
+    }
+    friend = &session->sim.units[session->sim.selected[0]];
+    enemy = &session->sim.units[session->sim.count];
+    px = friend->px - 32;
+    if (px < 16) {
+        px = friend->px + 32;
+    }
+    memset(enemy, 0, sizeof(*enemy));
+    enemy->active = 1;
+    enemy->owner = 1;
+    enemy->type = 3;
+    enemy->px = px;
+    enemy->py = friend->py;
+    enemy->tx = (int16_t)(px / 16);
+    enemy->ty = friend->ty;
+    enemy->hp = 20;
+    index = session->sim.count++;
+    fprintf(stderr, "order test enemy: index=%d px=%d py=%d\n", index, px,
+            enemy->py);
+    return index;
+}
+
+void war_gameplay_selection_test(WarGameplay *gameplay, const char *mode)
+{
+    int ok = 0;
+
+    if (!mode || !*mode) {
+        return;
+    }
+    if (strcmp(mode, "unit") == 0) {
+        ok = select_first(gameplay, 0, 0);
+    } else if (strcmp(mode, "building") == 0) {
+        ok = select_first(gameplay, 1, 0);
+    } else if (strcmp(mode, "worker") == 0) {
+        ok = select_first_worker(gameplay);
+    } else if (strcmp(mode, "enemy") == 0) {
+        ok = select_first(gameplay, 0, 1);
+    } else if (strcmp(mode, "box") == 0) {
+        select_box(gameplay);
+        ok = gameplay->session && gameplay->session->sim.selected_count > 0;
+    } else if (strcmp(mode, "clear") == 0) {
+        apply_selection(gameplay, NULL, 0);
+        ok = 1;
+    }
+    fprintf(stderr, "selection test: mode=%s ok=%d\n", mode, ok);
+    if (ok && getenv("WAR_NATIVE_TEST_SPAWN_ENEMY")) {
+        spawn_test_enemy(gameplay);
+    }
+    {
+        const char *order = getenv("WAR_NATIVE_TEST_ORDER");
+
+        if (ok && order && *order && gameplay && gameplay->session) {
+            WarSession *session = gameplay->session;
+            int issued = 0;
+
+            if (strcmp(order, "move") == 0 &&
+                session->sim.selected_count > 0) {
+                SDL_Rect bounds;
+
+                if (war_gameplay_unit_screen_bounds(
+                        gameplay,
+                        &session->sim.units[session->sim.selected[0]],
+                        &bounds)) {
+                    int x = bounds.x + bounds.w / 2 - 160;
+
+                    if (x < WAR_GAMEPLAY_VIEW_X + 8) {
+                        x = WAR_GAMEPLAY_VIEW_X + 8;
+                    }
+                    war_gameplay_issue_order(gameplay, x,
+                                             bounds.y + bounds.h / 2);
+                    issued = 1;
+                }
+            } else if (strcmp(order, "attack") == 0) {
+                int target = first_visible_enemy(gameplay);
+
+                if (target < 0) {
+                    target = spawn_test_enemy(gameplay);
+                }
+                if (target >= 0 && session->sim.selected_count > 0) {
+                    SDL_Rect bounds;
+
+                    if (war_gameplay_unit_screen_bounds(
+                            gameplay, &session->sim.units[target], &bounds)) {
+                        war_gameplay_issue_order(
+                            gameplay, bounds.x + bounds.w / 2,
+                            bounds.y + bounds.h / 2);
+                        issued = 1;
+                    }
+                }
+            }
+            fprintf(stderr, "order test: mode=%s ok=%d\n", order, issued);
+        }
+    }
+    {
+        const char *button = getenv("WAR_NATIVE_TEST_COMMAND_BUTTON");
+
+        if (ok && button && *button) {
+            int slot = atoi(button);
+            SDL_Rect rect = war_command_slot_rect(slot);
+            int handled = war_gameplay_command_click(
+                gameplay, rect.x + rect.w / 2, rect.y + rect.h / 2);
+
+            fprintf(stderr, "command button test: slot=%d handled=%d\n",
+                    slot, handled);
+        }
+    }
+}

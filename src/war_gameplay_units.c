@@ -1,0 +1,702 @@
+#include "war_gameplay_units.h"
+
+#include "war_commands.h"
+#include "war_fog.h"
+
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define VIEW_ORIGIN_X 144
+#define VIEW_ORIGIN_Y 24
+#define VIEW_TILE_SCALE 2
+#define VIEW_TILES_X 15
+#define VIEW_TILES_Y 11
+
+static const uint16_t unit_pixel_size[52][2] = {
+    {15, 15}, {15, 15}, {15, 15}, {21, 21}, {21, 21}, {19, 19}, {19, 19}, {15, 15},
+    {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15},
+    {15, 15}, {15, 15}, {19, 19}, {15, 15}, {19, 19}, {19, 19}, {21, 21}, {19, 19},
+    {15, 15}, {15, 15}, {15, 15}, {22, 22}, {15, 15}, {15, 15}, {17, 17}, {31, 31},
+    {31, 31}, {47, 47}, {47, 47}, {47, 47}, {47, 47}, {31, 31}, {31, 31}, {47, 47},
+    {47, 47}, {47, 47}, {47, 47}, {47, 47}, {47, 31}, {31, 31}, {31, 31}, {31, 31},
+    {75, 75}, {75, 75}, {47, 47}, {15, 15}
+};
+
+int war_gameplay_is_friendly(const WarSession *session, const WarSimUnit *unit)
+{
+    if (!unit || !unit->active) {
+        return 0;
+    }
+    if (!session) {
+        return unit->owner == 0;
+    }
+    if (session->sim.lan_mode) {
+        return war_sim_are_allies(&session->sim, session->fog_owner,
+                                  unit->owner);
+    }
+    if (session->sim.coop_mode) {
+        return unit->owner == session->fog_owner;
+    }
+    if (session->net_play_flag) {
+        return unit->owner <= 1;
+    }
+    return unit->owner == session->fog_owner;
+}
+
+int war_gameplay_is_controllable(const WarSession *session,
+                                 const WarSimUnit *unit)
+{
+    if (!unit || !unit->active) {
+        return 0;
+    }
+    if (!session) {
+        return unit->owner == 0;
+    }
+    if (session->sim.lan_mode || session->sim.coop_mode) {
+        return unit->owner == session->fog_owner;
+    }
+    return war_gameplay_is_friendly(session, unit);
+}
+
+int war_gameplay_is_building(const WarSimUnit *unit)
+{
+    return war_sim_is_building(unit);
+}
+
+int war_gameplay_unit_frame(const WarSimUnit *unit)
+{
+    if (!unit) {
+        return 0;
+    }
+    if (war_gameplay_is_building(unit)) {
+        if (unit->under_construction) {
+            uint16_t max_hp = war_sim_unit_max_hp(unit->type);
+            int frame;
+
+            if (max_hp == 0) {
+                return 0;
+            }
+            frame = (int)((uint32_t)unit->hp * 3u / max_hp);
+            if (frame < 0) {
+                frame = 0;
+            } else if (frame > 2) {
+                frame = 2;
+            }
+            return frame;
+        }
+        return 0;
+    }
+    return war_unit_animation_frame((uint8_t)unit->frame, unit->facing);
+}
+
+int war_gameplay_unit_selection_rect(const WarGameplay *gameplay,
+                                     const WarSimUnit *unit, SDL_Rect *rect)
+{
+    int fw;
+    int fh;
+    int x0;
+    int y0;
+    int pw;
+    int ph;
+
+    if (!gameplay || !gameplay->session || !unit || !rect ||
+        unit->type >= 52) {
+        return 0;
+    }
+    war_sim_unit_footprint(unit->type, &fw, &fh);
+    pw = unit_pixel_size[unit->type][0];
+    ph = unit_pixel_size[unit->type][1];
+    x0 = unit->px + fw * 8 - gameplay->session->scroll_x * 16 - 1 - pw / 2;
+    y0 = unit->py + fh * 8 - gameplay->session->scroll_y * 16 - 1 - ph / 2;
+    rect->x = VIEW_ORIGIN_X + x0 * VIEW_TILE_SCALE;
+    rect->y = VIEW_ORIGIN_Y + y0 * VIEW_TILE_SCALE;
+    rect->w = (pw + 1) * VIEW_TILE_SCALE;
+    rect->h = (ph + 1) * VIEW_TILE_SCALE;
+    return 1;
+}
+
+const WarGrp *war_gameplay_unit_sprite(const WarGameplay *gameplay,
+                                       const WarSimUnit *unit)
+{
+    const WarSession *session;
+    unsigned int grp_index;
+    unsigned int grp_id;
+    int i;
+
+    if (!gameplay || !gameplay->session || !unit) {
+        return NULL;
+    }
+    session = gameplay->session;
+    if (unit->type == WAR_SIM_WORKER_TYPE ||
+        unit->type == WAR_SIM_WORKER_TYPE_ALT) {
+        grp_index = war_unit_carrying_graphics_index(
+            unit->type, unit->owner, unit->carry > 0 ? unit->carry_kind : 0);
+        if (grp_index < WAR_SIDE_GRAPHICS_COUNT) {
+            grp_id = session->side_graphics[grp_index];
+            if (grp_id == 0 && session->sim.lan_mode &&
+                (grp_index ^ 1u) < WAR_SIDE_GRAPHICS_COUNT) {
+                grp_id = session->side_graphics[grp_index ^ 1u];
+            }
+            if (grp_id != 0) {
+                for (i = 0; i < session->sprite_count; i++) {
+                    if (session->sprite_ids[i] == grp_id) {
+                        return &session->sprites[i];
+                    }
+                }
+            }
+        }
+    }
+    if (war_sim_is_building(unit) && unit->under_construction &&
+        unit->type != WAR_SIM_GOLD_MINE_TYPE) {
+        grp_index = war_unit_building_graphics_index(unit->type, unit->owner,
+                                                     0);
+        if (grp_index < WAR_SIDE_GRAPHICS_COUNT) {
+            grp_id = session->side_graphics[grp_index];
+            if (grp_id == 0 && session->sim.lan_mode &&
+                (grp_index ^ 1u) < WAR_SIDE_GRAPHICS_COUNT) {
+                grp_id = session->side_graphics[grp_index ^ 1u];
+            }
+            if (grp_id != 0) {
+                for (i = 0; i < session->sprite_count; i++) {
+                    if (session->sprite_ids[i] == grp_id) {
+                        return &session->sprites[i];
+                    }
+                }
+            }
+        }
+    }
+    grp_index = war_unit_graphics_index(unit->type, unit->owner);
+    if (grp_index >= WAR_SIDE_GRAPHICS_COUNT) {
+        return NULL;
+    }
+    grp_id = session->side_graphics[grp_index];
+    if (grp_id == 0 &&
+        ((unit->type >= 0x13 && unit->type <= 0x1f) ||
+         (session->sim.lan_mode && unit->type < 0x32)) &&
+        (grp_index ^ 1u) < WAR_SIDE_GRAPHICS_COUNT) {
+        grp_id = session->side_graphics[grp_index ^ 1u];
+    }
+    if (grp_id == 0) {
+        return NULL;
+    }
+    for (i = 0; i < session->sprite_count; i++) {
+        if (session->sprite_ids[i] == grp_id) {
+            return &session->sprites[i];
+        }
+    }
+    return NULL;
+}
+
+int war_gameplay_unit_screen_bounds(const WarGameplay *gameplay,
+                                    const WarSimUnit *unit, SDL_Rect *bounds)
+{
+    const WarGrp *grp;
+    const WarGrpFrame *frame;
+    int frame_index;
+    int fw;
+    int fh;
+    int x;
+    int y;
+
+    if (!gameplay || !gameplay->session || !unit || !bounds) {
+        return 0;
+    }
+    war_sim_unit_footprint(unit->type, &fw, &fh);
+    grp = war_gameplay_unit_sprite(gameplay, unit);
+    if (!grp || !grp->frame_count) {
+        x = unit->px - gameplay->session->scroll_x * 16;
+        y = unit->py - gameplay->session->scroll_y * 16;
+        bounds->x = VIEW_ORIGIN_X + x * VIEW_TILE_SCALE;
+        bounds->y = VIEW_ORIGIN_Y + y * VIEW_TILE_SCALE;
+        bounds->w = fw * 16 * VIEW_TILE_SCALE;
+        bounds->h = fh * 16 * VIEW_TILE_SCALE;
+        return 1;
+    }
+    frame_index = war_gameplay_unit_frame(unit) % grp->frame_count;
+    frame = &grp->frames[frame_index];
+    x = unit->px + fw * 8 - gameplay->session->scroll_x * 16;
+    y = unit->py + fh * 8 - gameplay->session->scroll_y * 16;
+    if (unit->facing >= 5) {
+        x += grp->max_w / 2 - (int)frame->xoff - (int)frame->w;
+    } else {
+        x += (int)frame->xoff - grp->max_w / 2;
+    }
+    y += (int)frame->yoff - grp->max_h / 2;
+    bounds->x = VIEW_ORIGIN_X + x * VIEW_TILE_SCALE;
+    bounds->y = VIEW_ORIGIN_Y + y * VIEW_TILE_SCALE;
+    bounds->w = frame->w * VIEW_TILE_SCALE;
+    bounds->h = frame->h * VIEW_TILE_SCALE;
+    return 1;
+}
+
+int war_gameplay_unit_visible(const WarGameplay *gameplay,
+                              const WarSimUnit *unit)
+{
+    const WarSession *session;
+    int fw;
+    int fh;
+    int dx;
+    int dy;
+
+    if (!gameplay || !gameplay->session || !unit || !unit->active) {
+        return 0;
+    }
+    session = gameplay->session;
+    if (unit->invis_ticks > 0 && !war_gameplay_is_friendly(session, unit)) {
+        return 0;
+    }
+    war_sim_unit_footprint(unit->type, &fw, &fh);
+    if (unit->tx + fw <= session->scroll_x ||
+        unit->tx >= session->scroll_x + VIEW_TILES_X ||
+        unit->ty + fh <= session->scroll_y ||
+        unit->ty >= session->scroll_y + VIEW_TILES_Y) {
+        return 0;
+    }
+    if (unit->type == WAR_SIM_GOLD_MINE_TYPE) {
+        return war_fog_visible(&session->fog, unit->tx, unit->ty,
+                               session->fog_owner);
+    }
+    for (dy = 0; dy < fh; dy++) {
+        for (dx = 0; dx < fw; dx++) {
+            if (war_fog_in_sight(&session->fog, unit->tx + dx,
+                                 unit->ty + dy)) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static void draw_selection(SDL_Renderer *renderer,
+                           const WarGameplay *gameplay,
+                           const WarSimUnit *unit)
+{
+    const WarSession *session;
+    SDL_Rect outline;
+    int friendly;
+    int p1_sel;
+    int p2_sel;
+
+    if (!gameplay || !gameplay->session ||
+        !war_gameplay_unit_selection_rect(gameplay, unit, &outline)) {
+        return;
+    }
+    session = gameplay->session;
+    if (session->sim.lan_mode) {
+        if (!unit->selected) {
+            return;
+        }
+        friendly = war_gameplay_is_friendly(session, unit);
+        if (!friendly) {
+            SDL_SetRenderDrawColor(renderer, 255, 80, 80, 255);
+        } else if (unit->owner != session->fog_owner) {
+            if (session->sim.local_seat == 1) {
+                SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_SELECT_R,
+                                       WAR_GAMEPLAY_SELECT_G,
+                                       WAR_GAMEPLAY_SELECT_B, 255);
+            } else {
+                SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_P2_SELECT_R,
+                                       WAR_GAMEPLAY_P2_SELECT_G,
+                                       WAR_GAMEPLAY_P2_SELECT_B, 255);
+            }
+        } else if (session->sim.local_seat == 1) {
+            SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_P2_SELECT_R,
+                                   WAR_GAMEPLAY_P2_SELECT_G,
+                                   WAR_GAMEPLAY_P2_SELECT_B, 255);
+        } else {
+            SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_SELECT_R,
+                                   WAR_GAMEPLAY_SELECT_G,
+                                   WAR_GAMEPLAY_SELECT_B, 255);
+        }
+        SDL_RenderDrawRect(renderer, &outline);
+        return;
+    }
+    p1_sel = (unit->coop_selected_mask & 1u) != 0 ||
+             (unit->selected && session->sim.local_seat == 0);
+    p2_sel = (unit->coop_selected_mask & 2u) != 0 ||
+             (unit->selected && session->sim.local_seat == 1);
+    if (!p1_sel && !p2_sel) {
+        return;
+    }
+    friendly = war_gameplay_is_friendly(session, unit);
+    if (!friendly) {
+        SDL_SetRenderDrawColor(renderer, 255, 80, 80, 255);
+        SDL_RenderDrawRect(renderer, &outline);
+        return;
+    }
+    if (p1_sel && p2_sel) {
+        SDL_Rect inner = {
+            outline.x + 2, outline.y + 2,
+            outline.w > 4 ? outline.w - 4 : outline.w,
+            outline.h > 4 ? outline.h - 4 : outline.h
+        };
+
+        SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_SELECT_R,
+                               WAR_GAMEPLAY_SELECT_G, WAR_GAMEPLAY_SELECT_B,
+                               255);
+        SDL_RenderDrawRect(renderer, &outline);
+        SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_P2_SELECT_R,
+                               WAR_GAMEPLAY_P2_SELECT_G,
+                               WAR_GAMEPLAY_P2_SELECT_B, 255);
+        SDL_RenderDrawRect(renderer, &inner);
+        return;
+    }
+    if (p2_sel) {
+        SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_P2_SELECT_R,
+                               WAR_GAMEPLAY_P2_SELECT_G,
+                               WAR_GAMEPLAY_P2_SELECT_B, 255);
+    } else {
+        SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_SELECT_R,
+                               WAR_GAMEPLAY_SELECT_G, WAR_GAMEPLAY_SELECT_B,
+                               255);
+    }
+    SDL_RenderDrawRect(renderer, &outline);
+    if (session->sim.coop_mode && outline.w > 4 && outline.h > 4) {
+        SDL_Rect inner = {
+            outline.x + 1, outline.y + 1, outline.w - 2, outline.h - 2
+        };
+
+        SDL_RenderDrawRect(renderer, &inner);
+    }
+}
+
+
+int war_gameplay_drag_box_rect(const WarGameplay *gameplay, SDL_Rect *rect)
+{
+    int x0;
+    int y0;
+    int x1;
+    int y1;
+
+    if (!gameplay || !rect || !gameplay->drag.active ||
+        !gameplay->drag.visible || !gameplay->drag.box_enabled) {
+        return 0;
+    }
+    if (!gameplay->drag.dragged) {
+        rect->x = gameplay->drag.x - 4;
+        rect->y = gameplay->drag.y - 4;
+        rect->w = 8;
+        rect->h = 8;
+        return 1;
+    }
+    x0 = gameplay->drag.start_x < gameplay->drag.x
+             ? gameplay->drag.start_x : gameplay->drag.x;
+    y0 = gameplay->drag.start_y < gameplay->drag.y
+             ? gameplay->drag.start_y : gameplay->drag.y;
+    x1 = gameplay->drag.start_x > gameplay->drag.x
+             ? gameplay->drag.start_x : gameplay->drag.x;
+    y1 = gameplay->drag.start_y > gameplay->drag.y
+             ? gameplay->drag.start_y : gameplay->drag.y;
+    rect->x = x0;
+    rect->y = y0;
+    rect->w = x1 - x0;
+    rect->h = y1 - y0;
+    return 1;
+}
+
+void war_gameplay_drag_box_color(uint8_t *r, uint8_t *g, uint8_t *b)
+{
+    if (r) {
+        *r = WAR_GAMEPLAY_SELECT_R;
+    }
+    if (g) {
+        *g = WAR_GAMEPLAY_SELECT_G;
+    }
+    if (b) {
+        *b = WAR_GAMEPLAY_SELECT_B;
+    }
+}
+
+void war_gameplay_units_render_drag_box(SDL_Renderer *renderer,
+                                        const WarGameplay *gameplay)
+{
+    SDL_Rect rect;
+    uint8_t r;
+    uint8_t g;
+    uint8_t b;
+
+    if (!war_gameplay_drag_box_rect(gameplay, &rect)) {
+        return;
+    }
+    if (getenv("WAR_NATIVE_DEBUG_DRAG")) {
+        fprintf(stderr, "drag box draw: %d,%d %dx%d dragged=%d visible=%d\n",
+                rect.x, rect.y, rect.w, rect.h, gameplay->drag.dragged,
+                gameplay->drag.visible);
+    }
+    war_gameplay_drag_box_color(&r, &g, &b);
+    if (gameplay->session && gameplay->session->sim.coop_mode &&
+        gameplay->session->sim.local_seat == 1) {
+        r = WAR_GAMEPLAY_P2_SELECT_R;
+        g = WAR_GAMEPLAY_P2_SELECT_G;
+        b = WAR_GAMEPLAY_P2_SELECT_B;
+    }
+    SDL_SetRenderDrawColor(renderer, r, g, b, 255);
+    SDL_RenderDrawRect(renderer, &rect);
+}
+
+int war_gameplay_place_box_rect(const WarGameplay *gameplay, SDL_Rect *rect,
+                                int *valid)
+{
+    const WarSession *session;
+    uint8_t kind;
+    uint8_t arg;
+    int tile_x;
+    int tile_y;
+    int w;
+    int h;
+
+    if (valid) {
+        *valid = 0;
+    }
+    if (!gameplay || !gameplay->session || !rect) {
+        return 0;
+    }
+    kind = gameplay->controls.target_kind;
+    if (kind != WAR_COMMAND_BUILD && kind != WAR_COMMAND_ROAD &&
+        kind != WAR_COMMAND_WALL) {
+        return 0;
+    }
+    if (gameplay->mouse_x < VIEW_ORIGIN_X ||
+        gameplay->mouse_y < VIEW_ORIGIN_Y ||
+        gameplay->mouse_x >= VIEW_ORIGIN_X + VIEW_TILES_X * 16 * VIEW_TILE_SCALE ||
+        gameplay->mouse_y >= VIEW_ORIGIN_Y + VIEW_TILES_Y * 16 * VIEW_TILE_SCALE) {
+        return 0;
+    }
+    session = gameplay->session;
+    tile_x = (gameplay->mouse_x - VIEW_ORIGIN_X) / (16 * VIEW_TILE_SCALE) +
+             session->scroll_x;
+    tile_y = (gameplay->mouse_y - VIEW_ORIGIN_Y) / (16 * VIEW_TILE_SCALE) +
+             session->scroll_y;
+    arg = gameplay->controls.target_arg;
+    if (arg == WAR_SIM_ROAD_TYPE || arg == WAR_SIM_WALL_TYPE) {
+        w = 1;
+        h = 1;
+    } else {
+        war_sim_unit_footprint(arg, &w, &h);
+    }
+    rect->x = VIEW_ORIGIN_X + (tile_x - session->scroll_x) * 16 * VIEW_TILE_SCALE;
+    rect->y = VIEW_ORIGIN_Y + (tile_y - session->scroll_y) * 16 * VIEW_TILE_SCALE;
+    rect->w = w * 16 * VIEW_TILE_SCALE;
+    rect->h = h * 16 * VIEW_TILE_SCALE;
+    if (valid) {
+        *valid = war_controls_build_placement_valid(&gameplay->controls,
+                                                    session, arg, tile_x,
+                                                    tile_y);
+    }
+    return 1;
+}
+
+void war_gameplay_units_render_place_box(SDL_Renderer *renderer,
+                                         const WarGameplay *gameplay)
+{
+    SDL_Rect rect;
+    SDL_Rect view;
+    int valid = 0;
+
+    if (!renderer || !war_gameplay_place_box_rect(gameplay, &rect, &valid)) {
+        return;
+    }
+    view.x = VIEW_ORIGIN_X;
+    view.y = VIEW_ORIGIN_Y;
+    view.w = VIEW_TILES_X * 16 * VIEW_TILE_SCALE;
+    view.h = VIEW_TILES_Y * 16 * VIEW_TILE_SCALE;
+    SDL_RenderSetClipRect(renderer, &view);
+    SDL_SetRenderDrawColor(renderer, valid ? 0 : 255, valid ? 255 : 48,
+                           valid ? 0 : 48, 255);
+    SDL_RenderDrawRect(renderer, &rect);
+    if (rect.w > 2 && rect.h > 2) {
+        SDL_Rect inner = {rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2};
+
+        SDL_RenderDrawRect(renderer, &inner);
+    }
+    SDL_RenderSetClipRect(renderer, NULL);
+}
+
+void war_gameplay_units_render(SDL_Renderer *renderer,
+                               const WarGameplay *gameplay)
+{
+    const WarSession *session;
+    int order[WAR_SIM_MAX_UNITS];
+    int count = 0;
+    int i;
+
+    if (!renderer || !gameplay || !gameplay->session) {
+        return;
+    }
+    session = gameplay->session;
+    if (!session->terrain_ready) {
+        return;
+    }
+    {
+        SDL_Rect view;
+
+        view.x = VIEW_ORIGIN_X;
+        view.y = VIEW_ORIGIN_Y;
+        view.w = VIEW_TILES_X * 16 * VIEW_TILE_SCALE;
+        view.h = VIEW_TILES_Y * 16 * VIEW_TILE_SCALE;
+        SDL_RenderSetClipRect(renderer, &view);
+    }
+    if (getenv("WAR_NATIVE_DEBUG_GAMEPLAY") && gameplay->frame <= 1) {
+        fprintf(stderr, "gameplay sprite ids:");
+        for (i = 0; i < session->sprite_count; i++) {
+            fprintf(stderr, " %u", session->sprite_ids[i]);
+        }
+        fprintf(stderr, "\n");
+        for (i = 0; i < session->sim.count; i++) {
+            const WarSimUnit *unit = &session->sim.units[i];
+            unsigned int index = war_unit_graphics_index(unit->type, unit->owner);
+            unsigned int id = index < WAR_SIDE_GRAPHICS_COUNT
+                                  ? session->side_graphics[index] : 0;
+
+            fprintf(stderr,
+                    "gameplay unit sprite: %d type=%02x owner=%u index=%u id=%u found=%d\n",
+                    i, unit->type, unit->owner, index, id,
+                    war_gameplay_unit_sprite(gameplay, unit) != NULL);
+            if (unit->type == WAR_SIM_GOLD_MINE_TYPE) {
+                SDL_Rect mine;
+
+                if (war_gameplay_unit_screen_bounds(gameplay, unit, &mine)) {
+                    fprintf(stderr,
+                            "gold mine screen: tile=%d,%d rect=%d,%d %dx%d fog=%d\n",
+                            unit->tx, unit->ty, mine.x, mine.y, mine.w, mine.h,
+                            war_fog_visible(&session->fog, unit->tx, unit->ty,
+                                            session->fog_owner));
+                }
+            }
+        }
+    }
+    for (i = 0; i < session->sim.count; i++) {
+        if (war_gameplay_unit_visible(gameplay, &session->sim.units[i])) {
+            order[count++] = i;
+        }
+    }
+    for (i = 1; i < count; i++) {
+        int value = order[i];
+        int j = i - 1;
+
+        while (j >= 0 && ((session->sim.units[order[j]].type != WAR_SIM_CORPSE_TYPE &&
+                           session->sim.units[value].type == WAR_SIM_CORPSE_TYPE) ||
+                          ((session->sim.units[order[j]].type == WAR_SIM_CORPSE_TYPE) ==
+                               (session->sim.units[value].type == WAR_SIM_CORPSE_TYPE) &&
+                           (session->sim.units[order[j]].py >
+                                session->sim.units[value].py ||
+                            (session->sim.units[order[j]].py ==
+                                 session->sim.units[value].py &&
+                             session->sim.units[order[j]].px >
+                                 session->sim.units[value].px))))) {
+            order[j + 1] = order[j];
+            j--;
+        }
+        order[j + 1] = value;
+    }
+    for (i = 0; i < count; i++) {
+        const WarSimUnit *unit = &session->sim.units[order[i]];
+        const WarGrp *grp = war_gameplay_unit_sprite(gameplay, unit);
+        SDL_Rect bounds;
+
+        war_gameplay_unit_screen_bounds(gameplay, unit, &bounds);
+        if (grp) {
+            int frame = war_gameplay_unit_frame(unit);
+
+            if (frame >= grp->frame_count) {
+                frame %= grp->frame_count;
+            }
+            war_grp_draw(renderer, grp, frame, bounds.x, bounds.y,
+                         session->palette, unit->facing >= 5, VIEW_TILE_SCALE);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 255, 0, 255, 255);
+            SDL_RenderFillRect(renderer, &bounds);
+        }
+        if (unit->invis_ticks > 0) {
+            SDL_SetRenderDrawColor(renderer, 110, 220, 255, 255);
+            SDL_RenderDrawRect(renderer, &bounds);
+        } else if (unit->unholy_ticks > 0) {
+            SDL_SetRenderDrawColor(renderer, 255, 50, 50, 255);
+            SDL_RenderDrawRect(renderer, &bounds);
+        }
+        draw_selection(renderer, gameplay, unit);
+    }
+    for (i = 0; i < WAR_SIM_MAX_HAZARDS; i++) {
+        const WarSimHazard *hz = &session->sim.hazards[i];
+        int sx;
+        int sy;
+
+        if (!hz->active) {
+            continue;
+        }
+        sx = VIEW_ORIGIN_X +
+             (hz->tx - session->scroll_x) * 16 * VIEW_TILE_SCALE;
+        sy = VIEW_ORIGIN_Y +
+             (hz->ty - session->scroll_y) * 16 * VIEW_TILE_SCALE;
+        if (hz->kind == WAR_HAZARD_RAIN_FIRE) {
+            SDL_Rect r = {sx - 16, sy - 16, 64, 64};
+
+            SDL_SetRenderDrawColor(renderer, 255, 110, 30, 255);
+            SDL_RenderDrawRect(renderer, &r);
+        } else if (hz->kind == WAR_HAZARD_POISON_CLOUD) {
+            SDL_Rect r = {sx - 12, sy - 12, 56, 56};
+            SDL_Rect inner = {sx + 2 + (int)((hz->ticks % 4u) * 3u),
+                              sy + 2 + (int)(((hz->ticks + 2u) % 4u) * 3u),
+                              24, 24};
+
+            SDL_SetRenderDrawColor(renderer, 80, 220, 70, 255);
+            SDL_RenderDrawRect(renderer, &r);
+            SDL_RenderDrawRect(renderer, &inner);
+        }
+    }
+    for (i = 0; i < WAR_SIM_MAX_EFFECTS; i++) {
+        const WarSimEffect *fx = &session->sim.effects[i];
+        int sx;
+        int sy;
+        int ex;
+        int ey;
+        int px;
+        int py;
+
+        if (!fx->active || fx->total_ticks == 0) {
+            continue;
+        }
+        sx = VIEW_ORIGIN_X +
+             (fx->x - session->scroll_x * 16) * VIEW_TILE_SCALE;
+        sy = VIEW_ORIGIN_Y +
+             (fx->y - session->scroll_y * 16) * VIEW_TILE_SCALE;
+        ex = VIEW_ORIGIN_X +
+             (fx->tx - session->scroll_x * 16) * VIEW_TILE_SCALE;
+        ey = VIEW_ORIGIN_Y +
+             (fx->ty - session->scroll_y * 16) * VIEW_TILE_SCALE;
+        px = sx + (ex - sx) * (int)fx->ticks / (int)fx->total_ticks;
+        py = sy + (ey - sy) * (int)fx->ticks / (int)fx->total_ticks;
+        if (fx->kind == WAR_FX_PROJECTILE_ARROW) {
+            SDL_SetRenderDrawColor(renderer, 240, 220, 120, 255);
+            SDL_RenderDrawLine(renderer, px - 3, py - 3, px + 3, py + 3);
+        } else if (fx->kind == WAR_FX_PROJECTILE_BOULDER) {
+            SDL_Rect r = {px - 4, py - 4, 8, 8};
+
+            SDL_SetRenderDrawColor(renderer, 160, 150, 130, 255);
+            SDL_RenderFillRect(renderer, &r);
+        } else if (fx->kind == WAR_FX_PROJECTILE_MAGIC) {
+            SDL_Rect r = {px - 3, py - 3, 6, 6};
+
+            SDL_SetRenderDrawColor(renderer, 120, 210, 255, 255);
+            SDL_RenderFillRect(renderer, &r);
+        } else {
+            int rad = 4 + (int)fx->ticks * 2;
+            SDL_Rect r = {px - rad, py - rad, rad * 2, rad * 2};
+
+            if (fx->kind == WAR_FX_HEAL) {
+                SDL_SetRenderDrawColor(renderer, 90, 255, 110, 255);
+            } else if (fx->kind == WAR_FX_VISION || fx->kind == WAR_FX_INVIS) {
+                SDL_SetRenderDrawColor(renderer, 110, 220, 255, 255);
+            } else if (fx->kind == WAR_FX_UNHOLY || fx->kind == WAR_FX_FIRE) {
+                SDL_SetRenderDrawColor(renderer, 255, 80, 30, 255);
+            } else if (fx->kind == WAR_FX_POISON) {
+                SDL_SetRenderDrawColor(renderer, 90, 220, 60, 255);
+            } else {
+                SDL_SetRenderDrawColor(renderer, 210, 120, 255, 255);
+            }
+            SDL_RenderDrawRect(renderer, &r);
+        }
+    }
+    SDL_RenderSetClipRect(renderer, NULL);
+}

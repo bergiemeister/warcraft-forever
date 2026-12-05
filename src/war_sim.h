@@ -1,0 +1,268 @@
+#ifndef WAR_SIM_H
+#define WAR_SIM_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "war_map.h"
+
+#define WAR_SIM_MAX_UNITS 200
+#define WAR_ORDER_IDLE 0
+#define WAR_ORDER_STOP 2
+#define WAR_ORDER_MOVE 3
+#define WAR_ORDER_ATTACK 4
+#define WAR_ORDER_TRAIN 5
+#define WAR_ORDER_HARVEST 6
+#define WAR_ORDER_RETURN 7
+#define WAR_ORDER_REPAIR 8
+#define WAR_ORDER_BUILD 9
+#define WAR_ORDER_SPELL 10
+#define WAR_ORDER_RESEARCH 11
+#define WAR_ORDER_CANCEL 12
+#define WAR_TRAIN_WORKER_TICKS 50
+#define WAR_SIM_BUILD_TICKS 256
+#define WAR_SIM_HARVEST_TICKS 32
+#define WAR_SIM_CHOP_TICKS 64
+#define WAR_SIM_GOLD_LOAD 100
+#define WAR_SIM_LUMBER_LOAD 100
+#define WAR_HARVEST_NONE 0
+#define WAR_HARVEST_RESUME 0x08u
+#define WAR_HARVEST_CARRY 0x20u
+#define WAR_HARVEST_LUMBER 0x40u
+#define WAR_HARVEST_GOLD 0x80u
+#define WAR_SIM_TRAIN_GOLD_COST 400
+#define WAR_SIM_BUILD_TARGET_FLAG 0x0100u
+#define WAR_SIM_WORKER_TYPE 2
+#define WAR_SIM_WORKER_TYPE_ALT 3
+#define WAR_SIM_TOWN_HALL_TYPE 0x28
+#define WAR_SIM_TOWN_HALL_TYPE_ALT 0x29
+#define WAR_SIM_DEPOT_TYPE_A 0x30
+#define WAR_SIM_DEPOT_TYPE_B 0x31
+#define WAR_SIM_GOLD_MINE_TYPE 0x32
+#define WAR_SIM_CORPSE_TYPE 0x33
+#define WAR_SIM_ROAD_TYPE 0x34
+#define WAR_SIM_WALL_TYPE 0x35
+
+#define WAR_AI_CLASSIC 0
+#define WAR_AI_EASY 1
+#define WAR_AI_MEDIUM 2
+#define WAR_AI_HARD 3
+
+#define WAR_SIM_SPEED_MIN 1
+#define WAR_SIM_SPEED_DEFAULT 30
+#define WAR_SIM_SPEED_MAX 100
+#define WAR_SIM_TICK_HZ_CLASSIC (100.0 / 3.0)
+
+#define WAR_SIM_MAX_EFFECTS 32
+#define WAR_SIM_MAX_HAZARDS 16
+#define WAR_SIM_MAX_VISION 8
+#define WAR_SIM_MAX_SOUND_EVENTS 16
+
+#define WAR_SND_NONE 0
+#define WAR_SND_ATTACK 1
+#define WAR_SND_HIT 2
+#define WAR_SND_UNIT_DIE 3
+#define WAR_SND_BLDG_DESTROY 4
+#define WAR_SND_BLDG_PLACE 5
+#define WAR_SND_WORK_COMPLETE 6
+#define WAR_SND_TRAIN_COMPLETE 7
+#define WAR_SND_RESEARCH_COMPLETE 8
+#define WAR_SND_SPELL_CAST 9
+#define WAR_SND_CHOP 10
+#define WAR_SND_UNDER_ATTACK 11
+
+typedef struct {
+    uint8_t kind;
+    uint8_t unit_type;
+    uint8_t owner;
+    int16_t tx;
+    int16_t ty;
+} WarSimSoundEvent;
+
+#define WAR_FX_NONE 0
+#define WAR_FX_PROJECTILE_ARROW 1
+#define WAR_FX_PROJECTILE_MAGIC 2
+#define WAR_FX_PROJECTILE_BOULDER 3
+#define WAR_FX_HEAL 4
+#define WAR_FX_VISION 5
+#define WAR_FX_INVIS 6
+#define WAR_FX_UNHOLY 7
+#define WAR_FX_RAISE 8
+#define WAR_FX_SUMMON 9
+#define WAR_FX_FIRE 10
+#define WAR_FX_POISON 11
+
+#define WAR_HAZARD_NONE 0
+#define WAR_HAZARD_RAIN_FIRE 1
+#define WAR_HAZARD_POISON_CLOUD 2
+
+typedef struct {
+    uint8_t active;
+    uint8_t kind;
+    int32_t x;
+    int32_t y;
+    int32_t tx;
+    int32_t ty;
+    uint8_t ticks;
+    uint8_t total_ticks;
+} WarSimEffect;
+
+typedef struct {
+    uint8_t active;
+    uint8_t kind;
+    uint8_t owner;
+    int16_t tx;
+    int16_t ty;
+    uint8_t ticks;
+    uint8_t tick_mod;
+} WarSimHazard;
+
+typedef struct {
+    uint8_t active;
+    uint8_t owner;
+    int16_t tx;
+    int16_t ty;
+    uint16_t ticks;
+} WarSimVision;
+
+typedef struct {
+    int32_t px;
+    int32_t py;
+    int16_t tx;
+    int16_t ty;
+    int16_t dest_x;
+    int16_t dest_y;
+    uint16_t hp;
+    uint16_t anim_ip;
+    uint32_t gold;
+    uint16_t carry;
+    uint8_t work_ticks;
+    uint8_t harvest_flags;
+    uint8_t carry_kind;
+    int16_t harvest_x;
+    int16_t harvest_y;
+    uint8_t type;
+    uint8_t owner;
+    uint8_t order;
+    uint8_t facing;
+    uint8_t frame;
+    uint8_t selected;
+    uint8_t coop_selected_mask;
+    uint8_t active;
+    uint8_t under_construction;
+    uint16_t target_ref;
+    uint8_t attack_cooldown;
+    uint8_t last_attacker;
+    uint8_t train_type;
+    uint8_t train_ticks;
+    uint8_t train_total;
+    uint8_t train_queued;
+    uint8_t research_row;
+    uint8_t research_ticks;
+    uint8_t research_total;
+    uint8_t research_queued;
+    uint8_t mana;
+    uint8_t spell_id;
+    uint16_t invis_ticks;
+    uint16_t unholy_ticks;
+    uint16_t corpse_ticks;
+    uint8_t ai_flags;
+} WarSimUnit;
+
+typedef struct {
+    uint32_t rng_state;
+    uint32_t tick;
+    WarTerrain *terrain;
+    const uint16_t *terrain_flags;
+    uint32_t lumber[5];
+    uint8_t upgrades[5][10];
+    uint8_t ai_enabled;
+    uint8_t ai_difficulty;
+    uint8_t ai_player_mask;
+    uint8_t spawn_corpses;
+    uint32_t disabled_train_mask;
+    uint8_t team[5];
+    uint8_t lan_mode;
+    uint16_t ai_retarget_timer;
+    uint16_t ai_wave_timer;
+    uint16_t ai_macro_timer;
+    int16_t ai_attack_x;
+    int16_t ai_attack_y;
+    int16_t ai_home_x[5];
+    int16_t ai_home_y[5];
+    WarSimEffect effects[WAR_SIM_MAX_EFFECTS];
+    WarSimHazard hazards[WAR_SIM_MAX_HAZARDS];
+    WarSimVision visions[WAR_SIM_MAX_VISION];
+    WarSimSoundEvent sound_events[WAR_SIM_MAX_SOUND_EVENTS];
+    int sound_event_count;
+    uint16_t under_attack_cooldown[5];
+    uint16_t dead_men[5];
+    uint16_t dead_buildings[5];
+    uint32_t harvested_gold[5];
+    uint32_t harvested_lumber[5];
+    int count;
+    WarSimUnit units[WAR_SIM_MAX_UNITS];
+    uint16_t selected[4];
+    int selected_count;
+    uint8_t coop_mode;
+    uint8_t local_seat;
+    uint16_t coop_selected[4][4];
+    int coop_selected_count[4];
+} WarSim;
+
+int war_sim_is_building(const WarSimUnit *unit);
+int war_sim_is_caster(uint8_t type);
+void war_sim_unit_footprint(uint8_t type, int *width, int *height);
+uint16_t war_sim_unit_max_hp(uint8_t type);
+uint16_t war_sim_unit_damage(const WarSim *sim, const WarSimUnit *unit);
+uint8_t war_sim_unit_range(uint8_t type);
+uint8_t war_sim_spell_mana_cost(uint8_t spell_id);
+uint8_t war_sim_spell_research_row(uint8_t spell_id);
+int war_sim_spell_is_targeted(uint8_t spell_id);
+int war_sim_spell_targets_unit(uint8_t spell_id);
+int war_sim_can_cast_spell(const WarSim *sim, const WarSimUnit *unit,
+                           uint8_t spell_id);
+void war_sim_init(WarSim *sim, uint32_t seed);
+int war_sim_are_allies(const WarSim *sim, uint8_t owner_a, uint8_t owner_b);
+void war_sim_set_ai_enabled(WarSim *sim, int enabled);
+void war_sim_set_difficulty(WarSim *sim, uint8_t difficulty);
+double war_sim_speed_hz(int speed);
+void war_sim_bind_terrain(WarSim *sim, WarTerrain *terrain);
+int war_sim_load_units(WarSim *sim, const WarScenarioUnits *scenario);
+int war_sim_place_custom_unit(WarSim *sim, int anchor_tx, int anchor_ty,
+                              uint8_t type, uint8_t owner);
+int32_t war_sim_random(WarSim *sim, int id);
+uint16_t war_sim_sync_id(const WarSim *sim);
+uint32_t war_sim_player_gold(const WarSim *sim, uint8_t owner);
+int war_sim_add_player_gold(WarSim *sim, uint8_t owner, uint32_t amount);
+uint32_t war_sim_player_lumber(const WarSim *sim, uint8_t owner);
+uint32_t war_sim_gold_cost(uint8_t type);
+uint32_t war_sim_lumber_cost(uint8_t type);
+uint32_t war_sim_research_gold_cost(const WarSim *sim, uint8_t owner,
+                                    uint8_t row);
+int war_sim_player_food(const WarSim *sim, uint8_t owner);
+int war_sim_player_used_food(const WarSim *sim, uint8_t owner);
+int war_sim_has_building(const WarSim *sim, uint8_t owner, uint8_t type_a,
+                         uint8_t type_b);
+int war_sim_can_train_type(const WarSim *sim, uint8_t owner, uint8_t type);
+int war_sim_can_build_type(const WarSim *sim, uint8_t owner, uint8_t type);
+int war_sim_can_place_building(const WarSim *sim, uint8_t type, int x, int y);
+int war_sim_can_place_building_for(const WarSim *sim, uint8_t type, int x,
+                                   int y, const WarSimUnit *ignore_unit);
+void war_sim_select(WarSim *sim, const uint16_t *indices, int count);
+void war_sim_select_for(WarSim *sim, uint8_t seat, const uint16_t *indices,
+                        int count);
+void war_sim_order(WarSim *sim, int16_t x, int16_t y, uint16_t target_ref,
+                   uint8_t order);
+void war_sim_order_for(WarSim *sim, uint8_t seat, int16_t x, int16_t y,
+                       uint16_t target_ref, uint8_t order);
+uint32_t war_sim_checksum(const WarSim *sim);
+int war_sim_unit_train(WarSim *sim, WarSimUnit *building, uint8_t train_type);
+int war_sim_unit_research(WarSim *sim, WarSimUnit *building, uint8_t row);
+int war_sim_unit_build(WarSim *sim, WarSimUnit *worker, uint8_t building_type,
+                       int16_t x, int16_t y);
+int war_sim_unit_cast(WarSim *sim, WarSimUnit *caster, uint8_t spell_id,
+                      int16_t x, int16_t y, uint16_t unit_ref);
+void war_sim_tick(WarSim *sim);
+
+#endif

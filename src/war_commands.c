@@ -1,0 +1,723 @@
+#include "war_commands.h"
+
+#include <string.h>
+
+#define BTN(icon_, key_, kind_, arg_) { (icon_), (key_), (kind_), (arg_) }
+
+static const WarCommandCard human_combat = {
+    3,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x3f, 'A', WAR_COMMAND_ATTACK, 0)}
+};
+
+static const WarCommandCard orc_combat = {
+    3,
+    {BTN(0x22, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x42, 'A', WAR_COMMAND_ATTACK, 0)}
+};
+
+static const WarCommandCard human_worker = {
+    6,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x23, 'R', WAR_COMMAND_REPAIR, 0),
+     BTN(0x24, 'H', WAR_COMMAND_HARVEST, 0),
+     BTN(0x25, 'B', WAR_COMMAND_BUILD, 0x35),
+     BTN(0x26, 'A', WAR_COMMAND_BUILD, 0x36)}
+};
+
+static const WarCommandCard orc_worker = {
+    6,
+    {BTN(0x22, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x23, 'R', WAR_COMMAND_REPAIR, 0),
+     BTN(0x24, 'H', WAR_COMMAND_HARVEST, 0),
+     BTN(0x25, 'B', WAR_COMMAND_BUILD, 0x37),
+     BTN(0x26, 'A', WAR_COMMAND_BUILD, 0x38)}
+};
+
+static const WarCommandCard human_worker_carrying = {
+    6,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x23, 'R', WAR_COMMAND_REPAIR, 0),
+     BTN(0x27, 'T', WAR_COMMAND_RETURN, 0),
+     BTN(0x25, 'B', WAR_COMMAND_BUILD, 0x35),
+     BTN(0x26, 'A', WAR_COMMAND_BUILD, 0x36)}
+};
+
+static const WarCommandCard orc_worker_carrying = {
+    6,
+    {BTN(0x22, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x23, 'R', WAR_COMMAND_REPAIR, 0),
+     BTN(0x27, 'T', WAR_COMMAND_RETURN, 0),
+     BTN(0x25, 'B', WAR_COMMAND_BUILD, 0x37),
+     BTN(0x26, 'A', WAR_COMMAND_BUILD, 0x38)}
+};
+
+static const WarCommandCard human_build_basic = {
+    6,
+    {BTN(0x0e, 'F', WAR_COMMAND_BUILD, 0x20),
+     BTN(0x16, 'L', WAR_COMMAND_BUILD, 0x2a),
+     BTN(0x10, 'B', WAR_COMMAND_BUILD, 0x22),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_build_basic = {
+    6,
+    {BTN(0x0f, 'F', WAR_COMMAND_BUILD, 0x21),
+     BTN(0x17, 'L', WAR_COMMAND_BUILD, 0x2b),
+     BTN(0x11, 'B', WAR_COMMAND_BUILD, 0x23),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_build_advanced = {
+    6,
+    {BTN(0x1a, 'B', WAR_COMMAND_BUILD, 0x2e),
+     BTN(0x1c, 'C', WAR_COMMAND_BUILD, 0x24),
+     BTN(0x18, 'S', WAR_COMMAND_BUILD, 0x2c),
+     BTN(0x12, 'T', WAR_COMMAND_BUILD, 0x26),
+     BTN(0x14, 'H', WAR_COMMAND_BUILD, 0x28),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_build_advanced = {
+    6,
+    {BTN(0x1b, 'B', WAR_COMMAND_BUILD, 0x2f),
+     BTN(0x1d, 'C', WAR_COMMAND_BUILD, 0x25),
+     BTN(0x19, 'K', WAR_COMMAND_BUILD, 0x2d),
+     BTN(0x13, 'T', WAR_COMMAND_BUILD, 0x27),
+     BTN(0x15, 'H', WAR_COMMAND_BUILD, 0x29),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_archer = {
+    3,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x47, 'A', WAR_COMMAND_ATTACK, 0)}
+};
+
+static const WarCommandCard orc_spearman = {
+    3,
+    {BTN(0x22, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x4a, 'A', WAR_COMMAND_ATTACK, 0)}
+};
+
+static const WarCommandCard conjurer = {
+    6,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x3c, 'A', WAR_COMMAND_ATTACK, 0),
+     BTN(0x30, 'T', WAR_COMMAND_SPELL, 0x19),
+     BTN(0x58, 'R', WAR_COMMAND_SPELL, 0x1a),
+     BTN(0x34, 'F', WAR_COMMAND_SPELL, 0x16)}
+};
+
+static const WarCommandCard warlock = {
+    6,
+    {BTN(0x22, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x3e, 'A', WAR_COMMAND_ATTACK, 0),
+     BTN(0x2d, 'R', WAR_COMMAND_SPELL, 0x18),
+     BTN(0x5c, 'C', WAR_COMMAND_SPELL, 0x1b),
+     BTN(0x33, 'D', WAR_COMMAND_SPELL, 0x17)}
+};
+
+static const WarCommandCard cleric = {
+    6,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x3b, 'A', WAR_COMMAND_ATTACK, 0),
+     BTN(0x55, 'H', WAR_COMMAND_SPELL, 0x11),
+     BTN(0x56, 'F', WAR_COMMAND_SPELL, 0x12),
+     BTN(0x57, 'I', WAR_COMMAND_SPELL, 0x13)}
+};
+
+static const WarCommandCard necrolyte = {
+    6,
+    {BTN(0x22, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x3d, 'A', WAR_COMMAND_ATTACK, 0),
+     BTN(0x59, 'R', WAR_COMMAND_SPELL, 0x14),
+     BTN(0x5a, 'D', WAR_COMMAND_SPELL, 0x12),
+     BTN(0x5b, 'U', WAR_COMMAND_SPELL, 0x15)}
+};
+
+static const WarCommandCard noble = {
+    2,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0)}
+};
+
+static const WarCommandCard cancel_only = {
+    6,
+    {BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_barracks = {
+    6,
+    {BTN(0x00, 'F', WAR_COMMAND_TRAIN, 0),
+     BTN(0x0a, 'A', WAR_COMMAND_TRAIN, 8),
+     BTN(0x06, 'T', WAR_COMMAND_TRAIN, 4),
+     BTN(0x08, 'K', WAR_COMMAND_TRAIN, 6),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_barracks = {
+    6,
+    {BTN(0x01, 'U', WAR_COMMAND_TRAIN, 1),
+     BTN(0x0b, 'S', WAR_COMMAND_TRAIN, 9),
+     BTN(0x07, 'T', WAR_COMMAND_TRAIN, 5),
+     BTN(0x09, 'R', WAR_COMMAND_TRAIN, 7),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_town_hall = {
+    4,
+        {BTN(0x04, 'T', WAR_COMMAND_TRAIN, 2),
+         BTN(0x2a, 'R', WAR_COMMAND_ROAD, 0x34),
+         BTN(0x29, 'W', WAR_COMMAND_WALL, 0x35),
+         BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_town_hall = {
+    4,
+        {BTN(0x05, 'T', WAR_COMMAND_TRAIN, 3),
+         BTN(0x2a, 'R', WAR_COMMAND_ROAD, 0x34),
+         BTN(0x29, 'W', WAR_COMMAND_WALL, 0x35),
+         BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_church = {
+    6,
+    {BTN(0x0c, 'T', WAR_COMMAND_TRAIN, 0x0c),
+     BTN(0x55, 'H', WAR_COMMAND_RESEARCH, 6),
+     BTN(0x56, 'F', WAR_COMMAND_RESEARCH, 7),
+     BTN(0x57, 'I', WAR_COMMAND_RESEARCH, 8),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_temple = {
+    6,
+    {BTN(0x0d, 'T', WAR_COMMAND_TRAIN, 0x0d),
+     BTN(0x59, 'R', WAR_COMMAND_RESEARCH, 6),
+     BTN(0x5a, 'D', WAR_COMMAND_RESEARCH, 7),
+     BTN(0x5b, 'U', WAR_COMMAND_RESEARCH, 8),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_tower = {
+    6,
+    {BTN(0x02, 'T', WAR_COMMAND_TRAIN, 0x0a),
+     BTN(0x30, 'M', WAR_COMMAND_RESEARCH, 3),
+     BTN(0x58, 'R', WAR_COMMAND_RESEARCH, 4),
+     BTN(0x34, 'A', WAR_COMMAND_RESEARCH, 5),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_tower = {
+    6,
+    {BTN(0x03, 'T', WAR_COMMAND_TRAIN, 0x0b),
+     BTN(0x2d, 'M', WAR_COMMAND_RESEARCH, 3),
+     BTN(0x5c, 'P', WAR_COMMAND_RESEARCH, 4),
+     BTN(0x33, 'A', WAR_COMMAND_RESEARCH, 5),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_lumber_mill = {
+    6,
+    {BTN(0x48, 'U', WAR_COMMAND_RESEARCH, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_lumber_mill = {
+    6,
+    {BTN(0x4b, 'U', WAR_COMMAND_RESEARCH, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_stable = {
+    6,
+    {BTN(0x4d, 'B', WAR_COMMAND_RESEARCH, 2),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_kennel = {
+    6,
+    {BTN(0x45, 'B', WAR_COMMAND_RESEARCH, 2),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_blacksmith = {
+    6,
+    {BTN(0x40, 'W', WAR_COMMAND_RESEARCH, 1),
+     BTN(0x50, 'H', WAR_COMMAND_RESEARCH, 9),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_blacksmith = {
+    6,
+    {BTN(0x43, 'A', WAR_COMMAND_RESEARCH, 1),
+     BTN(0x53, 'S', WAR_COMMAND_RESEARCH, 9),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard no_commands = {0, {BTN(0, 0, 0, 0)}};
+
+const WarCommandCard *war_command_card(uint8_t type, uint8_t owner,
+                                        int building, int race)
+{
+    const WarCommandCard *combat = race ? &orc_combat : &human_combat;
+
+    (void)owner;
+    (void)building;
+    switch (type) {
+        case 0x35:
+            return &human_build_basic;
+        case 0x36:
+            return &human_build_advanced;
+        case 0x37:
+            return &orc_build_basic;
+        case 0x38:
+            return &orc_build_advanced;
+        default:
+            break;
+    }
+    if (!building) {
+        switch (type) {
+            case 0x02:
+            case 0x03:
+                return race ? &orc_worker : &human_worker;
+            case 0x08:
+                return &human_archer;
+            case 0x09:
+                return &orc_spearman;
+            case 0x0a:
+                return &conjurer;
+            case 0x0b:
+                return &warlock;
+            case 0x0c:
+                return &cleric;
+            case 0x0d:
+                return &necrolyte;
+            case 0x0e:
+            case 0x10:
+            case 0x32:
+            case 0x33:
+            case 0x34:
+                return &no_commands;
+            case 0x11:
+            case 0x12:
+                return &noble;
+            default:
+                return combat;
+        }
+    }
+    switch (type) {
+        case 0x20:
+        case 0x21:
+            return &cancel_only;
+        case 0x22:
+            return &human_barracks;
+        case 0x23:
+            return &orc_barracks;
+        case 0x24:
+            return &human_church;
+        case 0x25:
+            return &orc_temple;
+        case 0x26:
+            return &human_tower;
+        case 0x27:
+            return &orc_tower;
+        case 0x28:
+        case 0x30:
+            return &human_town_hall;
+        case 0x29:
+        case 0x31:
+            return &orc_town_hall;
+        case 0x2a:
+            return &human_lumber_mill;
+        case 0x2b:
+            return &orc_lumber_mill;
+        case 0x2c:
+            return &human_stable;
+        case 0x2d:
+            return &orc_kennel;
+        case 0x2e:
+            return &human_blacksmith;
+        case 0x2f:
+            return &orc_blacksmith;
+        default:
+            return &no_commands;
+    }
+}
+
+const WarCommandCard *war_command_worker_carrying_card(int race)
+{
+    return race ? &orc_worker_carrying : &human_worker_carrying;
+}
+
+const char *war_command_label(uint8_t kind)
+{
+    switch (kind) {
+        case WAR_COMMAND_MOVE:
+            return "MOVE";
+        case WAR_COMMAND_STOP:
+            return "STOP";
+        case WAR_COMMAND_ATTACK:
+            return "ATK";
+        case WAR_COMMAND_HARVEST:
+            return "HARV";
+        case WAR_COMMAND_RETURN:
+            return "RET";
+        case WAR_COMMAND_REPAIR:
+            return "RPR";
+        case WAR_COMMAND_BUILD:
+            return "BUILD";
+        case WAR_COMMAND_ADVANCED:
+            return "ADV";
+        case WAR_COMMAND_TRAIN:
+            return "TRAIN";
+        case WAR_COMMAND_RESEARCH:
+            return "RSCH";
+        case WAR_COMMAND_SPELL:
+            return "SPELL";
+        case WAR_COMMAND_CANCEL:
+            return "CANC";
+        case WAR_COMMAND_ROAD:
+            return "ROAD";
+        case WAR_COMMAND_WALL:
+            return "WALL";
+        default:
+            return "NONE";
+    }
+}
+
+const char *war_command_label_text(uint8_t kind)
+{
+    switch (kind) {
+        case WAR_COMMAND_MOVE:
+            return "@1m@2ove";
+        case WAR_COMMAND_STOP:
+            return "@1s@2top";
+        case WAR_COMMAND_ATTACK:
+            return "@1a@2ttack";
+        case WAR_COMMAND_HARVEST:
+            return "@1h@2arvest";
+        case WAR_COMMAND_RETURN:
+            return "@1r@2eturn";
+        case WAR_COMMAND_REPAIR:
+            return "@1r@2epair";
+        case WAR_COMMAND_BUILD:
+            return "@1b@2uild";
+        case WAR_COMMAND_ADVANCED:
+            return "@1a@2dvanced";
+        case WAR_COMMAND_TRAIN:
+            return "@1t@2rain";
+        case WAR_COMMAND_RESEARCH:
+            return "@1r@2esearch";
+        case WAR_COMMAND_SPELL:
+            return "@1s@2pell";
+        case WAR_COMMAND_CANCEL:
+            return "@1c@2ancel";
+        case WAR_COMMAND_ROAD:
+            return "@1r@2oad";
+        case WAR_COMMAND_WALL:
+            return "@1w@2all";
+        default:
+            return "";
+    }
+}
+
+const char *war_command_button_help_text(const WarCommandButton *button)
+{
+    if (!button) {
+        return "";
+    }
+    switch (button->kind) {
+        case WAR_COMMAND_HARVEST:
+            return "@1h@2arvest lumber/mine gold";
+        case WAR_COMMAND_RETURN:
+            return "return goods to @1t@2own hall";
+        case WAR_COMMAND_BUILD:
+            switch (button->arg) {
+                case 0x35:
+                case 0x37:
+                    return "build @1b@2asic structure";
+                case 0x36:
+                case 0x38:
+                    return "build @1a@2dvanced structure";
+                case 0x20:
+                case 0x21:
+                    return "build @1f@2arm";
+                case 0x22:
+                case 0x23:
+                    return "build @1b@2arracks";
+                case 0x24:
+                    return "build ch@1u@2rch";
+                case 0x25:
+                    return "build t@1e@2mple";
+                case 0x26:
+                case 0x27:
+                    return "build @1t@2ower";
+                case 0x28:
+                case 0x29:
+                    return "rebuild the town @1h@2all";
+                case 0x2a:
+                case 0x2b:
+                    return "build @1l@2umber mill";
+                case 0x2c:
+                    return "build @1s@2table";
+                case 0x2d:
+                    return "build @1k@2ennel";
+                case 0x2e:
+                case 0x2f:
+                    return "build @1b@2lacksmith";
+                default:
+                    return "@1b@2uild";
+            }
+        case WAR_COMMAND_TRAIN:
+            switch (button->arg) {
+                case 0:
+                    return "train @1f@2ootman";
+                case 1:
+                    return "train gr@1u@2nt";
+                case 2:
+                    return "train @1p@2easant";
+                case 3:
+                    return "train @1p@2eon";
+                case 4:
+                case 5:
+                    return "build ca@1t@2apult";
+                case 6:
+                    return "train @1k@2night";
+                case 7:
+                    return "train @1r@2aider";
+                case 8:
+                    return "train @1a@2rcher";
+                case 9:
+                    return "train @1s@2pearman";
+                case 0x0a:
+                    return "@1t@2rain conjurer";
+                case 0x0b:
+                    return "@1t@2rain warlock";
+                case 0x0c:
+                    return "@1t@2rain cleric";
+                case 0x0d:
+                    return "@1t@2rain necrolyte";
+                default:
+                    return "@1t@2rain";
+            }
+        case WAR_COMMAND_ROAD:
+            return "build @1r@2oad";
+        case WAR_COMMAND_WALL:
+            return "build @1w@2all";
+        case WAR_COMMAND_CANCEL:
+            return "@1ESC@2 - cancel";
+        case WAR_COMMAND_SPELL:
+            switch (button->arg) {
+                case 0x11:
+                    return "@1h@2ealing";
+                case 0x12:
+                    return "@1f@2ar seeing";
+                case 0x13:
+                    return "@1i@2nvisibility";
+                case 0x14:
+                    return "@1r@2aise dead";
+                case 0x15:
+                    return "@1u@2nholy armor";
+                case 0x16:
+                    return "summon sc@1o@2rpions";
+                case 0x17:
+                    return "@1d@2ark vision";
+                case 0x18:
+                    return "summon spide@1r@2s";
+                case 0x19:
+                    return "summon @1w@2ater elemental";
+                case 0x1a:
+                    return "@1r@2ain of fire";
+                case 0x1b:
+                    return "cloud of @1p@2oison";
+                default:
+                    return "@1s@2pell";
+            }
+        case WAR_COMMAND_RESEARCH:
+            switch (button->arg) {
+                case 0:
+                    return "@1u@2pgrade ranged strength";
+                case 1:
+                    return "upgrade melee strength";
+                case 2:
+                    return "@1b@2reed faster mounts";
+                case 3:
+                    return "research @1m@2inor summoning";
+                case 4:
+                    return "research @1r@2ain of fire";
+                case 5:
+                    return "research m@1a@2jor summoning";
+                case 6:
+                    return "research @1h@2ealing";
+                case 7:
+                    return "research @1f@2ar seeing";
+                case 8:
+                    return "research @1i@2nvisibility";
+                case 9:
+                    return "upgrade @1s@2hield strength";
+                default:
+                    return "@1r@2esearch";
+            }
+        default:
+            return war_command_label_text(button->kind);
+    }
+}
+
+int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
+                                 int command_menu,
+                                 const WarCommandButton *button)
+{
+    if (!button || button->kind == WAR_COMMAND_NONE) {
+        return 0;
+    }
+    if (!unit) {
+        return 1;
+    }
+    if (command_menu != 0) {
+        if (button->kind == WAR_COMMAND_CANCEL) {
+            return 1;
+        }
+        if (button->kind == WAR_COMMAND_BUILD) {
+            return war_sim_can_build_type(sim, unit->owner, button->arg);
+        }
+        return 1;
+    }
+    if (war_sim_is_building(unit)) {
+        if (unit->under_construction || unit->train_queued ||
+            unit->research_queued) {
+            return button->kind == WAR_COMMAND_CANCEL;
+        }
+        if (button->kind == WAR_COMMAND_CANCEL) {
+            return 0;
+        }
+        if (button->kind == WAR_COMMAND_TRAIN) {
+            return war_sim_can_train_type(sim, unit->owner, button->arg);
+        }
+        if (button->kind == WAR_COMMAND_RESEARCH) {
+            uint8_t cap = (button->arg >= 3 && button->arg <= 8) ? 1 : 2;
+
+            if (!sim || unit->owner >= 5 || button->arg >= 10) {
+                return 0;
+            }
+            return sim->upgrades[unit->owner][button->arg] < cap;
+        }
+        return 1;
+    }
+    if (button->kind == WAR_COMMAND_BUILD &&
+        (button->arg == 0x36 || button->arg == 0x38)) {
+        return war_sim_can_build_type(sim, unit->owner, 0x24) ||
+               war_sim_can_build_type(sim, unit->owner, 0x26) ||
+               war_sim_can_build_type(sim, unit->owner, 0x28) ||
+               war_sim_can_build_type(sim, unit->owner, 0x2c) ||
+               war_sim_can_build_type(sim, unit->owner, 0x2e);
+    }
+    if (button->kind == WAR_COMMAND_SPELL) {
+        return war_sim_can_cast_spell(sim, unit, button->arg);
+    }
+    if (button->kind == WAR_COMMAND_CANCEL) {
+        return 0;
+    }
+    return 1;
+}
+
+SDL_Rect war_command_slot_rect(int slot)
+{
+    static const int slot_x[WAR_COMMAND_SLOT_COUNT] = {2, 36, 2, 36, 2, 36};
+    static const int slot_y[WAR_COMMAND_SLOT_COUNT] = {
+        116, 116, 139, 139, 162, 162
+    };
+    SDL_Rect rect = {0, 0, 0, 0};
+
+    if (slot < 0 || slot >= WAR_COMMAND_SLOT_COUNT) {
+        return rect;
+    }
+    rect.x = slot_x[slot] * WAR_COMMAND_SCALE;
+    rect.y = slot_y[slot] * WAR_COMMAND_SCALE;
+    rect.w = WAR_COMMAND_ICON_W * WAR_COMMAND_SCALE;
+    rect.h = WAR_COMMAND_ICON_H * WAR_COMMAND_SCALE;
+    return rect;
+}
+
+int war_command_slot_at(int x, int y)
+{
+    for (int slot = 0; slot < WAR_COMMAND_SLOT_COUNT; slot++) {
+        SDL_Rect rect = war_command_slot_rect(slot);
+
+        if (x >= rect.x && x < rect.x + rect.w &&
+            y >= rect.y && y < rect.y + rect.h) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+int war_command_hotkey_slot(const WarCommandCard *card, int key)
+{
+    if (!card || key == 0) {
+        return -1;
+    }
+    for (int slot = 0; slot < card->count; slot++) {
+        int expected = card->buttons[slot].key;
+
+        if (expected >= 'a' && expected <= 'z') {
+            expected -= 'a' - 'A';
+        }
+        if (key >= 'a' && key <= 'z') {
+            key -= 'a' - 'A';
+        }
+        if (expected == key) {
+            return slot;
+        }
+    }
+    return -1;
+}

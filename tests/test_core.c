@@ -1,0 +1,4823 @@
+#define SDL_MAIN_HANDLED
+#include <stdio.h>
+#include <string.h>
+
+#include "war_archive.h"
+#include "war_ai.h"
+#include "war_audio.h"
+#include "war_commands.h"
+#include "war_controls.h"
+#include "war_dialog.h"
+#include "war_font.h"
+#include "war_fog.h"
+#include "war_gameplay_hud.h"
+#include "war_gameplay_selection.h"
+#include "war_gameplay_units.h"
+#include "war_graphics.h"
+#include "war_input.h"
+#include "war_hud.h"
+#include "war_mission.h"
+#include "war_music.h"
+#include "war_packet.h"
+#include "war_render.h"
+#include "war_save.h"
+#include "war_score.h"
+#include "war_session.h"
+#include "war_settings.h"
+#include "war_slot.h"
+#include "war_sim.h"
+
+static int check(int condition, const char *message)
+{
+    if (!condition) {
+        fprintf(stderr, "FAIL: %s\n", message);
+        return 0;
+    }
+    return 1;
+}
+
+int main(int argc, char **argv)
+{
+    static const int expected_rng[4] = {5470, 22030, 16144, 7932};
+    WarSim sim;
+    WarPacketState packets;
+    WarScenarioUnits scenario;
+    uint16_t selection[1];
+    int i;
+
+    SDL_Init(SDL_INIT_EVENTS);
+    {
+        WarInput input;
+        SDL_Event motion;
+        SDL_Event down;
+        SDL_Event up;
+        SDL_Event f10;
+        SDL_Event ctrl_down;
+        SDL_Event ctrl_up;
+        SDL_Event shift_down;
+        SDL_Event shift_up;
+        SDL_Event wheel;
+
+        memset(&input, 0, sizeof(input));
+        memset(&motion, 0, sizeof(motion));
+        memset(&down, 0, sizeof(down));
+        memset(&up, 0, sizeof(up));
+        memset(&f10, 0, sizeof(f10));
+        memset(&ctrl_down, 0, sizeof(ctrl_down));
+        memset(&ctrl_up, 0, sizeof(ctrl_up));
+        memset(&shift_down, 0, sizeof(shift_down));
+        memset(&shift_up, 0, sizeof(shift_up));
+        memset(&wheel, 0, sizeof(wheel));
+        motion.type = SDL_MOUSEMOTION;
+        motion.motion.x = 321;
+        motion.motion.y = 210;
+        down.type = SDL_MOUSEBUTTONDOWN;
+        down.button.button = SDL_BUTTON_LEFT;
+        down.button.x = 104;
+        down.button.y = 255;
+        up.type = SDL_MOUSEBUTTONUP;
+        up.button.button = SDL_BUTTON_LEFT;
+        up.button.x = 104;
+        up.button.y = 255;
+        f10.type = SDL_KEYDOWN;
+        f10.key.keysym.sym = SDLK_F10;
+        ctrl_down.type = SDL_KEYDOWN;
+        ctrl_down.key.keysym.sym = SDLK_LCTRL;
+        ctrl_up.type = SDL_KEYUP;
+        ctrl_up.key.keysym.sym = SDLK_LCTRL;
+        shift_down.type = SDL_KEYDOWN;
+        shift_down.key.keysym.sym = SDLK_LSHIFT;
+        shift_up.type = SDL_KEYUP;
+        shift_up.key.keysym.sym = SDLK_LSHIFT;
+        wheel.type = SDL_MOUSEWHEEL;
+        wheel.wheel.y = -2;
+        if (!SDL_PushEvent(&motion) || !SDL_PushEvent(&down) ||
+            !SDL_PushEvent(&f10)) {
+            fprintf(stderr, "FAIL: push input events\n");
+            return 1;
+        }
+        war_input_begin(&input);
+        war_input_pump(&input);
+        if (!check(input.click && input.mouse_held && input.mouse_x == 104 &&
+                       input.mouse_y == 255,
+                   "mouse click uses button coordinates and holds drag")) {
+            return 1;
+        }
+        if (!check(input.pause_key && input.key == 0,
+                   "F10 sets pause key without text key")) {
+            return 1;
+        }
+        if (!SDL_PushEvent(&up)) {
+            fprintf(stderr, "FAIL: push mouse up event\n");
+            return 1;
+        }
+        war_input_begin(&input);
+        war_input_pump(&input);
+        if (!check(!input.mouse_held, "mouse up releases drag")) {
+            return 1;
+        }
+        if (!SDL_PushEvent(&ctrl_down)) {
+            fprintf(stderr, "FAIL: push ctrl down event\n");
+            return 1;
+        }
+        war_input_begin(&input);
+        war_input_pump(&input);
+        if (!check(input.ctrl_held && input.ctrl_latched,
+                   "ctrl down latches modifier")) {
+            return 1;
+        }
+        {
+            SDL_Event focus_lost;
+
+            memset(&focus_lost, 0, sizeof(focus_lost));
+            focus_lost.type = SDL_WINDOWEVENT;
+            focus_lost.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+            if (!SDL_PushEvent(&focus_lost)) {
+                fprintf(stderr, "FAIL: push focus lost event\n");
+                return 1;
+            }
+            war_input_begin(&input);
+            war_input_pump(&input);
+            if (!check(!input.ctrl_held && !input.ctrl_latched &&
+                           !input.shift_held && !input.shift_latched &&
+                           !input.mouse_held,
+                       "focus lost clears latched modifiers")) {
+                return 1;
+            }
+        }
+        if (!SDL_PushEvent(&ctrl_up)) {
+            fprintf(stderr, "FAIL: push ctrl up event\n");
+            return 1;
+        }
+        war_input_begin(&input);
+        war_input_pump(&input);
+        if (!check(!input.ctrl_held && !input.ctrl_latched,
+                   "ctrl up clears modifier")) {
+            return 1;
+        }
+        if (!SDL_PushEvent(&shift_down)) {
+            fprintf(stderr, "FAIL: push shift down event\n");
+            return 1;
+        }
+        war_input_begin(&input);
+        war_input_pump(&input);
+        if (!check(input.shift_held && input.shift_latched,
+                   "shift down latches modifier")) {
+            return 1;
+        }
+        if (!SDL_PushEvent(&shift_up)) {
+            fprintf(stderr, "FAIL: push shift up event\n");
+            return 1;
+        }
+        war_input_begin(&input);
+        war_input_pump(&input);
+        if (!check(!input.shift_held && !input.shift_latched,
+                   "shift up clears modifier")) {
+            return 1;
+        }
+        if (!SDL_PushEvent(&wheel)) {
+            fprintf(stderr, "FAIL: push wheel event\n");
+            return 1;
+        }
+        war_input_begin(&input);
+        war_input_pump(&input);
+        if (!check(input.scroll_dy == 2, "mouse wheel scrolls map up")) {
+            return 1;
+        }
+        {
+            SDL_Event f12;
+
+            memset(&f12, 0, sizeof(f12));
+            f12.type = SDL_KEYDOWN;
+            f12.key.keysym.sym = SDLK_F12;
+            if (!SDL_PushEvent(&f12)) {
+                fprintf(stderr, "FAIL: push f12 event\n");
+                return 1;
+            }
+            war_input_begin(&input);
+            war_input_pump(&input);
+            if (!check(input.debug_key == 1, "f12 sets debug menu key")) {
+                return 1;
+            }
+        }
+        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    }
+
+    memset(&scenario, 0, sizeof(scenario));
+    scenario.count = 2;
+    scenario.units[0].px = 16;
+    scenario.units[0].py = 16;
+    scenario.units[0].type = 1;
+    scenario.units[0].owner = 0;
+    scenario.units[1].px = 64;
+    scenario.units[1].py = 64;
+    scenario.units[1].type = 0;
+    scenario.units[1].owner = 1;
+
+    war_sim_init(&sim, 0x12345678u);
+    for (i = 0; i < 4; i++) {
+        if (!check(war_sim_random(&sim, 0) == expected_rng[i], "rng sequence")) {
+            return 1;
+        }
+    }
+    if (!check(war_sim_sync_id(&sim) != 0, "nonzero sync id")) {
+        return 1;
+    }
+
+    war_sim_init(&sim, 0x12345678u);
+    if (!check(war_sim_sync_id(&sim) == 17484, "sync id hash")) {
+        return 1;
+    }
+    if (!check(war_sim_load_units(&sim, &scenario) == 2, "unit load")) {
+        return 1;
+    }
+
+    war_packet_init(&packets);
+    selection[0] = 0;
+    if (!check(war_packet_enqueue_selection(&packets, selection, 1), "selection enqueue")) {
+        return 1;
+    }
+    if (!check(war_packet_enqueue_order(&packets, 10, 10, 0, WAR_ORDER_MOVE),
+               "order enqueue")) {
+        return 1;
+    }
+    if (!check(war_packet_tick(&packets, &sim, 0) == 2, "packet dispatch count")) {
+        return 1;
+    }
+    if (!check(sim.selected_count == 1 && sim.selected[0] == 0, "selection dispatch")) {
+        return 1;
+    }
+    if (!check(sim.units[0].order == WAR_ORDER_MOVE, "order dispatch")) {
+        return 1;
+    }
+    {
+        uint8_t raw_data[10] = {WAR_PACKET_ORDER, 7, 0, 11, 0, 12, 0,
+                                0, 0, WAR_ORDER_STOP};
+        WarPacket taken;
+
+        if (!check(war_packet_enqueue_raw(&packets, raw_data, sizeof(raw_data)),
+                   "raw enqueue") ||
+            !check(war_packet_take(&packets, &taken), "packet take") ||
+            !check(taken.size == sizeof(raw_data) && taken.data[3] == 11 &&
+                   taken.data[9] == WAR_ORDER_STOP, "raw packet roundtrip")) {
+            return 1;
+        }
+    }
+    {
+        WarPacketState economy;
+        WarPacket taken;
+
+        war_packet_init(&economy);
+        if (!check(war_packet_enqueue_order(&economy, 14, 10, 0,
+                                            WAR_ORDER_HARVEST) &&
+                   war_packet_take(&economy, &taken) && taken.size == 10 &&
+                   taken.data[9] == WAR_ORDER_HARVEST,
+                   "harvest packet roundtrip")) {
+            return 1;
+        }
+        if (!check(war_packet_enqueue_order(&economy, 18, 10, 0,
+                                            WAR_ORDER_RETURN) &&
+                   war_packet_take(&economy, &taken) && taken.size == 10 &&
+                   taken.data[9] == WAR_ORDER_RETURN,
+                   "return packet roundtrip")) {
+            return 1;
+        }
+    }
+
+    {
+        WarPacketState sync;
+        uint8_t raw[7] = {WAR_PACKET_SAVE_ACK, 1, 0,
+                          0x78, 0x56, 0x34, 0x12};
+
+        war_packet_init(&sync);
+        war_packet_enqueue_save_ready(&sync, 0x12345678u);
+        if (!check(war_packet_tick(&sync, NULL, 1) == 1 &&
+                   sync.save_ready_count == 1 &&
+                   sync.save_ready_checksum == 0x12345678u,
+                   "save ready packet")) {
+            return 1;
+        }
+        if (!check(war_packet_enqueue_raw(&sync, raw, sizeof(raw)) &&
+                   war_packet_tick(&sync, NULL, 1) == 1 &&
+                   sync.save_ack_count == 1 &&
+                   sync.save_ack_checksum == 0x12345678u,
+                   "save ack packet")) {
+            return 1;
+        }
+    }
+
+    for (i = 0; i < 200; i++) {
+        war_sim_tick(&sim);
+    }
+    {
+        WarPacketState sync;
+
+        war_packet_init(&sync);
+        war_packet_enqueue_idle(&sync, 100);
+        war_packet_enqueue_idle(&sync, 200);
+        war_packet_tick(&sync, NULL, 0);
+        if (!check(sync.sync_error, "sync mismatch detected")) {
+            return 1;
+        }
+    }
+
+    if (!check(sim.units[0].px == 160 && sim.units[0].py == 160,
+               "unit reached destination")) {
+        return 1;
+    }
+    if (!check(sim.units[0].order == WAR_ORDER_IDLE, "unit stopped after move")) {
+        return 1;
+    }
+    if (!check(sim.units[1].px == 64 && sim.units[1].py == 64,
+               "unselected unit unchanged")) {
+        return 1;
+    }
+
+    {
+        WarSim attack;
+        uint16_t selected = 0;
+
+        war_sim_init(&attack, 1);
+        attack.count = 2;
+        attack.units[0].active = 1;
+        attack.units[0].px = 0;
+        attack.units[0].py = 0;
+        attack.units[0].tx = 0;
+        attack.units[0].ty = 0;
+        attack.units[0].hp = 500;
+        attack.units[1].active = 1;
+        attack.units[1].px = 16;
+        attack.units[1].py = 0;
+        attack.units[1].tx = 1;
+        attack.units[1].ty = 0;
+        attack.units[1].hp = 20;
+        war_sim_select(&attack, &selected, 1);
+        war_sim_order(&attack, 1, 0, 2, WAR_ORDER_ATTACK);
+        for (i = 0; i < 800; i++) {
+            war_sim_tick(&attack);
+        }
+        if (!check(!attack.units[1].active && attack.units[0].order == WAR_ORDER_IDLE,
+                    "attack killed target")) {
+            return 1;
+        }
+    }
+
+    {
+        WarSim buildings;
+        uint16_t selected = 0;
+
+        war_sim_init(&buildings, 1);
+        buildings.count = 2;
+        buildings.units[0].active = 1;
+        buildings.units[0].owner = 0;
+        buildings.units[0].type = 0x28;
+        buildings.units[0].px = 64;
+        buildings.units[0].py = 64;
+        buildings.units[0].tx = 4;
+        buildings.units[0].ty = 4;
+        buildings.units[0].hp = 500;
+        buildings.units[1].active = 1;
+        buildings.units[1].owner = 2;
+        buildings.units[1].px = 80;
+        buildings.units[1].py = 64;
+        buildings.units[1].tx = 5;
+        buildings.units[1].ty = 4;
+        buildings.units[1].hp = 20;
+        war_sim_select(&buildings, &selected, 1);
+        war_sim_order(&buildings, 10, 10, 0, WAR_ORDER_MOVE);
+        for (i = 0; i < 50; i++) {
+            war_sim_tick(&buildings);
+        }
+        if (!check(buildings.units[0].px == 64 && buildings.units[0].py == 64 &&
+                       buildings.units[0].order == WAR_ORDER_IDLE,
+                   "building ignores move order")) {
+            return 1;
+        }
+        war_sim_order(&buildings, 5, 4, 2, WAR_ORDER_ATTACK);
+        for (i = 0; i < 800; i++) {
+            war_sim_tick(&buildings);
+        }
+        if (!check(!buildings.units[1].active &&
+                       buildings.units[0].px == 64 &&
+                       buildings.units[0].py == 64,
+                    "building attacks without chasing")) {
+            return 1;
+        }
+    }
+
+    {
+        WarSim around;
+        uint16_t selected = 0;
+        int max_py = 0;
+
+        war_sim_init(&around, 1);
+        around.count = 2;
+        around.units[0].active = 1;
+        around.units[0].owner = 0;
+        around.units[0].type = 3;
+        around.units[0].px = 0;
+        around.units[0].py = 0;
+        around.units[0].tx = 0;
+        around.units[0].ty = 0;
+        around.units[0].hp = 500;
+        around.units[1].active = 1;
+        around.units[1].owner = 2;
+        around.units[1].type = 0x28;
+        around.units[1].px = 80;
+        around.units[1].py = 0;
+        around.units[1].tx = 5;
+        around.units[1].ty = 0;
+        around.units[1].hp = 500;
+        war_sim_select(&around, &selected, 1);
+        war_sim_order(&around, 10, 0, 0, WAR_ORDER_MOVE);
+        for (i = 0; i < 400; i++) {
+            war_sim_tick(&around);
+            if (around.units[0].py > max_py) {
+                max_py = around.units[0].py;
+            }
+        }
+        if (!check(around.units[0].px == 160 && around.units[0].py == 0 &&
+                        max_py >= 32,
+                    "unit walks around building footprint")) {
+            return 1;
+        }
+    }
+
+    {
+        WarSim terrain_sim;
+        uint16_t flags[WAR_MAP_TILES];
+        uint16_t selected = 0;
+        int max_py = 0;
+
+        memset(flags, 0, sizeof(flags));
+        flags[2 * WAR_MAP_SIZE + 2] = 0x03cc;
+        war_sim_init(&terrain_sim, 1);
+        terrain_sim.terrain_flags = flags;
+        terrain_sim.count = 1;
+        terrain_sim.units[0].active = 1;
+        terrain_sim.units[0].owner = 0;
+        terrain_sim.units[0].type = 3;
+        terrain_sim.units[0].px = 0;
+        terrain_sim.units[0].py = 0;
+        terrain_sim.units[0].tx = 0;
+        terrain_sim.units[0].ty = 0;
+        terrain_sim.units[0].hp = 500;
+        war_sim_select(&terrain_sim, &selected, 1);
+        war_sim_order(&terrain_sim, 4, 2, 0, WAR_ORDER_MOVE);
+        for (i = 0; i < 400; i++) {
+            war_sim_tick(&terrain_sim);
+            if (terrain_sim.units[0].py > max_py) {
+                max_py = terrain_sim.units[0].py;
+            }
+        }
+        if (!check(terrain_sim.units[0].tx == 4 && terrain_sim.units[0].ty == 2 &&
+                        max_py >= 16,
+                    "unit walks around blocked terrain flag")) {
+            return 1;
+        }
+    }
+
+    {
+        WarSim mission_sim;
+        WarMission mission;
+
+        war_sim_init(&mission_sim, 1);
+        mission_sim.count = 2;
+        mission_sim.units[0].active = 1;
+        mission_sim.units[0].owner = 0;
+        mission_sim.units[1].active = 1;
+        mission_sim.units[1].owner = 2;
+        war_mission_init(&mission, WAR_OBJECTIVE_ELIMINATION, 0, 500);
+        if (!check(war_mission_check(&mission, &mission_sim) == WAR_MISSION_NONE,
+                   "mission pending") ||
+            !check(war_mission_tick(&mission, &mission_sim) == WAR_MISSION_NONE,
+                   "mission first poll pending")) {
+            return 1;
+        }
+        mission_sim.units[1].active = 0;
+        if (!check(war_mission_check(&mission, &mission_sim) == WAR_MISSION_VICTORY,
+                   "mission victory")) {
+            return 1;
+        }
+        war_mission_init(&mission, WAR_OBJECTIVE_ELIMINATION, 0, 500);
+        mission_sim.units[1].active = 1;
+        mission_sim.units[0].active = 0;
+        mission_sim.units[1].active = 1;
+        if (!check(war_mission_check(&mission, &mission_sim) == WAR_MISSION_DEFEAT,
+                   "mission defeat")) {
+            return 1;
+        }
+        mission_sim.units[0].active = 1;
+        mission_sim.units[1].owner = 1;
+        mission_sim.units[1].active = 1;
+        war_mission_init(&mission, 0x0042u, 0, 500);
+        if (!check(war_mission_check(&mission, &mission_sim) == WAR_MISSION_NONE,
+                   "mission 2 owner 1 enemy blocks premature victory")) {
+            return 1;
+        }
+        mission_sim.units[1].active = 0;
+        if (!check(war_mission_check(&mission, &mission_sim) == WAR_MISSION_VICTORY,
+                   "mission 2 victory after owner 1 defeated")) {
+            return 1;
+        }
+        {
+            char war_path[1024];
+            unsigned char *war;
+            size_t war_size = 0;
+            WarSession m2;
+            int enemies_found = 0;
+            int idx;
+
+            snprintf(war_path, sizeof(war_path), "%s\\DATA\\DATA.WAR", argv[1]);
+            war = war_read_file(war_path, &war_size);
+            if (!check(war != NULL &&
+                           war_session_init(&m2, war, war_size, 0x7au, 0, 0),
+                       "mission 2 session init")) {
+                free(war);
+                return 1;
+            }
+            for (idx = 0; idx < m2.sim.count; idx++) {
+                if (m2.sim.units[idx].active && m2.sim.units[idx].owner == 1) {
+                    enemies_found++;
+                }
+            }
+            war_session_frame(&m2);
+            fprintf(stderr, "m2 check: count=%d enemies=%d obj=%04x res=%u\n",
+                    m2.sim.count, enemies_found, m2.mission.objectives,
+                    m2.mission.result);
+            if (!check(enemies_found > 0 &&
+                           m2.mission.result == WAR_MISSION_NONE,
+                       "mission 2 does not auto-win on tick 1")) {
+                war_session_shutdown(&m2);
+                free(war);
+                return 1;
+            }
+            war_session_shutdown(&m2);
+            free(war);
+        }
+    }
+
+    {
+        WarScore score;
+        int i;
+
+        war_score_init(&score, 0x77);
+        if (!check(score.player[0] == 300 && score.pool == 2500 &&
+                   score.cap == 1800 && score.rate == 50, "score init")) {
+            return 1;
+        }
+        for (i = 0; i < 10; i++) {
+            war_score_tick(&score);
+        }
+        if (!check(score.player[0] == 800 && score.pool == 2000,
+                   "score tick income")) {
+            return 1;
+        }
+        war_score_award(&score, 1, 100);
+        war_score_penalty(&score, 1, 50);
+        if (!check(score.player[1] == 350 && score.pool == 1950,
+                   "score award and penalty")) {
+            return 1;
+        }
+        if (!check(strcmp(war_score_rank(&score, 0), "Footman") == 0,
+                   "human rank name")) {
+            return 1;
+        }
+        war_score_init(&score, 0x77);
+        if (!check(strcmp(war_score_rank(&score, 1), "Peon") == 0,
+                   "orc rank name")) {
+            return 1;
+        }
+        war_score_on_kill(&score, 2, 0, 1, 3, 6);
+        if (!check(score.player[0] == 305 && score.pool == 2495,
+                   "score kill award")) {
+            return 1;
+        }
+    }
+
+    {
+        WarSession session;
+
+        memset(&session, 0, sizeof(session));
+        war_session_scroll(&session, -10, -10);
+        if (!check(session.scroll_x == 0 && session.scroll_y == 0,
+                   "scroll lower bound")) {
+            return 1;
+        }
+        war_session_scroll(&session, 100, 100);
+        if (!check(session.scroll_x == 49 && session.scroll_y == 53,
+                   "scroll upper bound")) {
+            return 1;
+        }
+    }
+
+    if (argc > 1) {
+        char path[1024];
+        unsigned char *war;
+        size_t war_size = 0;
+        unsigned char *scenario;
+        size_t scenario_size = 0;
+        unsigned char *palette;
+        WarGrp grp;
+
+        snprintf(path, sizeof(path), "%s\\DATA\\DATA.WAR", argv[1]);
+        war = war_read_file(path, &war_size);
+        if (!check(war != NULL, "read DATA.WAR")) {
+            return 1;
+        }
+        if (!check(war_grp_load(&grp, war, war_size, 0x15d), "load GRP 0x15d")) {
+            free(war);
+            return 1;
+        }
+        if (!check(grp.frame_count == 25 && grp.max_w == 32 && grp.max_h == 32,
+                   "GRP 0x15d header")) {
+            war_grp_free(&grp);
+            free(war);
+            return 1;
+        }
+        if (!check(grp.frames[0].w <= 32 && grp.frames[0].h <= 32,
+                   "GRP 0x15d first frame")) {
+            war_grp_free(&grp);
+            free(war);
+            return 1;
+        }
+        war_grp_free(&grp);
+        scenario = war_load_resource(war, war_size, 0x77, &scenario_size);
+        palette = war_scenario_palette_load(war, war_size, scenario, scenario_size);
+        if (!check(palette != NULL, "scenario palette")) {
+            free(scenario);
+            free(war);
+            return 1;
+        }
+        free(palette);
+        {
+            WarDialog dialog;
+            WarUiRenderer ui;
+            const WarBitmap *frame;
+
+            if (!check(war_dialog_load(war, war_size, 0x105, &dialog),
+                       "load main menu dialog")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(dialog.layer == 0 && dialog.x == 0 && dialog.y == 0 &&
+                       dialog.art_count == 3 && dialog.count == 5,
+                       "main menu dialog header")) {
+                war_dialog_free(&dialog);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_dialog_set_origin(&dialog, 0, 70);
+            if (!check(dialog.y == 70 && dialog.arts[0].id == 0xf5 &&
+                       dialog.arts[0].w == 320 && dialog.arts[0].h == 130 &&
+                       dialog.items[0].art == 0xf1 &&
+                       dialog.items[0].art_pressed == 0xf2 &&
+                        dialog.items[0].code == 0 && dialog.items[0].hotkey == 'S' &&
+                        dialog.items[1].code == 4 && dialog.items[1].hotkey == 'M' &&
+                        strcmp(war_dialog_item_text(&dialog, 0),
+                               "@1S@2ingle Player") == 0 &&
+                        strcmp(war_dialog_item_text(&dialog, 1),
+                               "@1M@2ultiplayer") == 0,
+                        "main menu dialog graphics fields")) {
+                war_dialog_free(&dialog);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(war_dialog_hit(&dialog, dialog.x + dialog.items[0].x + 1,
+                                      dialog.y + dialog.items[0].y + 1,
+                                      dialog.x, dialog.y) == 0 &&
+                       war_dialog_item_contains(&dialog, 0,
+                                                dialog.x + dialog.items[0].x - 1,
+                                                dialog.y + dialog.items[0].y - 1,
+                                                dialog.x, dialog.y, 2) &&
+                       war_dialog_hit(&dialog, dialog.x + dialog.items[0].x - 1,
+                                      dialog.y + dialog.items[0].y - 1,
+                                      dialog.x, dialog.y) < 0,
+                       "menu hover margin")) {
+                war_dialog_free(&dialog);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_dialog_free(&dialog);
+            if (!check(war_font_load_resource(war, war_size) &&
+                       war_font_text_width("@1S@2tart", 1) ==
+                       war_font_text_width("Start", 1),
+                        "font width ignores color escapes")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(war_font_text_width_percent("[X]1080p", 125) <= 72,
+                       "resolution label fits one-quarter-scale column")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(war_ui_init(&ui, war, war_size), "initialize menu graphics")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            frame = war_ui_bitmap(&ui, 0xf5);
+            if (!check(ui.palette_ready && frame && frame->w == 320 &&
+                       frame->h == 130, "menu frame bitmap")) {
+                war_ui_free(&ui);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            frame = war_ui_bitmap(&ui, 0xeb);
+            if (!check(frame && frame->w == 152 && frame->h == 136,
+                       "human game menu frame bitmap")) {
+                war_ui_free(&ui);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            frame = war_ui_bitmap(&ui, 0xec);
+            if (!check(frame && frame->w == 152 && frame->h == 136,
+                       "orc game menu frame bitmap")) {
+                war_ui_free(&ui);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            frame = war_ui_bitmap(&ui, 0xee);
+            if (!check(frame && frame->w == 286 && frame->h == 48,
+                       "orc quit dialog frame bitmap")) {
+                war_ui_free(&ui);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            frame = war_ui_bitmap(&ui, WAR_UI_BITMAP_GAME_F1);
+            if (!check(frame && frame->w == 101 && frame->h == 14,
+                       "scaled long game option button")) {
+                war_ui_free(&ui);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            frame = war_ui_bitmap(&ui, WAR_UI_BITMAP_GAME_F3);
+            if (!check(frame && frame->w == 49 && frame->h == 14,
+                       "scaled short game option button")) {
+                war_ui_free(&ui);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_ui_free(&ui);
+            if (!check(war_dialog_load(war, war_size, 0x172, &dialog) &&
+                       dialog.art_count > 0 && dialog.arts[0].id == 0xeb &&
+                       dialog.arts[0].w == 152 && dialog.arts[0].h == 136 &&
+                       dialog.count == 6, "game menu dialog frame")) {
+                war_dialog_free(&dialog);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_dialog_free(&dialog);
+        }
+        {
+            WarDialog game_type = {0};
+            WarDialog choose_campaign = {0};
+            int ok = war_dialog_load(war, war_size, 0x17c, &game_type) &&
+                     game_type.count == 5 &&
+                     game_type.items[0].code == 5 &&
+                     game_type.items[0].hotkey == 'G' &&
+                     game_type.items[1].code == 1 &&
+                     game_type.items[1].hotkey == 'M' &&
+                     game_type.items[2].code == 2 &&
+                     game_type.items[2].hotkey == 'N' &&
+                     game_type.items[3].code == 3 &&
+                     game_type.items[3].hotkey == 'D' &&
+                     game_type.items[4].code == 4 &&
+                     game_type.items[4].hotkey == 'C' &&
+                     game_type.items[0].y == 23 &&
+                     game_type.items[1].y == 40 &&
+                     game_type.items[2].y == 57 &&
+                     game_type.items[3].y == 74 &&
+                     game_type.items[4].y == 103;
+            if (!check(ok, "multiplayer dialog")) {
+                war_dialog_free(&game_type);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_dialog_free(&game_type);
+            ok = war_dialog_load(war, war_size, 0x17d, &choose_campaign) &&
+                 choose_campaign.count == 4 &&
+                 choose_campaign.items[0].code == 0 &&
+                 choose_campaign.items[0].hotkey == 'O' &&
+                 choose_campaign.items[1].code == 1 &&
+                 choose_campaign.items[1].hotkey == 'H' &&
+                 choose_campaign.items[2].code == 2 &&
+                 choose_campaign.items[2].hotkey == 'U' &&
+                 choose_campaign.items[3].code == 3 &&
+                 choose_campaign.items[3].hotkey == 'C';
+            if (!check(ok, "choose campaign dialog")) {
+                war_dialog_free(&choose_campaign);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_dialog_free(&choose_campaign);
+        }
+        {
+            unsigned char *pcm = NULL;
+            size_t pcm_size = 0;
+
+            if (!check(war_audio_decode(war, war_size, 0x1da, &pcm, &pcm_size) &&
+                       pcm_size > 0, "VOC audio decode")) {
+                free(pcm);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            free(pcm);
+            pcm = NULL;
+            if (!check(war_audio_decode(war, war_size, 0x226, &pcm, &pcm_size) &&
+                       pcm_size > 0, "WAV audio decode")) {
+                free(pcm);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            free(pcm);
+        }
+        {
+            WarFog fog;
+
+            if (!check(war_fog_init(&fog, war, war_size, scenario, scenario_size),
+                       "fog init")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(!war_fog_visible(&fog, 10, 10, 0),
+                       "fog initially hidden")) {
+                war_fog_free(&fog);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_fog_reveal_unit(&fog, 0, 10, 10, 0);
+            if (!check(war_fog_visible(&fog, 10, 10, 0) &&
+                       !war_fog_visible(&fog, 40, 40, 0),
+                       "fog reveal")) {
+                war_fog_free(&fog);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            {
+                WarSim sight_sim;
+
+                war_sim_init(&sight_sim, 1);
+                sight_sim.count = 4;
+                memset(&sight_sim.units[0], 0, sizeof(sight_sim.units[0]));
+                sight_sim.units[0].active = 1;
+                sight_sim.units[0].owner = 0;
+                sight_sim.units[0].type = 0;
+                sight_sim.units[0].tx = 10;
+                sight_sim.units[0].ty = 10;
+                memset(&sight_sim.units[1], 0, sizeof(sight_sim.units[1]));
+                sight_sim.units[1].active = 1;
+                sight_sim.units[1].owner = 2;
+                sight_sim.units[1].type = 0;
+                sight_sim.units[1].tx = 40;
+                sight_sim.units[1].ty = 40;
+                memset(&sight_sim.units[2], 0, sizeof(sight_sim.units[2]));
+                sight_sim.units[2].active = 1;
+                sight_sim.units[2].owner = 4;
+                sight_sim.units[2].type = 0;
+                sight_sim.units[2].tx = 50;
+                sight_sim.units[2].ty = 50;
+                memset(&sight_sim.units[3], 0, sizeof(sight_sim.units[3]));
+                sight_sim.units[3].active = 1;
+                sight_sim.units[3].owner = 1;
+                sight_sim.units[3].type = 0;
+                sight_sim.units[3].tx = 60;
+                sight_sim.units[3].ty = 60;
+                war_fog_rebuild(&fog, &sight_sim, 0, 0);
+                if (!check(war_fog_in_sight(&fog, 10, 10) &&
+                           !war_fog_in_sight(&fog, 40, 40) &&
+                           !war_fog_in_sight(&fog, 50, 50),
+                           "fog sight from friendly units only")) {
+                    war_fog_free(&fog);
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                if (!check(!war_fog_in_sight(&fog, 60, 60) &&
+                           !war_fog_visible(&fog, 60, 60, 0),
+                           "fog excludes owner 1 outside co-op")) {
+                    war_fog_free(&fog);
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                if (!check(war_fog_visible(&fog, 10, 10, 0) &&
+                           !war_fog_visible(&fog, 40, 40, 0),
+                           "fog explored from friendly units only")) {
+                    war_fog_free(&fog);
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                sight_sim.units[0].tx = 40;
+                sight_sim.units[0].ty = 40;
+                war_fog_rebuild(&fog, &sight_sim, 0, 0);
+                if (!check(!war_fog_in_sight(&fog, 10, 10) &&
+                           war_fog_in_sight(&fog, 40, 40) &&
+                           war_fog_visible(&fog, 10, 10, 0),
+                           "fog sight moves while explored stays")) {
+                    war_fog_free(&fog);
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                war_fog_rebuild(&fog, &sight_sim, 0, 1);
+                if (!check(war_fog_in_sight(&fog, 60, 60) &&
+                           war_fog_visible(&fog, 60, 60, 0),
+                           "co-op vision unions owner 1")) {
+                    war_fog_free(&fog);
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+            }
+            war_fog_free(&fog);
+        }
+        {
+            WarSession visible_session;
+            WarGameplay visible_gameplay;
+
+            memset(&visible_session, 0, sizeof(visible_session));
+            memset(&visible_gameplay, 0, sizeof(visible_gameplay));
+            visible_gameplay.session = &visible_session;
+            visible_session.scroll_x = 8;
+            visible_session.scroll_y = 8;
+            visible_session.fog.map[10 * WAR_MAP_SIZE + 10] = 0;
+            visible_session.fog.map[10 * WAR_MAP_SIZE + 12] = 0x000au;
+            visible_session.sim.count = 3;
+            visible_session.sim.units[0].active = 1;
+            visible_session.sim.units[0].owner = 4;
+            visible_session.sim.units[0].type = WAR_SIM_GOLD_MINE_TYPE;
+            visible_session.sim.units[0].tx = 10;
+            visible_session.sim.units[0].ty = 10;
+            visible_session.sim.units[1].active = 1;
+            visible_session.sim.units[1].owner = 4;
+            visible_session.sim.units[1].type = WAR_SIM_GOLD_MINE_TYPE;
+            visible_session.sim.units[1].tx = 12;
+            visible_session.sim.units[1].ty = 10;
+            visible_session.sim.units[2].active = 1;
+            visible_session.sim.units[2].owner = 0;
+            visible_session.sim.units[2].type = 3;
+            visible_session.sim.units[2].tx = 10;
+            visible_session.sim.units[2].ty = 11;
+            if (!check(war_gameplay_unit_visible(&visible_gameplay,
+                                                 &visible_session.sim.units[0]) &&
+                       !war_gameplay_unit_visible(&visible_gameplay,
+                                                  &visible_session.sim.units[1]) &&
+                       !war_gameplay_unit_visible(&visible_gameplay,
+                                                  &visible_session.sim.units[2]),
+                       "explored gold mine stays visible outside sight")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+        }
+        {
+            WarFog mine_fog;
+            WarSim mine_sim;
+
+            memset(&mine_fog, 0, sizeof(mine_fog));
+            memset(&mine_sim, 0, sizeof(mine_sim));
+            for (i = 0; i < WAR_FOG_MAP_SIZE; i++) {
+                mine_fog.map[i] = 0x0a0a;
+            }
+            mine_sim.count = 2;
+            mine_sim.units[0].active = 1;
+            mine_sim.units[0].owner = 0;
+            mine_sim.units[0].type = 3;
+            mine_sim.units[0].tx = 10;
+            mine_sim.units[0].ty = 10;
+            mine_sim.units[1].active = 1;
+            mine_sim.units[1].owner = 4;
+            mine_sim.units[1].type = WAR_SIM_GOLD_MINE_TYPE;
+            mine_sim.units[1].tx = 12;
+            mine_sim.units[1].ty = 10;
+            war_fog_rebuild(&mine_fog, &mine_sim, 0, 0);
+            if (!check(mine_fog.map[10 * WAR_MAP_SIZE + 12] == 0x0a00u &&
+                       mine_fog.map[10 * WAR_MAP_SIZE + 13] == 0x0a00u &&
+                       mine_fog.map[10 * WAR_MAP_SIZE + 14] == 0x0a00u,
+                       "nearby sight clears gold mine fog footprint")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+        }
+        {
+            WarScenarioUnits units;
+            WarSim sim;
+            unsigned char *orc_scenario = NULL;
+            size_t orc_size = 0;
+            int worker = -1;
+            int mine = -1;
+            int gold_before = 0;
+            int gold_first = 0;
+
+            orc_scenario = war_load_resource(war, war_size, 0x78, &orc_size);
+            war_sim_init(&sim, 1);
+            if (!check(orc_scenario &&
+                           war_scenario_units_parse(&units, orc_scenario, orc_size, 0) &&
+                           war_sim_load_units(&sim, &units) == units.count,
+                       "orc scenario units load for harvest")) {
+                free(orc_scenario);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            for (i = 0; i < sim.count; i++) {
+                const WarSimUnit *unit = &sim.units[i];
+
+                if (unit->owner == 0 &&
+                    (unit->type == 2 || unit->type == 3) && worker < 0) {
+                    worker = i;
+                }
+                if (unit->type == WAR_SIM_GOLD_MINE_TYPE && mine < 0) {
+                    mine = i;
+                }
+            }
+            if (!check(worker >= 0 && mine >= 0,
+                       "orc scenario has worker and gold mine")) {
+                free(orc_scenario);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            gold_before = (int)war_sim_player_gold(&sim, 0);
+            sim.selected_count = 1;
+            sim.selected[0] = (uint16_t)worker;
+            sim.units[worker].selected = 1;
+            war_sim_order(&sim, sim.units[mine].tx, sim.units[mine].ty,
+                          (uint16_t)(mine + 1), WAR_ORDER_HARVEST);
+            for (i = 0; i < 1600; i++) {
+                war_sim_tick(&sim);
+            }
+            gold_first = (int)war_sim_player_gold(&sim, 0);
+            if (!check(gold_first > gold_before,
+                       "orc scenario worker delivers mine gold")) {
+                free(orc_scenario);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            for (i = 0; i < 1600; i++) {
+                war_sim_tick(&sim);
+            }
+            if (!check((int)war_sim_player_gold(&sim, 0) > gold_first,
+                       "orc scenario worker keeps harvesting automatically")) {
+                free(orc_scenario);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            free(orc_scenario);
+        }
+        {
+            const WarCommandCard *combat = war_command_card(0, 0, 0, 0);
+            const WarCommandCard *worker = war_command_card(2, 0, 0, 0);
+            const WarCommandCard *gold_mine = war_command_card(0x32, 0, 1, 0);
+            const WarCommandCard *town_hall = war_command_card(0x28, 0, 1, 0);
+            const WarCommandCard *orc_hall = war_command_card(0x29, 1, 1, 1);
+            const WarCommandCard *orc_combat = war_command_card(0, 0, 0, 1);
+            const WarCommandCard *orc_worker = war_command_card(2, 0, 0, 1);
+            SDL_Rect first = war_command_slot_rect(0);
+            SDL_Rect sixth = war_command_slot_rect(5);
+
+            if (!check(combat && combat->count == 3 &&
+                       combat->buttons[0].kind == WAR_COMMAND_MOVE &&
+                       combat->buttons[1].kind == WAR_COMMAND_STOP &&
+                       combat->buttons[2].kind == WAR_COMMAND_ATTACK,
+                        "combat command card")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(combat->buttons[0].icon == 0x21 &&
+                           combat->buttons[1].icon == 0x4f &&
+                           combat->buttons[2].icon == 0x3f &&
+                           orc_combat->buttons[0].icon == 0x22 &&
+                           orc_combat->buttons[1].icon == 0x52 &&
+                           orc_combat->buttons[2].icon == 0x42,
+                       "command button graphics faces")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(worker->buttons[4].icon == 0x25 &&
+                           worker->buttons[5].icon == 0x26 &&
+                           orc_worker->buttons[4].icon == 0x25 &&
+                           orc_worker->buttons[5].icon == 0x26,
+                       "build button graphics faces")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(worker && worker->count == 6 &&
+                       worker->buttons[2].kind == WAR_COMMAND_REPAIR &&
+                       worker->buttons[3].kind == WAR_COMMAND_HARVEST &&
+                       worker->buttons[4].kind == WAR_COMMAND_BUILD &&
+                       worker->buttons[4].arg == 0x35 &&
+                       worker->buttons[5].kind == WAR_COMMAND_BUILD &&
+                       worker->buttons[5].arg == 0x36 &&
+                       orc_worker->buttons[4].arg == 0x37 &&
+                       orc_worker->buttons[5].arg == 0x38,
+                       "worker command card")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            {
+                const WarCommandCard *basic = war_command_card(0x35, 0, 0, 0);
+                const WarCommandCard *advanced = war_command_card(0x36, 0, 0, 0);
+                const WarCommandCard *carrying =
+                    war_command_worker_carrying_card(0);
+
+                if (!check(basic && basic->count == 6 &&
+                           basic->buttons[0].kind == WAR_COMMAND_BUILD &&
+                           basic->buttons[0].arg == 0x20 &&
+                           basic->buttons[1].arg == 0x2a &&
+                           basic->buttons[2].arg == 0x22 &&
+                           basic->buttons[5].kind == WAR_COMMAND_CANCEL,
+                           "build basic menu card")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                if (!check(advanced && advanced->count == 6 &&
+                           advanced->buttons[0].arg == 0x2e &&
+                           advanced->buttons[1].arg == 0x24 &&
+                           advanced->buttons[2].arg == 0x2c &&
+                           advanced->buttons[3].arg == 0x26 &&
+                           advanced->buttons[4].arg == 0x28 &&
+                           advanced->buttons[5].kind == WAR_COMMAND_CANCEL,
+                           "build advanced menu card")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                if (!check(carrying && carrying->buttons[3].kind ==
+                                           WAR_COMMAND_RETURN,
+                           "worker carrying command card")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+            }
+            if (!check(gold_mine && gold_mine->count == 0,
+                       "gold mine has no commands")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(town_hall && town_hall->count == 4 &&
+                           town_hall->buttons[0].kind == WAR_COMMAND_TRAIN &&
+                           town_hall->buttons[0].arg == 2 &&
+                           orc_hall && orc_hall->count == 4 &&
+                           orc_hall->buttons[0].kind == WAR_COMMAND_TRAIN &&
+                           orc_hall->buttons[0].arg == 3,
+                       "town hall train types")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(first.x == 4 && first.y == 232 &&
+                       first.w == 64 && first.h == 46 &&
+                       sixth.x == 72 && sixth.y == 324,
+                       "command slot rects")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(war_unit_graphics_index(0x29, 0) == 83 &&
+                       war_unit_graphics_index(0x28, 0) == 81 &&
+                       war_unit_graphics_index(0x29, 1) == 82,
+                       "finished building graphics index")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            {
+                uint16_t side[WAR_SIDE_GRAPHICS_COUNT];
+
+                war_build_side_graphics(side, 1, 0);
+                if (!check(side[83] == 0x13e && side[82] == 0,
+                           "orc town hall side graphics")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                war_build_side_graphics(side, 0, 1);
+                if (!check(side[81] == 0x13d && side[80] == 0,
+                           "human town hall side graphics")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+            }
+            if (!check(war_command_slot_at(4, 232) == 0 &&
+                       war_command_slot_at(72, 232) == 1 &&
+                       war_command_slot_at(4, 278) == 2 &&
+                       war_command_slot_at(73, 325) == 5 &&
+                       war_command_slot_at(0, 0) == -1,
+                       "command slot hit test")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(war_command_hotkey_slot(combat, 'S') == 1 &&
+                       war_command_hotkey_slot(combat, 'm') == 0 &&
+                       war_command_hotkey_slot(combat, 'H') == -1,
+                       "command hotkeys")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(strcmp(war_command_label_text(WAR_COMMAND_MOVE),
+                              "@1m@2ove") == 0 &&
+                       strcmp(war_command_label_text(WAR_COMMAND_ATTACK),
+                              "@1a@2ttack") == 0 &&
+                       strcmp(war_command_label_text(WAR_COMMAND_BUILD),
+                              "@1b@2uild") == 0,
+                       "command label text")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+        }
+        {
+            const WarControlRules *rules = war_controls_classic_rules();
+            WarGameplay gameplay;
+            WarControls controls;
+            WarSession scroll_session;
+            WarSession select_session;
+            WarGameplay select_gameplay;
+            SDL_Rect drag_rect;
+
+            if (!check(rules->max_selection == 4 &&
+                       rules->allow_worker_multiselection == 1 &&
+                       rules->right_click_orders == 0 &&
+                       rules->require_road_adjacency_for_buildings == 1 &&
+                       rules->allow_control_groups == 0,
+                        "classic control rules")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            {
+                const WarControlRules *new_rules = war_controls_new_rules();
+
+                if (!check(new_rules->right_click_orders == 1 &&
+                           new_rules->allow_control_groups == 1 &&
+                           new_rules->drag_box_without_modifier == 1 &&
+                           new_rules->additive_modifier ==
+                               WAR_CONTROL_ADD_SHIFT,
+                           "new control rules")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+            }
+            if (!check(war_controls_target_command(WAR_COMMAND_MOVE) &&
+
+                       war_controls_target_command(WAR_COMMAND_ATTACK) &&
+                       war_controls_target_command(WAR_COMMAND_HARVEST) &&
+                       war_controls_target_command(WAR_COMMAND_RETURN) &&
+                       war_controls_target_command(WAR_COMMAND_REPAIR) &&
+                       war_controls_target_command(WAR_COMMAND_BUILD) &&
+                       !war_controls_target_command(WAR_COMMAND_STOP) &&
+                       !war_controls_target_command(WAR_COMMAND_TRAIN),
+                       "target command classification")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_gameplay_init(&gameplay, NULL);
+            war_controls_init(&controls, rules);
+            war_controls_begin(&controls, &gameplay, WAR_COMMAND_ATTACK, 0);
+            if (!check(war_controls_target_active(&controls) &&
+                       controls.cursor_shape == WAR_CONTROL_CURSOR_TARGET &&
+                       gameplay.pending_order == WAR_COMMAND_ATTACK,
+                       "target mode enter")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_controls_cancel(&controls, &gameplay);
+            if (!check(!war_controls_target_active(&controls) &&
+                       controls.cursor_shape == WAR_CONTROL_CURSOR_NORMAL &&
+                       gameplay.pending_order == 0,
+                       "target mode cancel")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            memset(&scroll_session, 0, sizeof(scroll_session));
+            war_session_center_on_tile(&scroll_session, 40, 30);
+            if (!check(scroll_session.scroll_x == 33 &&
+                       scroll_session.scroll_y == 25,
+                       "minimap camera centering")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(war_gameplay_hud_group_slot_at(10, 170) == 0 &&
+                       war_gameplay_hud_group_slot_at(80, 170) == 1 &&
+                       war_gameplay_hud_group_slot_at(10, 214) == 2 &&
+                       war_gameplay_hud_group_slot_at(80, 214) == 3 &&
+                       war_gameplay_hud_group_slot_at(0, 0) == -1,
+                       "group portrait hit test")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            memset(&select_session, 0, sizeof(select_session));
+            war_sim_init(&select_session.sim, 1);
+            select_session.sim.count = 3;
+            for (int i = 0; i < 3; i++) {
+                select_session.sim.units[i].active = 1;
+                select_session.sim.units[i].owner = 0;
+                select_session.sim.units[i].type = 4;
+            }
+            war_gameplay_init(&select_gameplay, &select_session);
+            war_gameplay_selection_add_unit(&select_gameplay, 1);
+            war_gameplay_selection_add_unit(&select_gameplay, 2);
+            if (!check(select_session.sim.selected_count == 2 &&
+                       select_session.sim.selected[0] == 1 &&
+                       select_session.sim.selected[1] == 2,
+                       "ctrl multi-select add")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_gameplay_selection_add_unit(&select_gameplay, 1);
+            if (!check(select_session.sim.selected_count == 1 &&
+                       select_session.sim.selected[0] == 2,
+                       "ctrl multi-select toggle")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            select_session.sim.units[2].type = 2;
+            select_gameplay.command_menu = 0x35;
+            if (!check(war_gameplay_active_card(&select_gameplay) ==
+                           war_command_card(0x35, 0, 0, 0),
+                       "active build menu card")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            select_gameplay.command_menu = 0;
+            if (!check(war_gameplay_active_card(&select_gameplay) ==
+                           war_command_card(2, 0, 0, 0),
+                       "active worker card")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            select_session.sim.units[2].carry = 100;
+            if (!check(war_gameplay_active_card(&select_gameplay) ==
+                           war_command_worker_carrying_card(0),
+                       "active carrying card while worker carries gold")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            select_session.sim.units[2].carry = 0;
+            select_gameplay.command_menu = 0x35;
+            if (!check(war_controls_handle_key(&select_gameplay.controls,
+                                               &select_gameplay, 'F', 0) &&
+                       war_controls_target_active(&select_gameplay.controls) &&
+                       select_gameplay.controls.target_kind ==
+                           WAR_COMMAND_BUILD &&
+                       select_gameplay.controls.target_arg == 0x20 &&
+                       select_gameplay.command_menu == 0,
+                       "build menu hotkey uses active card")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_controls_cancel(&select_gameplay.controls, &select_gameplay);
+            war_gameplay_selection_begin_ex(&select_gameplay, 200, 100, 1);
+            if (!check(select_gameplay.drag.active &&
+                       select_gameplay.drag.additive &&
+                       select_gameplay.drag.visible &&
+                       !select_gameplay.drag.dragged &&
+                       war_gameplay_drag_box_rect(&select_gameplay,
+                                                  &drag_rect) &&
+                       drag_rect.x == 196 && drag_rect.y == 96 &&
+                       drag_rect.w == 8 && drag_rect.h == 8,
+                       "ctrl drag box starts visible box at cursor")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_gameplay_selection_move(&select_gameplay, 260, 160);
+            if (!check(select_gameplay.drag.dragged &&
+                       select_gameplay.drag.x == 260 &&
+                       select_gameplay.drag.y == 160 &&
+                       war_gameplay_drag_box_rect(&select_gameplay,
+                                                  &drag_rect) &&
+                       drag_rect.x == 200 && drag_rect.y == 100 &&
+                       drag_rect.w == 60 && drag_rect.h == 60,
+                       "ctrl drag box tracks mouse")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_gameplay_selection_finish(&select_gameplay);
+            if (!check(!select_gameplay.drag.active &&
+                       !select_gameplay.drag.visible &&
+                       !select_gameplay.drag.additive,
+                       "ctrl drag box finishes")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            select_session.sim.count = 6;
+            select_session.sim.selected_count = 0;
+            for (int i = 0; i < 6; i++) {
+                WarSimUnit *unit = &select_session.sim.units[i];
+
+                memset(unit, 0, sizeof(*unit));
+                unit->active = 1;
+                unit->owner = 0;
+                unit->type = i == 5 ? 0x20 : 4;
+                unit->tx = (int16_t)(i + 1);
+                unit->ty = 1;
+                unit->px = (int16_t)((i + 1) * 32);
+                unit->py = 32;
+                select_session.fog.visible[unit->ty * 64 + unit->tx] = 1;
+            }
+            select_gameplay.drag.active = 1;
+            select_gameplay.drag.dragged = 1;
+            select_gameplay.drag.visible = 1;
+            select_gameplay.drag.additive = 1;
+            select_gameplay.drag.box_enabled = 1;
+            select_gameplay.drag.press_unit = -1;
+            select_gameplay.drag.start_x = WAR_GAMEPLAY_VIEW_X;
+            select_gameplay.drag.start_y = WAR_GAMEPLAY_VIEW_Y;
+            select_gameplay.drag.x =
+                WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W;
+            select_gameplay.drag.y =
+                WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H;
+            war_gameplay_selection_finish(&select_gameplay);
+            if (!check(select_session.sim.selected_count == 4 &&
+                       select_session.sim.selected[0] == 0 &&
+                       select_session.sim.selected[1] == 1 &&
+                       select_session.sim.selected[2] == 2 &&
+                       select_session.sim.selected[3] == 3,
+                        "ctrl drag box selects four units without buildings")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_gameplay_selection_begin_ex(&select_gameplay, WAR_GAMEPLAY_VIEW_X,
+                                            WAR_GAMEPLAY_VIEW_Y, 0);
+            war_gameplay_selection_move(&select_gameplay,
+                                        WAR_GAMEPLAY_VIEW_X + 100,
+                                        WAR_GAMEPLAY_VIEW_Y + 100);
+            {
+                SDL_Rect hidden_rect;
+
+                if (!check(select_gameplay.drag.dragged &&
+                           !select_gameplay.drag.visible &&
+                           !war_gameplay_drag_box_rect(&select_gameplay,
+                                                       &hidden_rect),
+                           "plain left drag keeps box hidden")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+            }
+            war_gameplay_selection_finish(&select_gameplay);
+            if (!check(select_session.sim.selected_count == 0,
+                       "plain left drag does not box-select")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_gameplay_set_controls(&select_gameplay, 1);
+            war_gameplay_selection_begin_ex(&select_gameplay,
+                                            WAR_GAMEPLAY_VIEW_X,
+                                            WAR_GAMEPLAY_VIEW_Y, 0);
+            if (!check(select_gameplay.drag.box_enabled &&
+                       select_gameplay.drag.visible &&
+                       !select_gameplay.drag.additive,
+                       "new controls plain drag shows box")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_gameplay_selection_move(&select_gameplay,
+                                        WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W,
+                                        WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H);
+            war_gameplay_selection_finish(&select_gameplay);
+            if (!check(select_session.sim.selected_count == 4,
+                       "new controls plain drag box-selects")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(war_controls_handle_key(&select_gameplay.controls,
+                                               &select_gameplay, '1', 1) &&
+                       select_gameplay.controls.group_counts[0] == 4,
+                       "new controls ctrl number assigns group")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_sim_select(&select_session.sim, NULL, 0);
+            if (!check(war_controls_handle_key(&select_gameplay.controls,
+                                               &select_gameplay, '1', 0) &&
+                       select_session.sim.selected_count == 4,
+                       "new controls number recalls group")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_gameplay_set_controls(&select_gameplay, 0);
+            war_controls_handle_click(&select_gameplay.controls,
+                                      &select_gameplay, WAR_GAMEPLAY_VIEW_X,
+                                      WAR_GAMEPLAY_VIEW_Y, 0, 0, 0);
+            war_gameplay_selection_move(&select_gameplay,
+                                        WAR_GAMEPLAY_VIEW_X + 100,
+                                        WAR_GAMEPLAY_VIEW_Y + 100);
+            {
+                SDL_Rect hidden_rect;
+
+                if (!check(!select_gameplay.drag.visible &&
+                               !select_gameplay.drag.box_enabled &&
+                               !war_gameplay_drag_box_rect(&select_gameplay,
+                                                           &hidden_rect),
+                           "switching back to classic disables plain drag box")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+            }
+            war_gameplay_selection_finish(&select_gameplay);
+            war_controls_handle_click(&select_gameplay.controls,
+                                      &select_gameplay, WAR_GAMEPLAY_VIEW_X,
+                                      WAR_GAMEPLAY_VIEW_Y, 1, 1, 0);
+            if (!check(!select_gameplay.drag.active &&
+                           !select_gameplay.drag.visible,
+                       "classic mode right click never starts drag box")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_controls_handle_click(&select_gameplay.controls,
+                                      &select_gameplay, WAR_GAMEPLAY_VIEW_X,
+                                      WAR_GAMEPLAY_VIEW_Y, 0, 1, 0);
+            {
+                SDL_Rect visible_rect;
+
+                if (!check(select_gameplay.drag.visible &&
+                               select_gameplay.drag.box_enabled &&
+                               war_gameplay_drag_box_rect(&select_gameplay,
+                                                          &visible_rect),
+                           "classic mode ctrl left click starts selection box")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+            }
+            {
+                uint8_t box_r = 0;
+                uint8_t box_g = 0;
+                uint8_t box_b = 0;
+                WarInput cursor_input;
+
+                war_gameplay_drag_box_color(&box_r, &box_g, &box_b);
+                if (!check(box_r == WAR_GAMEPLAY_SELECT_R &&
+                               box_g == WAR_GAMEPLAY_SELECT_G &&
+                               box_b == WAR_GAMEPLAY_SELECT_B,
+                           "drag box matches unit selection green")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                memset(&cursor_input, 0, sizeof(cursor_input));
+                war_controls_update(&select_gameplay.controls, &select_gameplay,
+                                    &cursor_input, WAR_GAMEPLAY_VIEW_X + 20,
+                                    WAR_GAMEPLAY_VIEW_Y + 20);
+                if (!check(war_controls_cursor_shape(&select_gameplay.controls) ==
+                               WAR_CONTROL_CURSOR_DRAG,
+                           "active drag box shows selection cursor")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                war_gameplay_selection_finish(&select_gameplay);
+                cursor_input.ctrl_held = 1;
+                war_controls_update(&select_gameplay.controls, &select_gameplay,
+                                    &cursor_input, WAR_GAMEPLAY_VIEW_X + 20,
+                                    WAR_GAMEPLAY_VIEW_Y + 20);
+                if (!check(war_controls_cursor_shape(&select_gameplay.controls) ==
+                               WAR_CONTROL_CURSOR_DRAG,
+                           "classic ctrl hover over viewport shows selection cursor")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                cursor_input.ctrl_held = 0;
+                select_gameplay.mouse_edge_x = 1;
+                select_gameplay.mouse_edge_y = 0;
+                war_controls_update(&select_gameplay.controls, &select_gameplay,
+                                    &cursor_input, 638, 100);
+                if (!check(war_controls_cursor_shape(&select_gameplay.controls) ==
+                               10,
+                           "map edge hover selects scroll arrow cursor")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+                select_gameplay.mouse_edge_x = 0;
+            }
+            {
+                uint16_t building_only[1] = {5};
+
+
+                war_sim_select(&select_session.sim, building_only, 1);
+                select_gameplay.drag.active = 1;
+                select_gameplay.drag.dragged = 1;
+                select_gameplay.drag.visible = 1;
+                select_gameplay.drag.additive = 1;
+                select_gameplay.drag.box_enabled = 1;
+                select_gameplay.drag.press_unit = -1;
+                select_gameplay.drag.start_x = WAR_GAMEPLAY_VIEW_X;
+                select_gameplay.drag.start_y = WAR_GAMEPLAY_VIEW_Y;
+                select_gameplay.drag.x =
+                    WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W;
+                select_gameplay.drag.y =
+                    WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H;
+                war_gameplay_selection_finish(&select_gameplay);
+                if (!check(select_session.sim.selected_count == 4 &&
+                           select_session.sim.selected[0] == 0 &&
+                           select_session.sim.selected[3] == 3,
+                           "ctrl drag box merge drops buildings")) {
+                    free(scenario);
+                    free(war);
+                    return 1;
+                }
+            }
+        }
+        {
+            WarSim sim;
+            int i;
+
+            war_sim_init(&sim, 1);
+            sim.count = 1;
+            sim.selected_count = 1;
+            sim.selected[0] = 0;
+            sim.units[0].active = 1;
+            sim.units[0].owner = 0;
+            sim.units[0].type = 0x28;
+            sim.units[0].px = 160;
+            sim.units[0].py = 160;
+            sim.units[0].tx = 10;
+            sim.units[0].ty = 10;
+            sim.units[0].hp = 500;
+            sim.units[0].selected = 1;
+            sim.units[0].gold = WAR_SIM_TRAIN_GOLD_COST;
+            war_sim_order(&sim, 2, 0, 0, WAR_ORDER_TRAIN);
+            if (!check(sim.units[0].train_queued &&
+                           sim.units[0].train_type == 2 &&
+                           sim.units[0].train_ticks == WAR_TRAIN_WORKER_TICKS &&
+                           sim.units[0].gold == 0,
+                       "town hall queues worker and pays gold")) {
+                return 1;
+            }
+            for (i = 0; i < WAR_TRAIN_WORKER_TICKS * 4; i++) {
+                war_sim_tick(&sim);
+            }
+            if (!check(sim.count == 2 && sim.units[1].active &&
+                           sim.units[1].type == 2 && sim.units[1].owner == 0 &&
+                           !sim.units[0].train_queued,
+                       "town hall completes worker")) {
+                return 1;
+            }
+        }
+        {
+            WarSim sim;
+
+            war_sim_init(&sim, 1);
+            sim.count = 1;
+            sim.selected_count = 1;
+            sim.selected[0] = 0;
+            sim.units[0].active = 1;
+            sim.units[0].owner = 0;
+            sim.units[0].type = 0x28;
+            sim.units[0].tx = 10;
+            sim.units[0].ty = 10;
+            sim.units[0].hp = 500;
+            sim.units[0].selected = 1;
+            sim.units[0].gold = WAR_SIM_TRAIN_GOLD_COST - 1;
+            war_sim_order(&sim, 2, 0, 0, WAR_ORDER_TRAIN);
+            if (!check(!sim.units[0].train_queued &&
+                           sim.units[0].gold == WAR_SIM_TRAIN_GOLD_COST - 1,
+                       "town hall refuses train without gold")) {
+                return 1;
+            }
+        }
+        {
+            WarSim sim;
+
+            war_sim_init(&sim, 1);
+            sim.count = 2;
+            sim.selected_count = 1;
+            sim.selected[0] = 1;
+            sim.units[0].active = 1;
+            sim.units[0].owner = 0;
+            sim.units[0].type = 0x28;
+            sim.units[0].px = 160;
+            sim.units[0].py = 160;
+            sim.units[0].tx = 10;
+            sim.units[0].ty = 10;
+            sim.units[0].hp = 500;
+            sim.units[0].gold = war_sim_gold_cost(0x20);
+            sim.lumber[0] = war_sim_lumber_cost(0x20);
+            sim.units[1].active = 1;
+            sim.units[1].owner = 0;
+            sim.units[1].type = 2;
+            sim.units[1].px = 240;
+            sim.units[1].py = 160;
+            sim.units[1].tx = 15;
+            sim.units[1].ty = 10;
+            sim.units[1].hp = 500;
+            sim.units[1].selected = 1;
+            war_sim_order(&sim, 20, 10,
+                          (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG | 0x20),
+                          WAR_ORDER_BUILD);
+            if (!check(sim.count == 3 && sim.units[2].active &&
+                           sim.units[2].type == 0x20 &&
+                           sim.units[2].tx == 20 && sim.units[2].ty == 10 &&
+                           sim.units[2].under_construction &&
+                           sim.units[2].hp == 1 &&
+                           sim.units[0].gold == 0 && sim.lumber[0] == 0 &&
+                           sim.units[1].order == WAR_ORDER_REPAIR &&
+                           sim.units[1].target_ref == 3,
+                       "worker starts farm construction and pays gold and lumber")) {
+                return 1;
+            }
+            {
+                int tick;
+
+                for (tick = 0; tick < 800 && sim.units[2].under_construction;
+                     tick++) {
+                    war_sim_tick(&sim);
+                }
+                if (!check(!sim.units[2].under_construction &&
+                               sim.units[2].hp == war_sim_unit_max_hp(0x20) &&
+                               war_sim_player_food(&sim, 0) == 5 &&
+                               sim.units[1].order == WAR_ORDER_IDLE,
+                           "worker constructs farm to full hp and food")) {
+                    return 1;
+                }
+            }
+            sim.units[0].gold = 50;
+            sim.lumber[0] = war_sim_lumber_cost(0x22);
+            war_sim_order(&sim, 24, 10,
+                          (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG | 0x22),
+                          WAR_ORDER_BUILD);
+            if (!check(sim.count == 3 && sim.units[0].gold == 50,
+                       "worker refuses build without gold")) {
+                return 1;
+            }
+            sim.units[0].gold = 500;
+            sim.lumber[0] = war_sim_lumber_cost(0x22) - 1;
+            war_sim_order(&sim, 24, 10,
+                          (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG | 0x22),
+                          WAR_ORDER_BUILD);
+            if (!check(sim.count == 3 &&
+                           sim.lumber[0] == war_sim_lumber_cost(0x22) - 1,
+                       "worker refuses build without lumber")) {
+                return 1;
+            }
+        }
+        {
+            WarSim sim;
+            int i;
+
+            war_sim_init(&sim, 1);
+            sim.count = 3;
+            sim.selected_count = 1;
+            sim.selected[0] = 0;
+            sim.units[0].active = 1;
+            sim.units[0].owner = 0;
+            sim.units[0].type = 2;
+            sim.units[0].px = 160;
+            sim.units[0].py = 160;
+            sim.units[0].tx = 10;
+            sim.units[0].ty = 10;
+            sim.units[0].hp = 500;
+            sim.units[0].selected = 1;
+            sim.units[1].active = 1;
+            sim.units[1].owner = 0;
+            sim.units[1].type = 0x28;
+            sim.units[1].px = 288;
+            sim.units[1].py = 160;
+            sim.units[1].tx = 18;
+            sim.units[1].ty = 10;
+            sim.units[1].hp = 500;
+            sim.units[2].active = 1;
+            sim.units[2].owner = 4;
+            sim.units[2].type = 0x32;
+            sim.units[2].px = 224;
+            sim.units[2].py = 160;
+            sim.units[2].tx = 14;
+            sim.units[2].ty = 10;
+            sim.units[2].gold = 250;
+            war_sim_order(&sim, 14, 10, 0, WAR_ORDER_HARVEST);
+            if (!check(sim.units[0].order == WAR_ORDER_HARVEST &&
+                           sim.units[0].work_ticks == WAR_SIM_HARVEST_TICKS,
+                       "worker starts harvest")) {
+                return 1;
+            }
+            for (i = 0; i < 1600 && sim.units[0].carry == 0; i++) {
+                war_sim_tick(&sim);
+            }
+            if (!check(sim.units[0].carry == WAR_SIM_GOLD_LOAD &&
+                           sim.units[2].gold == 250 - WAR_SIM_GOLD_LOAD &&
+                           sim.units[0].order == WAR_ORDER_RETURN,
+                       "worker carries gold back")) {
+                return 1;
+            }
+            for (i = 0; i < 1600 && sim.units[0].carry != 0; i++) {
+                war_sim_tick(&sim);
+            }
+            if (!check(sim.units[0].carry == 0 &&
+                           sim.units[1].gold == WAR_SIM_GOLD_LOAD &&
+                           sim.units[0].order == WAR_ORDER_HARVEST &&
+                           sim.units[0].target_ref == 3,
+                        "worker deposits gold and resumes harvest")) {
+                return 1;
+            }
+        }
+        {
+            WarSim sim;
+            int i;
+
+            war_sim_init(&sim, 1);
+            sim.count = 3;
+            sim.selected_count = 1;
+            sim.selected[0] = 0;
+            sim.units[0].active = 1;
+            sim.units[0].owner = 0;
+            sim.units[0].type = WAR_SIM_WORKER_TYPE_ALT;
+            sim.units[0].px = 160;
+            sim.units[0].py = 160;
+            sim.units[0].tx = 10;
+            sim.units[0].ty = 10;
+            sim.units[0].hp = 500;
+            sim.units[0].selected = 1;
+            sim.units[1].active = 1;
+            sim.units[1].owner = 0;
+            sim.units[1].type = WAR_SIM_TOWN_HALL_TYPE;
+            sim.units[1].px = 128;
+            sim.units[1].py = 160;
+            sim.units[1].tx = 8;
+            sim.units[1].ty = 10;
+            sim.units[1].hp = 500;
+            sim.units[2].active = 1;
+            sim.units[2].owner = 4;
+            sim.units[2].type = WAR_SIM_GOLD_MINE_TYPE;
+            sim.units[2].px = 192;
+            sim.units[2].py = 160;
+            sim.units[2].tx = 12;
+            sim.units[2].ty = 10;
+            sim.units[2].gold = 250;
+            war_sim_order(&sim, 12, 10, 0, WAR_ORDER_HARVEST);
+            if (!check(sim.units[0].order == WAR_ORDER_HARVEST,
+                       "alt worker starts harvest")) {
+                return 1;
+            }
+            for (i = 0; i < 400 && sim.units[0].carry == 0; i++) {
+                war_sim_tick(&sim);
+            }
+            if (!check(sim.units[0].carry == WAR_SIM_GOLD_LOAD &&
+                           sim.units[2].gold == 250 - WAR_SIM_GOLD_LOAD,
+                       "alt worker carries gold back")) {
+                return 1;
+            }
+        }
+        {
+            WarSim sim;
+
+            war_sim_init(&sim, 1);
+            sim.count = 2;
+            sim.selected_count = 1;
+            sim.selected[0] = 0;
+            sim.units[0].active = 1;
+            sim.units[0].owner = 0;
+            sim.units[0].type = WAR_SIM_WORKER_TYPE_ALT;
+            sim.units[0].px = 192;
+            sim.units[0].py = 160;
+            sim.units[0].tx = 12;
+            sim.units[0].ty = 10;
+            sim.units[0].hp = 500;
+            sim.units[0].selected = 1;
+            sim.units[1].active = 1;
+            sim.units[1].owner = 4;
+            sim.units[1].type = WAR_SIM_GOLD_MINE_TYPE;
+            sim.units[1].px = 208;
+            sim.units[1].py = 160;
+            sim.units[1].tx = 13;
+            sim.units[1].ty = 10;
+            sim.units[1].hp = 0;
+            sim.units[1].gold = 250;
+            war_sim_order(&sim, 13, 10, 2, WAR_ORDER_ATTACK);
+            if (!check(sim.units[0].order == WAR_ORDER_IDLE &&
+                           sim.units[1].active,
+                       "gold mine ignores attack order")) {
+                return 1;
+            }
+            sim.units[0].order = WAR_ORDER_ATTACK;
+            sim.units[0].target_ref = 2;
+            war_sim_tick(&sim);
+            if (!check(sim.units[1].active &&
+                           sim.units[0].order == WAR_ORDER_IDLE &&
+                           sim.units[0].target_ref == 0,
+                       "gold mine survives attack tick")) {
+                return 1;
+            }
+        }
+        {
+            WarSim sim;
+            int i;
+
+            war_sim_init(&sim, 1);
+            sim.count = 2;
+
+            sim.selected_count = 1;
+            sim.selected[0] = 0;
+            sim.units[0].active = 1;
+            sim.units[0].owner = 0;
+            sim.units[0].type = 0x28;
+            sim.units[0].px = 160;
+            sim.units[0].py = 160;
+            sim.units[0].tx = 10;
+            sim.units[0].ty = 10;
+            sim.units[0].hp = 500;
+            sim.units[0].selected = 1;
+            sim.units[1].active = 1;
+            sim.units[1].owner = 4;
+            sim.units[1].type = 0x32;
+            sim.units[1].px = 224;
+            sim.units[1].py = 160;
+            sim.units[1].tx = 14;
+            sim.units[1].ty = 10;
+            sim.units[1].gold = 250;
+            war_sim_order(&sim, 14, 10, 0, WAR_ORDER_HARVEST);
+            for (i = 0; i < 20; i++) {
+                war_sim_tick(&sim);
+            }
+            if (!check(sim.units[0].order == WAR_ORDER_IDLE &&
+                           sim.units[0].carry == 0 && sim.units[1].gold == 250,
+                       "building ignores harvest")) {
+                return 1;
+            }
+        }
+        {
+            WarSession session;
+            uint32_t expected;
+
+            memset(&session, 0, sizeof(session));
+            if (!check(war_session_init(&session, war, war_size, 0x77, 0, 0),
+                       "hud gold session init")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            session.sim.units[0].active = 1;
+            session.sim.units[0].owner = (uint8_t)session.fog_owner;
+            session.sim.units[0].type = 0x28;
+            session.sim.units[0].gold = 1234;
+            session.sim.lumber[session.fog_owner] = 777;
+            expected = war_sim_player_gold(&session.sim,
+                                           (uint8_t)session.fog_owner);
+            war_session_frame(&session);
+            if (!check(session.hud.gold == (int)expected &&
+                           session.hud.lumber == 777,
+                       "hud mirrors sim gold and lumber")) {
+                war_session_shutdown(&session);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_session_shutdown(&session);
+        }
+        {
+            WarHud hud;
+            int tile_x = -1;
+            int tile_y = -1;
+
+            if (!check(war_hud_init(&hud, war, war_size, scenario, scenario_size),
+                       "hud init")) {
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(hud.minimap_panel.w == 72 && hud.minimap_panel.h == 72 &&
+                           hud.score_panel.w == 72 && hud.score_panel.h == 72 &&
+                           strstr(hud.objectives_text, "6 farms") != NULL,
+                       "hud minimap, score panel, and mission objectives text")) {
+                war_hud_free(&hud);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(hud.info_normal.w == 65 && hud.info_normal.h == 12 &&
+                           hud.info_pressed.w == 65 &&
+                           hud.info_pressed.h == 12,
+                       "status info line art")) {
+                war_hud_free(&hud);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(hud.cost_lumber_icon.w == 13 &&
+                           hud.cost_lumber_icon.h == 6 &&
+                           hud.cost_gold_icon.w == 9 &&
+                           hud.cost_gold_icon.h == 9,
+                       "hud cost icons")) {
+                war_hud_free(&hud);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            if (!check(war_hud_minimap_tile(6, 12, &tile_x, &tile_y) &&
+                       tile_x == 0 && tile_y == 0,
+                       "minimap tile mapping")) {
+                war_hud_free(&hud);
+                free(scenario);
+                free(war);
+                return 1;
+            }
+            war_hud_free(&hud);
+        }
+        free(scenario);
+        if (!check(war_font_load_resource(war, war_size), "font load")) {
+            free(war);
+            return 1;
+        }
+        if (!check(war_font_glyph_count() == 224, "font glyph count")) {
+            free(war);
+            return 1;
+        }
+        if (!check(war_font_score_glyph_count() > 0 &&
+                       WAR_HUD_LUMBER_TEXT_X +
+                               war_font_score_text_width("lumber:   500 ", 1) <=
+                           WAR_HUD_LUMBER_ICON_X &&
+                       WAR_HUD_GOLD_TEXT_X +
+                               war_font_score_text_width("gold:   500 ", 1) <=
+                           WAR_HUD_GOLD_ICON_X &&
+                       WAR_HUD_LUMBER_TEXT_X +
+                               war_font_score_text_width("lumber:999999 ", 1) <
+                           WAR_HUD_GOLD_TEXT_X,
+                   "score font resource counters fit beside icons")) {
+            free(war);
+            return 1;
+        }
+        if (!check(war_font_text_width("menu (F10)", 1) +
+                           war_font_text_width("@1a@2dvanced", 1) + 8 <=
+                       64 * 2,
+                    "hover label width fits outside menu button")) {
+
+            free(war);
+            return 1;
+        }
+        if (!check(WAR_HUD_STATUS_TEXT_X +
+                           war_font_score_text_width("build @1b@2lacksmith",
+                                                     1) <=
+                       WAR_HUD_COST_LUMBER_ICON_X,
+                   "status bar help text fits before cost icons")) {
+            free(war);
+            return 1;
+        }
+        {
+            WarCursor cursor;
+
+            if (!check(war_cursor_load(&cursor, war, war_size, 0x109),
+                       "cursor load")) {
+                free(war);
+                return 1;
+            }
+            if (!check(cursor.hot_x == 0 && cursor.hot_y == 0 &&
+                       cursor.w == 7 && cursor.h == 11,
+                       "cursor header")) {
+            war_cursor_free(&cursor);
+            for (int cid = 0; cid < WAR_CONTROL_CURSOR_COUNT; cid++) {
+                WarCursor c;
+
+                if (!check(war_cursor_load(&c, war, war_size,
+                                           0x109u + (unsigned int)cid),
+                           "cursor set load")) {
+                    free(war);
+                    return 1;
+                }
+                if (cid == 2 && !check(c.hot_x == 7 && c.hot_y == 5 &&
+                                           c.w == 15 && c.h == 11,
+                                       "target cursor 0x10b header")) {
+                    war_cursor_free(&c);
+                    free(war);
+                    return 1;
+                }
+                if (cid == 6 && !check(c.hot_x == 4 && c.hot_y == 4 &&
+                                           c.w == 9 && c.h == 9,
+                                       "selection cursor 0x10f header")) {
+                    war_cursor_free(&c);
+                    free(war);
+                    return 1;
+                }
+                war_cursor_free(&c);
+            }
+                free(war);
+                return 1;
+            }
+            war_cursor_free(&cursor);
+        }
+        {
+            char save_path[1024];
+            WarSession source;
+            WarSession loaded;
+            WarSession corrupted;
+            uint16_t idle_sync = 4321;
+
+            snprintf(save_path, sizeof(save_path),
+                     "%s\\..\\..\\saves\\core-test.sav", argv[1]);
+            memset(&source, 0, sizeof(source));
+            memset(&loaded, 0, sizeof(loaded));
+            memset(&corrupted, 0, sizeof(corrupted));
+            if (!check(war_session_init(&source, war, war_size, 0x77, 0, 0),
+                       "save session init")) {
+                free(war);
+                return 1;
+            }
+            if (!check(source.command_icons.frame_count > 0x5c &&
+                           source.button_normal.data && source.button_pressed.data,
+                       "command icon resources")) {
+                war_session_shutdown(&source);
+                free(war);
+                return 1;
+            }
+            source.tick = 123;
+            source.sim.rng_state = 0xabcdef12u;
+            source.sim.tick = 456;
+            source.sim.units[0].px = 123;
+            source.sim.units[0].py = 321;
+            source.sim.units[0].hp = 777;
+            source.sim.units[0].order = WAR_ORDER_MOVE;
+            source.sim.selected[0] = 0;
+            source.sim.selected_count = 1;
+            source.sim.units[0].selected = 1;
+            source.sim.units[0].gold = 12345;
+            source.sim.units[0].carry = 55;
+            source.sim.units[0].work_ticks = 3;
+            source.sim.units[0].harvest_flags = WAR_HARVEST_LUMBER;
+            source.sim.units[0].carry_kind = WAR_HARVEST_LUMBER;
+            source.sim.units[0].harvest_x = 18;
+            source.sim.units[0].harvest_y = 22;
+            source.sim.units[0].under_construction = 1;
+            source.sim.units[0].research_queued = 1;
+            source.sim.units[0].research_row = 9;
+            source.sim.units[0].research_ticks = 42;
+            source.sim.upgrades[0][1] = 2;
+            source.sim.lumber[0] = 650;
+            source.sim.dead_men[0] = 3;
+            source.sim.dead_men[1] = 7;
+            source.sim.dead_buildings[2] = 2;
+            source.sim.harvested_gold[0] = 1500;
+            source.sim.harvested_lumber[1] = 900;
+            source.mission.gold = 999;
+            source.mission.result = WAR_MISSION_VICTORY;
+            source.scroll_x = 5;
+            source.scroll_y = 7;
+            source.hud.gold = 800;
+            source.hud.lumber = 600;
+            source.score.player[0] = 1234;
+            source.score.player[1] = 456;
+            source.score.pool = 1700;
+            source.score.page = 2;
+            war_packet_enqueue_idle(&source.packets, idle_sync);
+            if (!check(war_save_write(&source, save_path), "save write")) {
+                war_session_shutdown(&source);
+                free(war);
+                return 1;
+            }
+            if (!check(war_save_load(&loaded, war, war_size, save_path),
+                       "save load")) {
+                war_session_shutdown(&source);
+                free(war);
+                return 1;
+            }
+            if (!check(loaded.id == 0x77 && loaded.tick == 123 &&
+                       loaded.sim.rng_state == 0xabcdef12u &&
+                       loaded.sim.tick == 456, "save header state") ||
+                !check(loaded.sim.units[0].px == 123 &&
+                       loaded.sim.units[0].py == 321 &&
+                        loaded.sim.units[0].hp == 777 &&
+                        loaded.sim.units[0].order == WAR_ORDER_MOVE &&
+                        loaded.sim.units[0].selected == 1 &&
+                        loaded.sim.units[0].gold == 12345 &&
+                        loaded.sim.units[0].carry == 55 &&
+                        loaded.sim.units[0].work_ticks == 3 &&
+                        loaded.sim.units[0].harvest_flags == WAR_HARVEST_LUMBER &&
+                        loaded.sim.units[0].carry_kind == WAR_HARVEST_LUMBER &&
+                        loaded.sim.units[0].harvest_x == 18 &&
+                        loaded.sim.units[0].harvest_y == 22 &&
+                        loaded.sim.units[0].under_construction == 1 &&
+                        loaded.sim.units[0].research_queued == 1 &&
+                        loaded.sim.units[0].research_row == 9 &&
+                        loaded.sim.units[0].research_ticks == 42 &&
+                        loaded.sim.upgrades[0][1] == 2 &&
+                        loaded.sim.lumber[0] == 650 &&
+                        loaded.sim.dead_men[0] == 3 &&
+                        loaded.sim.dead_men[1] == 7 &&
+                        loaded.sim.dead_buildings[2] == 2 &&
+                        loaded.sim.harvested_gold[0] == 1500 &&
+                        loaded.sim.harvested_lumber[1] == 900,
+                       "save unit state") ||
+
+                !check(loaded.sim.selected_count == 1 &&
+                       loaded.sim.selected[0] == 0, "save selection") ||
+                !check(loaded.mission.gold == 999 &&
+                       loaded.mission.result == WAR_MISSION_VICTORY,
+                       "save mission state") ||
+                !check(loaded.scroll_x == 5 && loaded.scroll_y == 7 &&
+                       loaded.hud.gold == 800 && loaded.hud.lumber == 600,
+                       "save view and hud state") ||
+                !check(loaded.score.player[0] == 1234 &&
+                       loaded.score.player[1] == 456 &&
+                       loaded.score.pool == 1700 && loaded.score.page == 2,
+                       "save score state") ||
+                 !check(loaded.packets.count == 1 &&
+                        loaded.packets.sync_id == idle_sync, "save packet state")) {
+                war_session_shutdown(&source);
+                war_session_shutdown(&loaded);
+                free(war);
+                return 1;
+            }
+            {
+                char v3_path[1024];
+                unsigned char *data;
+                uint32_t units;
+                uint32_t checksum32;
+                size_t payload;
+                size_t extension;
+                size_t v3_size;
+                size_t n;
+                FILE *fp;
+                WarSession v3_loaded;
+
+                snprintf(v3_path, sizeof(v3_path),
+                         "%s\\..\\..\\saves\\core-test-v3.sav", argv[1]);
+                fp = fopen(save_path, "rb");
+                if (!check(fp != NULL, "v3 fixture open")) {
+                    war_session_shutdown(&source);
+                    war_session_shutdown(&loaded);
+                    free(war);
+                    return 1;
+                }
+                if (fseek(fp, 0, SEEK_END) != 0) {
+                    fclose(fp);
+                    check(0, "v3 fixture seek end");
+                    war_session_shutdown(&source);
+                    war_session_shutdown(&loaded);
+                    free(war);
+                    return 1;
+                }
+                n = (size_t)ftell(fp);
+                rewind(fp);
+                data = (unsigned char *)malloc(n);
+                if (!check(data != NULL && fread(data, 1, n, fp) == n,
+                           "v3 fixture read")) {
+                    fclose(fp);
+                    free(data);
+                    war_session_shutdown(&source);
+                    war_session_shutdown(&loaded);
+                    free(war);
+                    return 1;
+                }
+                fclose(fp);
+                payload = (size_t)(data[24] | (data[25] << 8) |
+                                   ((uint32_t)data[26] << 16) |
+                                   ((uint32_t)data[27] << 24));
+                units = (uint32_t)(data[64 + 24] | (data[64 + 25] << 8) |
+                                   ((uint32_t)data[64 + 26] << 16) |
+                                   ((uint32_t)data[64 + 27] << 24));
+                extension = 4 + (size_t)units * 8 + 24 + (size_t)units * 5 +
+                            54 + (size_t)units * 5 + 8 + (size_t)units * 9 +
+                            64 + 12 + 4 + (size_t)WAR_MAP_TILES * 6;
+                if (!check(payload > extension, "v3 fixture size")) {
+                    free(data);
+                    war_session_shutdown(&source);
+                    war_session_shutdown(&loaded);
+                    free(war);
+                    return 1;
+                }
+                v3_size = 64 + payload - extension;
+                data[8] = 3;
+                data[9] = 0;
+                data[10] = 0;
+                data[11] = 0;
+                payload -= extension;
+                for (n = 0; n < 4; n++) {
+                    data[24 + n] = (unsigned char)((payload >> (8 * n)) & 0xffu);
+                    data[28 + n] = 0;
+                }
+                fp = fopen(v3_path, "wb");
+                if (!check(fp != NULL && fwrite(data, 1, v3_size, fp) == v3_size,
+                           "v3 fixture write")) {
+                    if (fp) {
+                        fclose(fp);
+                    }
+                    free(data);
+                    war_session_shutdown(&source);
+                    war_session_shutdown(&loaded);
+                    free(war);
+                    return 1;
+                }
+                fclose(fp);
+                checksum32 = war_save_file_checksum(v3_path);
+                fp = fopen(v3_path, "r+b");
+                if (!check(fp != NULL && fseek(fp, 28, SEEK_SET) == 0,
+                           "v3 fixture checksum seek")) {
+                    if (fp) {
+                        fclose(fp);
+                    }
+                    free(data);
+                    war_session_shutdown(&source);
+                    war_session_shutdown(&loaded);
+                    free(war);
+                    return 1;
+                }
+                for (n = 0; n < 4; n++) {
+                    fputc((int)((checksum32 >> (8 * n)) & 0xffu), fp);
+                }
+                fclose(fp);
+                memset(&v3_loaded, 0, sizeof(v3_loaded));
+                if (!check(war_save_load(&v3_loaded, war, war_size, v3_path),
+                           "v3 save load") ||
+                    !check(v3_loaded.sim.units[0].px == 123 &&
+                               v3_loaded.sim.units[0].hp == 777,
+                           "v3 save fields")) {
+                    war_session_shutdown(&v3_loaded);
+                    remove(v3_path);
+                    free(data);
+                    war_session_shutdown(&source);
+                    war_session_shutdown(&loaded);
+                    free(war);
+                    return 1;
+                }
+                war_session_shutdown(&v3_loaded);
+                remove(v3_path);
+                free(data);
+            }
+            {
+                FILE *fp = fopen(save_path, "r+b");
+
+
+                if (!check(fp != NULL, "save open for corruption")) {
+                    war_session_shutdown(&source);
+                    war_session_shutdown(&loaded);
+                    free(war);
+                    return 1;
+                }
+                if (fseek(fp, 100, SEEK_SET) != 0) {
+                    fclose(fp);
+                    check(0, "save corruption seek");
+                    war_session_shutdown(&source);
+                    war_session_shutdown(&loaded);
+                    free(war);
+                    return 1;
+                }
+                if (fputc(0xff, fp) == EOF) {
+                    fclose(fp);
+                    check(0, "save corruption write");
+                    war_session_shutdown(&source);
+                    war_session_shutdown(&loaded);
+                    free(war);
+                    return 1;
+                }
+                fclose(fp);
+            }
+            if (!check(!war_save_load(&corrupted, war, war_size, save_path),
+                       "save checksum rejection")) {
+                war_session_shutdown(&source);
+                war_session_shutdown(&loaded);
+                war_session_shutdown(&corrupted);
+                free(war);
+                return 1;
+            }
+            remove(save_path);
+            war_session_shutdown(&source);
+            war_session_shutdown(&loaded);
+        }
+        {
+            char save_dir[1024];
+            char slot_path[1024];
+            char slot_name[32];
+            WarSession slot_source;
+            WarSession slot_loaded;
+
+            snprintf(save_dir, sizeof(save_dir), "%s\\..\\..\\saves", argv[1]);
+            memset(&slot_source, 0, sizeof(slot_source));
+            memset(&slot_loaded, 0, sizeof(slot_loaded));
+            if (!check(war_slot_path(slot_path, sizeof(slot_path), save_dir, 1),
+                       "slot path") ||
+                !check(war_session_init(&slot_source, war, war_size, 0x77, 0, 0),
+                       "slot session init")) {
+                war_session_shutdown(&slot_source);
+                free(war);
+                return 1;
+            }
+            slot_source.sim.units[0].px = 222;
+            slot_source.sim.units[0].gold = 777;
+            slot_source.sim.units[0].carry = 12;
+            slot_source.sim.units[0].work_ticks = 2;
+            slot_source.score.player[0] = 900;
+            slot_source.score.pool = 2000;
+            if (!check(war_slot_write(&slot_source, slot_path, "Test slot"),
+                       "slot write") ||
+                !check(war_slot_probe(slot_path, slot_name, sizeof(slot_name)) &&
+                       strcmp(slot_name, "Test slot") == 0, "slot probe") ||
+                !check(war_slot_load(&slot_loaded, war, war_size, slot_path),
+                       "slot load")) {
+                war_session_shutdown(&slot_source);
+                war_session_shutdown(&slot_loaded);
+                free(war);
+                return 1;
+            }
+            if (!check(slot_loaded.id == 0x77 &&
+                       slot_loaded.sim.units[0].px == 222 &&
+                       slot_loaded.sim.units[0].gold == 777 &&
+                       slot_loaded.sim.units[0].carry == 12 &&
+                       slot_loaded.sim.units[0].work_ticks == 2 &&
+                       slot_loaded.score.player[0] == 900 &&
+                       slot_loaded.score.pool == 2000, "slot state roundtrip")) {
+                war_session_shutdown(&slot_source);
+                war_session_shutdown(&slot_loaded);
+                free(war);
+                return 1;
+            }
+            remove(slot_path);
+            war_session_shutdown(&slot_source);
+            war_session_shutdown(&slot_loaded);
+        }
+        free(war);
+    }
+
+    {
+        static WarSession friendly_session;
+        WarSimUnit friendly_unit;
+
+        memset(&friendly_session, 0, sizeof(friendly_session));
+        memset(&friendly_unit, 0, sizeof(friendly_unit));
+        friendly_unit.active = 1;
+        friendly_unit.owner = 0;
+        if (!check(war_gameplay_is_friendly(NULL, &friendly_unit) &&
+                       war_gameplay_is_friendly(&friendly_session, &friendly_unit),
+                   "default friendly owner")) {
+            return 1;
+        }
+        friendly_unit.owner = 1;
+        if (!check(!war_gameplay_is_friendly(NULL, &friendly_unit) &&
+                       !war_gameplay_is_friendly(&friendly_session, &friendly_unit),
+                   "owner 1 is enemy outside co-op")) {
+            return 1;
+        }
+        friendly_session.net_play_flag = 1;
+        if (!check(war_gameplay_is_friendly(&friendly_session, &friendly_unit),
+                   "owner 1 is friendly in co-op")) {
+            return 1;
+        }
+    }
+
+    {
+        static WarSession selection_session;
+        static WarGameplay selection_gameplay;
+        WarSimUnit frame_unit;
+        SDL_Rect selection_rect;
+
+        memset(&selection_session, 0, sizeof(selection_session));
+        memset(&selection_gameplay, 0, sizeof(selection_gameplay));
+        selection_gameplay.session = &selection_session;
+        memset(&frame_unit, 0, sizeof(frame_unit));
+        frame_unit.active = 1;
+        frame_unit.type = 3;
+        frame_unit.px = 160;
+        frame_unit.py = 160;
+        if (!check(war_gameplay_unit_selection_rect(&selection_gameplay,
+                                                    &frame_unit,
+                                                    &selection_rect) &&
+                   selection_rect.x == 458 && selection_rect.y == 338 &&
+                   selection_rect.w == 44 && selection_rect.h == 44,
+                   "selection rect uses unit pixel size")) {
+            return 1;
+        }
+        selection_session.scroll_x = 2;
+        if (!check(war_gameplay_unit_selection_rect(&selection_gameplay,
+                                                    &frame_unit,
+                                                    &selection_rect) &&
+                   selection_rect.x == 394,
+                   "selection rect follows scroll")) {
+            return 1;
+        }
+        selection_session.scroll_x = 0;
+        selection_session.side_graphics[107] = 123;
+        selection_session.sprite_ids[0] = 123;
+        selection_session.sprite_count = 1;
+        selection_session.sprites[0].frame_count = 1;
+        selection_session.sprites[0].max_w = 21;
+        selection_session.sprites[0].max_h = 21;
+        selection_session.sprites[0].frames[0].xoff = 3;
+        selection_session.sprites[0].frames[0].yoff = 5;
+        selection_session.sprites[0].frames[0].w = 15;
+        selection_session.sprites[0].frames[0].h = 15;
+        if (!check(war_gameplay_unit_screen_bounds(&selection_gameplay,
+                                                   &frame_unit,
+                                                   &selection_rect) &&
+                   selection_rect.x == 466 && selection_rect.y == 350 &&
+                   selection_rect.w == 30 && selection_rect.h == 30,
+                   "sprite bounds use frame offsets")) {
+            return 1;
+        }
+        frame_unit.facing = 5;
+        if (!check(war_gameplay_unit_screen_bounds(&selection_gameplay,
+                                                   &frame_unit,
+                                                   &selection_rect) &&
+                   selection_rect.x == 464,
+                   "flipped sprite bounds use frame offsets")) {
+            return 1;
+        }
+
+        memset(&frame_unit, 0, sizeof(frame_unit));
+        frame_unit.active = 1;
+        frame_unit.type = 0x29;
+        frame_unit.frame = 7;
+        frame_unit.facing = 3;
+        if (!check(war_gameplay_unit_frame(&frame_unit) == 0,
+                   "building frame stays still")) {
+            return 1;
+        }
+        frame_unit.type = 3;
+        frame_unit.frame = 0;
+        frame_unit.facing = 0;
+        if (!check(war_gameplay_unit_frame(&frame_unit) == 0,
+                   "idle unit frame stays still")) {
+            return 1;
+        }
+        frame_unit.frame = 2;
+        if (!check(war_gameplay_unit_frame(&frame_unit) == 2,
+                   "moving unit uses its sim frame")) {
+            return 1;
+        }
+    }
+
+    {
+        static WarSession order_session;
+        static WarGameplay order_gameplay;
+        WarPacket taken;
+
+        memset(&order_session, 0, sizeof(order_session));
+        memset(&order_gameplay, 0, sizeof(order_gameplay));
+        war_packet_init(&order_session.packets);
+        order_gameplay.session = &order_session;
+        order_session.sim.count = 2;
+        order_session.sim.selected_count = 1;
+        order_session.sim.selected[0] = 0;
+        order_session.sim.units[0].active = 1;
+        order_session.sim.units[0].owner = 0;
+        order_session.sim.units[0].type = 3;
+        order_session.sim.units[0].px = 160;
+        order_session.sim.units[0].py = 160;
+        order_session.sim.units[0].tx = 10;
+        order_session.sim.units[0].ty = 10;
+        order_session.sim.units[0].hp = 500;
+        order_session.sim.units[0].selected = 1;
+        order_session.sim.units[1].active = 1;
+        order_session.sim.units[1].owner = 2;
+        order_session.sim.units[1].type = 3;
+        order_session.sim.units[1].px = 224;
+        order_session.sim.units[1].py = 160;
+        order_session.sim.units[1].tx = 14;
+        order_session.sim.units[1].ty = 10;
+        order_session.sim.units[1].hp = 500;
+        order_session.sim.units[0].type = 4;
+        war_fog_rebuild(&order_session.fog, &order_session.sim, 0, 0);
+        order_session.side_graphics[107] = 123;
+        order_session.sprite_ids[0] = 123;
+        order_session.sprite_count = 1;
+        order_session.sprites[0].frame_count = 1;
+        order_session.sprites[0].max_w = 21;
+        order_session.sprites[0].max_h = 21;
+        order_session.sprites[0].frames[0].xoff = 3;
+        order_session.sprites[0].frames[0].yoff = 5;
+        order_session.sprites[0].frames[0].w = 15;
+        order_session.sprites[0].frames[0].h = 15;
+
+        war_gameplay_issue_order(&order_gameplay, 100, 100);
+        if (!check(order_session.packets.count == 0,
+                   "right click outside viewport ignored")) {
+            return 1;
+        }
+
+        war_gameplay_issue_order(&order_gameplay, 500, 349);
+        if (!check(war_packet_take(&order_session.packets, &taken) &&
+                       taken.data[0] == WAR_PACKET_ORDER &&
+                       taken.data[8] == 0 && taken.data[9] == WAR_ORDER_MOVE,
+                   "right click on ground issues move")) {
+            return 1;
+        }
+
+        war_gameplay_set_controls(&order_gameplay, 1);
+        if (!check(war_controls_handle_click(&order_gameplay.controls,
+                                            &order_gameplay, 500, 349, 1, 0,
+                                            0) &&
+                       war_packet_take(&order_session.packets, &taken) &&
+                       taken.data[0] == WAR_PACKET_ORDER &&
+                       taken.data[9] == WAR_ORDER_MOVE,
+                   "new controls right click issues order")) {
+            return 1;
+        }
+        war_gameplay_set_controls(&order_gameplay, 0);
+
+        order_gameplay.pending_order = WAR_ORDER_MOVE;
+        war_gameplay_click(&order_gameplay, 500, 349, 0);
+        if (!check(war_packet_take(&order_session.packets, &taken) &&
+                       taken.data[0] == WAR_PACKET_ORDER &&
+                       taken.data[8] == 0 &&
+                       taken.data[9] == WAR_ORDER_MOVE &&
+                       order_gameplay.pending_order == 0,
+                   "left click consumes pending order")) {
+            return 1;
+        }
+
+        war_gameplay_issue_order(&order_gameplay, 607, 349);
+        if (!check(war_packet_take(&order_session.packets, &taken) &&
+                        taken.data[0] == WAR_PACKET_ORDER &&
+                        taken.data[7] == 2 && taken.data[8] == 0 &&
+                        taken.data[9] == WAR_ORDER_ATTACK,
+                     "right click on enemy issues attack")) {
+            return 1;
+        }
+
+        order_session.sim.units[1].owner = 1;
+        war_gameplay_issue_order(&order_gameplay, 607, 349);
+        if (!check(war_packet_take(&order_session.packets, &taken) &&
+                        taken.data[0] == WAR_PACKET_ORDER &&
+                        taken.data[7] == 2 && taken.data[8] == 0 &&
+                        taken.data[9] == WAR_ORDER_ATTACK,
+                   "right click owner 1 enemy issues attack")) {
+            return 1;
+        }
+        order_session.sim.units[1].owner = 2;
+
+        order_session.sim.units[1].type = 0x28;
+        order_session.sim.selected[0] = 1;
+        war_gameplay_issue_order(&order_gameplay, 500, 349);
+        if (!check(order_session.packets.count == 0,
+                   "building move issues no packet or sound")) {
+            return 1;
+        }
+        order_session.sim.units[0].type = 0x28;
+        order_session.sim.selected[0] = 0;
+        {
+            SDL_Rect rect = war_command_slot_rect(0);
+
+            war_gameplay_command_click(&order_gameplay,
+                                       rect.x + rect.w / 2,
+                                       rect.y + rect.h / 2);
+        }
+        if (!check(war_packet_take(&order_session.packets, &taken) &&
+                       taken.data[0] == WAR_PACKET_ORDER &&
+                       taken.data[3] == 2 && taken.data[4] == 0 &&
+                       taken.data[9] == WAR_ORDER_TRAIN,
+                   "train button issues train packet")) {
+            return 1;
+        }
+    }
+
+    {
+        static WarSession mine_session;
+        static WarGameplay mine_gameplay;
+        WarPacket taken;
+        int i;
+        int overlap = 0;
+
+        memset(&mine_session, 0, sizeof(mine_session));
+        memset(&mine_gameplay, 0, sizeof(mine_gameplay));
+        war_packet_init(&mine_session.packets);
+        mine_gameplay.session = &mine_session;
+        mine_session.fog_owner = 0;
+        mine_session.sim.count = 3;
+        mine_session.sim.selected_count = 1;
+        mine_session.sim.selected[0] = 0;
+        mine_session.sim.units[0].active = 1;
+        mine_session.sim.units[0].owner = 0;
+        mine_session.sim.units[0].type = 3;
+        mine_session.sim.units[0].px = 128;
+        mine_session.sim.units[0].py = 160;
+        mine_session.sim.units[0].tx = 8;
+        mine_session.sim.units[0].ty = 10;
+        mine_session.sim.units[0].hp = 500;
+        mine_session.sim.units[0].selected = 1;
+        mine_session.sim.units[1].active = 1;
+        mine_session.sim.units[1].owner = 0;
+        mine_session.sim.units[1].type = WAR_SIM_TOWN_HALL_TYPE;
+        mine_session.sim.units[1].px = 80;
+        mine_session.sim.units[1].py = 128;
+        mine_session.sim.units[1].tx = 5;
+        mine_session.sim.units[1].ty = 8;
+        mine_session.sim.units[1].hp = 1000;
+        mine_session.sim.units[1].gold = 0;
+        mine_session.sim.units[2].active = 1;
+        mine_session.sim.units[2].owner = 4;
+        mine_session.sim.units[2].type = WAR_SIM_GOLD_MINE_TYPE;
+        mine_session.sim.units[2].px = 192;
+        mine_session.sim.units[2].py = 160;
+        mine_session.sim.units[2].tx = 12;
+        mine_session.sim.units[2].ty = 10;
+        mine_session.sim.units[2].hp = 1000;
+        mine_session.sim.units[2].gold = 500;
+        mine_session.fog.map[10 * WAR_MAP_SIZE + 12] = 0;
+        mine_session.fog.visible[10 * WAR_MAP_SIZE + 12] = 1;
+        war_gameplay_issue_order_forced(&mine_gameplay, 528, 344,
+                                        WAR_ORDER_HARVEST);
+        if (!check(war_packet_take(&mine_session.packets, &taken) &&
+                       taken.data[3] == 12 && taken.data[4] == 0 &&
+                       taken.data[5] == 10 && taken.data[6] == 0 &&
+                       taken.data[7] == 3 && taken.data[8] == 0 &&
+                       taken.data[9] == WAR_ORDER_HARVEST,
+                   "harvest click targets gold mine")) {
+            return 1;
+        }
+        war_gameplay_issue_order(&mine_gameplay, 528, 344);
+        if (!check(war_packet_take(&mine_session.packets, &taken) &&
+                       taken.data[7] == 3 && taken.data[8] == 0 &&
+                       taken.data[9] == WAR_ORDER_HARVEST,
+                   "right click on gold mine harvests with worker")) {
+            return 1;
+        }
+        war_gameplay_set_controls(&mine_gameplay, 0);
+        if (!check(war_controls_handle_key(&mine_gameplay.controls,
+                                           &mine_gameplay, 'h', 0) &&
+                       war_controls_target_active(&mine_gameplay.controls) &&
+                       war_controls_handle_click(&mine_gameplay.controls,
+                                                 &mine_gameplay, 528, 344, 0,
+                                                 0, 0) &&
+                       war_packet_take(&mine_session.packets, &taken) &&
+                       taken.data[7] == 3 && taken.data[8] == 0 &&
+                       taken.data[9] == WAR_ORDER_HARVEST,
+                   "classic harvest hotkey and click targets gold mine")) {
+            return 1;
+        }
+        war_gameplay_set_controls(&mine_gameplay, 1);
+        if (!check(war_controls_handle_click(&mine_gameplay.controls,
+                                             &mine_gameplay, 528, 344, 1, 0,
+                                             0) &&
+                       war_packet_take(&mine_session.packets, &taken) &&
+                       taken.data[7] == 3 && taken.data[8] == 0 &&
+                       taken.data[9] == WAR_ORDER_HARVEST,
+                   "new controls right click harvests gold mine")) {
+            return 1;
+        }
+        war_gameplay_set_controls(&mine_gameplay, 0);
+        war_sim_order(&mine_session.sim, 12, 10, 3, WAR_ORDER_HARVEST);
+        for (i = 0; i < 800; i++) {
+            const WarSimUnit *worker = &mine_session.sim.units[0];
+
+            war_sim_tick(&mine_session.sim);
+            if (worker->tx >= 12 && worker->tx <= 14 &&
+                worker->ty >= 10 && worker->ty <= 12) {
+                overlap = 1;
+            }
+        }
+        if (!check(!overlap && mine_session.sim.units[2].gold < 500 &&
+                       mine_session.sim.units[1].gold > 0,
+                   "worker harvests mine without walking through it")) {
+            return 1;
+        }
+        {
+            WarSim ent_sim;
+            int arrived_x = -1;
+            int arrived_y = -1;
+            int step;
+
+            war_sim_init(&ent_sim, 1);
+            ent_sim.count = 2;
+            ent_sim.selected_count = 1;
+            ent_sim.selected[0] = 0;
+            ent_sim.units[0].active = 1;
+            ent_sim.units[0].owner = 0;
+            ent_sim.units[0].type = 3;
+            ent_sim.units[0].px = 13 * 16;
+            ent_sim.units[0].py = 8 * 16;
+            ent_sim.units[0].tx = 13;
+            ent_sim.units[0].ty = 8;
+            ent_sim.units[0].hp = 40;
+            ent_sim.units[0].selected = 1;
+            ent_sim.units[1].active = 1;
+            ent_sim.units[1].owner = 4;
+            ent_sim.units[1].type = WAR_SIM_GOLD_MINE_TYPE;
+            ent_sim.units[1].px = 12 * 16;
+            ent_sim.units[1].py = 10 * 16;
+            ent_sim.units[1].tx = 12;
+            ent_sim.units[1].ty = 10;
+            ent_sim.units[1].gold = 500;
+            war_sim_order(&ent_sim, 12, 10, 2, WAR_ORDER_HARVEST);
+            for (step = 0; step < 500 && ent_sim.units[0].carry == 0; step++) {
+                war_sim_tick(&ent_sim);
+                if (ent_sim.units[0].work_ticks < WAR_SIM_HARVEST_TICKS &&
+                    arrived_x < 0) {
+                    arrived_x = ent_sim.units[0].tx;
+                    arrived_y = ent_sim.units[0].ty;
+                }
+            }
+            if (!check(arrived_x == 13 && arrived_y == 13 &&
+                           ent_sim.units[0].carry == WAR_SIM_GOLD_LOAD,
+                       "worker approaches gold mine bottom entrance")) {
+                return 1;
+            }
+        }
+    }
+
+    if (argc > 1) {
+        char path[1024];
+        unsigned char *war;
+        size_t war_size = 0;
+        static WarSession lumber_session;
+        static WarGameplay lumber_gameplay;
+        WarPacket taken;
+        int worker = -1;
+        int hall = -1;
+        int tree_x = -1;
+        int tree_y = -1;
+        int best_dist = 0x7fffffff;
+        int lumber_before;
+        int lumber_first;
+        int i;
+        int x;
+        int y;
+
+        snprintf(path, sizeof(path), "%s\\DATA\\DATA.WAR", argv[1]);
+        war = war_read_file(path, &war_size);
+        if (!check(war != NULL, "lumber read DATA.WAR")) {
+            return 1;
+        }
+        memset(&lumber_session, 0, sizeof(lumber_session));
+        memset(&lumber_gameplay, 0, sizeof(lumber_gameplay));
+        if (!check(war_session_init(&lumber_session, war, war_size, 0x78, 0, 0),
+                   "lumber session init")) {
+            free(war);
+            return 1;
+        }
+        lumber_gameplay.session = &lumber_session;
+        war_gameplay_set_controls(&lumber_gameplay, 0);
+        for (i = 0; i < lumber_session.sim.count; i++) {
+            const WarSimUnit *u = &lumber_session.sim.units[i];
+            if (u->active && u->owner == 0 &&
+                (u->type == WAR_SIM_WORKER_TYPE ||
+                 u->type == WAR_SIM_WORKER_TYPE_ALT) &&
+                worker < 0) {
+                worker = i;
+            }
+            if (u->active && u->owner == 0 &&
+                u->type == WAR_SIM_TOWN_HALL_TYPE_ALT && hall < 0) {
+                hall = i;
+            }
+        }
+        if (!check(worker >= 0 && hall >= 0, "lumber scenario has worker and hall")) {
+            war_session_shutdown(&lumber_session);
+            free(war);
+            return 1;
+        }
+        for (y = 0; y < WAR_MAP_SIZE; y++) {
+            for (x = 0; x < WAR_MAP_SIZE; x++) {
+                if (war_terrain_is_tree(&lumber_session.terrain, x, y)) {
+                    int dx = x - lumber_session.sim.units[hall].tx;
+                    int dy = y - lumber_session.sim.units[hall].ty;
+                    int dist = dx * dx + dy * dy;
+
+                    if (dist < best_dist) {
+                        best_dist = dist;
+                        tree_x = x;
+                        tree_y = y;
+                    }
+                }
+            }
+        }
+        if (!check(tree_x >= 0 && tree_y >= 0, "lumber scenario has tree tile")) {
+            war_session_shutdown(&lumber_session);
+            free(war);
+            return 1;
+        }
+        lumber_session.scroll_x = tree_x - 7;
+        lumber_session.scroll_y = tree_y - 5;
+        if (lumber_session.scroll_x < 0) {
+            lumber_session.scroll_x = 0;
+        }
+        if (lumber_session.scroll_y < 0) {
+            lumber_session.scroll_y = 0;
+        }
+        lumber_session.fog.map[tree_y * WAR_MAP_SIZE + tree_x] = 0;
+        lumber_session.sim.selected_count = 1;
+        lumber_session.sim.selected[0] = (uint16_t)worker;
+        lumber_session.sim.units[worker].selected = 1;
+        {
+            int click_x = WAR_GAMEPLAY_VIEW_X +
+                          (tree_x - lumber_session.scroll_x) * 32 + 16;
+            int click_y = WAR_GAMEPLAY_VIEW_Y +
+                          (tree_y - lumber_session.scroll_y) * 32 + 16;
+
+            war_gameplay_set_controls(&lumber_gameplay, 0);
+            if (!check(war_controls_handle_key(&lumber_gameplay.controls,
+                                               &lumber_gameplay, 'h', 0) &&
+                           war_controls_target_active(&lumber_gameplay.controls) &&
+                           war_controls_handle_click(&lumber_gameplay.controls,
+                                                     &lumber_gameplay, click_x,
+                                                     click_y, 0, 0, 0) &&
+                           war_packet_take(&lumber_session.packets, &taken) &&
+                           taken.data[3] == (uint8_t)tree_x &&
+                           taken.data[5] == (uint8_t)tree_y &&
+                           taken.data[7] == 0 && taken.data[8] == 0 &&
+                           taken.data[9] == WAR_ORDER_HARVEST,
+                       "classic harvest hotkey and click targets tree tile")) {
+                war_session_shutdown(&lumber_session);
+                free(war);
+                return 1;
+            }
+            war_gameplay_set_controls(&lumber_gameplay, 1);
+            if (!check(war_controls_handle_click(&lumber_gameplay.controls,
+                                                 &lumber_gameplay, click_x,
+                                                 click_y, 1, 0, 0) &&
+                           war_packet_take(&lumber_session.packets, &taken) &&
+                           taken.data[3] == (uint8_t)tree_x &&
+                           taken.data[5] == (uint8_t)tree_y &&
+                           taken.data[7] == 0 && taken.data[8] == 0 &&
+                           taken.data[9] == WAR_ORDER_HARVEST,
+                       "new controls right click chops explored tree tile")) {
+                war_session_shutdown(&lumber_session);
+                free(war);
+                return 1;
+            }
+            war_gameplay_set_controls(&lumber_gameplay, 0);
+        }
+        lumber_before = (int)war_sim_player_lumber(&lumber_session.sim, 0);
+        war_sim_order(&lumber_session.sim, (int16_t)tree_x, (int16_t)tree_y,
+                      0, WAR_ORDER_HARVEST);
+        for (i = 0; i < 1600 &&
+                    (int)war_sim_player_lumber(&lumber_session.sim, 0) ==
+                        lumber_before;
+             i++) {
+            war_session_frame(&lumber_session);
+        }
+        lumber_first = (int)war_sim_player_lumber(&lumber_session.sim, 0);
+        if (!check(lumber_first == lumber_before + WAR_SIM_LUMBER_LOAD &&
+                       lumber_session.hud.lumber == lumber_first &&
+                       !war_terrain_is_tree(&lumber_session.terrain, tree_x,
+                                            tree_y) &&
+                       (lumber_session.terrain.flags[tree_y * WAR_MAP_SIZE +
+                                                     tree_x] &
+                        0x0080u) == 0 &&
+                       lumber_session.sim.units[worker].order ==
+                           WAR_ORDER_HARVEST &&
+                       (lumber_session.sim.units[worker].harvest_flags &
+                        WAR_HARVEST_LUMBER) != 0,
+                   "orc scenario worker chops tree and delivers lumber")) {
+            war_session_shutdown(&lumber_session);
+            free(war);
+            return 1;
+        }
+        for (i = 0; i < 1600 &&
+                    (int)war_sim_player_lumber(&lumber_session.sim, 0) ==
+                        lumber_first;
+             i++) {
+            war_session_frame(&lumber_session);
+        }
+        if (!check((int)war_sim_player_lumber(&lumber_session.sim, 0) >
+                       lumber_first,
+                   "orc scenario worker keeps chopping trees automatically")) {
+            war_session_shutdown(&lumber_session);
+            free(war);
+            return 1;
+        }
+        if (!check(war_unit_carrying_graphics_index(3, 0, 0) == 7 &&
+                       war_unit_carrying_graphics_index(
+                           3, 0, WAR_HARVEST_LUMBER) == 107 &&
+                       war_unit_carrying_graphics_index(
+                           3, 0, WAR_HARVEST_GOLD) == 111 &&
+                       war_unit_graphics_index(3, 0) == 107,
+                   "worker carrying lumber and gold select distinct graphics slots")) {
+            war_session_shutdown(&lumber_session);
+            free(war);
+            return 1;
+        }
+        {
+            SDL_Rect hall_bounds;
+
+            lumber_session.scroll_x = lumber_session.sim.units[hall].tx - 7;
+            lumber_session.scroll_y = lumber_session.sim.units[hall].ty - 5;
+            if (lumber_session.scroll_x < 0) {
+                lumber_session.scroll_x = 0;
+            }
+            if (lumber_session.scroll_y < 0) {
+                lumber_session.scroll_y = 0;
+            }
+            lumber_session.sim.units[worker].carry = WAR_SIM_LUMBER_LOAD;
+            lumber_session.sim.units[worker].carry_kind = WAR_HARVEST_LUMBER;
+            war_gameplay_set_controls(&lumber_gameplay, 1);
+            if (!check(war_gameplay_active_card(&lumber_gameplay) ==
+                           war_command_worker_carrying_card(
+                               lumber_session.player_race) &&
+                       war_gameplay_unit_screen_bounds(
+                           &lumber_gameplay, &lumber_session.sim.units[hall],
+                           &hall_bounds) &&
+                       war_controls_handle_click(
+                           &lumber_gameplay.controls, &lumber_gameplay,
+                           hall_bounds.x + hall_bounds.w / 2,
+                           hall_bounds.y + hall_bounds.h / 2, 1, 0, 0) &&
+                       war_packet_take(&lumber_session.packets, &taken) &&
+                       taken.data[9] == WAR_ORDER_RETURN,
+                   "new controls right click on town hall returns carried lumber")) {
+                war_session_shutdown(&lumber_session);
+                free(war);
+                return 1;
+            }
+            war_gameplay_set_controls(&lumber_gameplay, 0);
+        }
+        {
+            char status_buf[128];
+            int show_costs = 0;
+            uint32_t gcost = 0;
+            uint32_t lcost = 0;
+            SDL_Rect slot_rect;
+
+            lumber_session.sim.selected_count = 1;
+            lumber_session.sim.selected[0] = (uint16_t)worker;
+            lumber_session.sim.units[worker].selected = 1;
+            lumber_gameplay.command_menu = 0;
+            lumber_gameplay.menu_info_hover = 1;
+            if (!check(war_gameplay_hud_status_text(
+                           &lumber_gameplay, status_buf, sizeof(status_buf),
+                           &show_costs, &gcost, &lcost) &&
+                           strcmp(status_buf, "menu (@1F10@2)") == 0 &&
+                           !show_costs,
+                       "status bar shows menu F10 hint on menu hover")) {
+                war_session_shutdown(&lumber_session);
+                free(war);
+                return 1;
+            }
+            lumber_gameplay.menu_info_hover = 0;
+            slot_rect = war_command_slot_rect(3);
+            lumber_gameplay.mouse_x = slot_rect.x + slot_rect.w / 2;
+            lumber_gameplay.mouse_y = slot_rect.y + slot_rect.h / 2;
+            lumber_session.sim.units[worker].carry = 0;
+            if (!check(war_gameplay_hud_status_text(
+                           &lumber_gameplay, status_buf, sizeof(status_buf),
+                           &show_costs, &gcost, &lcost) &&
+                           strcmp(status_buf,
+                                  "@1h@2arvest lumber/mine gold") == 0 &&
+                           !show_costs,
+                       "status bar shows full harvest command hint")) {
+                war_session_shutdown(&lumber_session);
+                free(war);
+                return 1;
+            }
+            lumber_gameplay.command_menu = 0x37;
+            slot_rect = war_command_slot_rect(0);
+            lumber_gameplay.mouse_x = slot_rect.x + slot_rect.w / 2;
+            lumber_gameplay.mouse_y = slot_rect.y + slot_rect.h / 2;
+            if (!check(war_gameplay_hud_status_text(
+                           &lumber_gameplay, status_buf, sizeof(status_buf),
+                           &show_costs, &gcost, &lcost) &&
+                           strcmp(status_buf, "build @1f@2arm") == 0 &&
+                           show_costs && gcost == 500 && lcost == 300,
+                       "status bar shows build cost overlay")) {
+                war_session_shutdown(&lumber_session);
+                free(war);
+                return 1;
+            }
+            lumber_gameplay.command_menu = 0;
+            lumber_gameplay.mouse_x = 0;
+            lumber_gameplay.mouse_y = 0;
+            war_controls_begin(&lumber_gameplay.controls, &lumber_gameplay,
+                               WAR_COMMAND_MOVE, 0);
+            if (!check(war_gameplay_hud_status_text(
+                           &lumber_gameplay, status_buf, sizeof(status_buf),
+                           &show_costs, &gcost, &lcost) &&
+                           strcmp(status_buf, "Select target") == 0,
+                       "status bar shows Select target in target mode")) {
+                war_session_shutdown(&lumber_session);
+                free(war);
+                return 1;
+            }
+            war_controls_cancel(&lumber_gameplay.controls, &lumber_gameplay);
+            lumber_session.sim.units[worker].carry = WAR_SIM_LUMBER_LOAD;
+            lumber_session.sim.units[worker].carry_kind = WAR_HARVEST_LUMBER;
+            if (!check(war_gameplay_hud_status_text(
+                           &lumber_gameplay, status_buf, sizeof(status_buf),
+                           &show_costs, &gcost, &lcost) &&
+                           strcmp(status_buf, "carrying lumber") == 0,
+                       "status bar shows carrying lumber")) {
+                war_session_shutdown(&lumber_session);
+                free(war);
+                return 1;
+            }
+            lumber_session.sim.units[worker].carry = 0;
+            lumber_session.sim.units[worker].hp = 35;
+            if (!check(war_gameplay_hud_status_text(
+                           &lumber_gameplay, status_buf, sizeof(status_buf),
+                           &show_costs, &gcost, &lcost) &&
+                           strcmp(status_buf,
+                                  "full repairs will cost 1 gold & lumber") ==
+                               0,
+                       "status bar shows repair cost for damaged unit")) {
+                war_session_shutdown(&lumber_session);
+                free(war);
+                return 1;
+            }
+        }
+        war_session_shutdown(&lumber_session);
+        {
+            static WarSession bldg_session;
+            static WarGameplay bldg_gameplay;
+            uint8_t btype;
+
+            memset(&bldg_session, 0, sizeof(bldg_session));
+            memset(&bldg_gameplay, 0, sizeof(bldg_gameplay));
+            if (!check(war_session_init(&bldg_session, war, war_size, 0x77, 0,
+                                        0),
+                       "buildings 3A session init")) {
+                free(war);
+                return 1;
+            }
+            bldg_gameplay.session = &bldg_session;
+            for (btype = 0x20; btype <= 0x31; btype++) {
+                uint8_t race = (uint8_t)(btype & 1u);
+                const WarCommandCard *card =
+                    war_command_card(btype, 0, 1, race);
+                unsigned int fin_idx =
+                    war_unit_building_graphics_index(btype, 0, 1);
+                unsigned int con_idx =
+                    war_unit_building_graphics_index(btype, 0, 0);
+
+                if (!check(card != NULL &&
+                               war_sim_unit_max_hp(btype) >= 400 &&
+                               war_sim_gold_cost(btype) >= 400 &&
+                               fin_idx < WAR_SIDE_GRAPHICS_COUNT &&
+                               con_idx < WAR_SIDE_GRAPHICS_COUNT,
+                           "all 0x20..0x31 buildings imported")) {
+                    war_session_shutdown(&bldg_session);
+                    free(war);
+                    return 1;
+                }
+            }
+            if (!check(bldg_session.sprite_count >= 25 &&
+                           bldg_session.side_graphics[war_unit_building_graphics_index(
+                               0x20, 0, 0)] == 0x14d &&
+                           bldg_session.side_graphics[war_unit_building_graphics_index(
+                               0x30, 0, 1)] == 0x145 &&
+                           bldg_session.side_graphics[war_unit_building_graphics_index(
+                               0x31, 1, 1)] == 0x146,
+                       "session preloads building and construction sprites")) {
+                war_session_shutdown(&bldg_session);
+                free(war);
+                return 1;
+            }
+            {
+                WarSimUnit con;
+
+                memset(&con, 0, sizeof(con));
+                con.type = 0x20;
+                con.under_construction = 1;
+                con.hp = 10;
+                if (!check(war_gameplay_unit_frame(&con) == 0,
+                           "construction frame phase 0")) {
+                    war_session_shutdown(&bldg_session);
+                    free(war);
+                    return 1;
+                }
+                con.hp = 200;
+                if (!check(war_gameplay_unit_frame(&con) == 1,
+                           "construction frame phase 1")) {
+                    war_session_shutdown(&bldg_session);
+                    free(war);
+                    return 1;
+                }
+                con.hp = 350;
+                if (!check(war_gameplay_unit_frame(&con) == 2,
+                           "construction frame phase 2")) {
+                    war_session_shutdown(&bldg_session);
+                    free(war);
+                    return 1;
+                }
+            }
+            war_session_shutdown(&bldg_session);
+        }
+        {
+            WarSim sim;
+            int i;
+
+            war_sim_init(&sim, 1);
+            sim.count = 3;
+            sim.units[0].active = 1;
+            sim.units[0].owner = 0;
+            sim.units[0].type = 0x28;
+            sim.units[0].tx = 10;
+            sim.units[0].ty = 10;
+            sim.units[0].hp = 2500;
+            sim.units[0].gold = 5000;
+            sim.units[1].active = 1;
+            sim.units[1].owner = 0;
+            sim.units[1].type = 0x20;
+            sim.units[1].tx = 14;
+            sim.units[1].ty = 10;
+            sim.units[1].hp = 400;
+            sim.units[2].active = 1;
+            sim.units[2].owner = 0;
+            sim.units[2].type = 0x22;
+            sim.units[2].tx = 18;
+            sim.units[2].ty = 10;
+            sim.units[2].hp = 800;
+            sim.lumber[0] = 2000;
+            sim.selected_count = 1;
+            sim.selected[0] = 2;
+            war_sim_order(&sim, 8, 0, 0, WAR_ORDER_TRAIN);
+            if (!check(!sim.units[2].train_queued,
+                       "barracks refuses archer without lumber mill")) {
+                free(war);
+                return 1;
+            }
+            war_sim_order(&sim, 0, 0, 0, WAR_ORDER_TRAIN);
+            if (!check(sim.units[2].train_queued &&
+                           sim.units[2].train_type == 0 &&
+                           sim.units[0].gold == 4600,
+                       "barracks queues footman using shared gold")) {
+                free(war);
+                return 1;
+            }
+            war_sim_order(&sim, 0, 0, 0, WAR_ORDER_CANCEL);
+            if (!check(!sim.units[2].train_queued &&
+                           sim.units[0].gold == 4900,
+                       "cancel training refunds 75 percent")) {
+                free(war);
+                return 1;
+            }
+            war_sim_order(&sim, 0, 0, 0, WAR_ORDER_TRAIN);
+            for (i = 0; i < 280; i++) {
+                war_sim_tick(&sim);
+            }
+            if (!check(sim.count == 4 && sim.units[3].active &&
+                           sim.units[3].type == 0 &&
+                           sim.units[3].hp == 60,
+                       "barracks spawns footman")) {
+                free(war);
+                return 1;
+            }
+            sim.units[4].active = 1;
+            sim.units[4].owner = 0;
+            sim.units[4].type = 0x2a;
+            sim.units[4].tx = 22;
+            sim.units[4].ty = 10;
+            sim.units[4].hp = 600;
+            sim.count = 5;
+            sim.selected[0] = 4;
+            war_sim_order(&sim, 0, 0, 0, WAR_ORDER_RESEARCH);
+            if (!check(sim.units[4].research_queued &&
+                           sim.units[0].gold == 3750,
+                       "lumber mill starts ranged upgrade research")) {
+                free(war);
+                return 1;
+            }
+            for (i = 0; i < 600; i++) {
+                war_sim_tick(&sim);
+            }
+            if (!check(!sim.units[4].research_queued &&
+                           sim.upgrades[0][0] == 1,
+                       "lumber mill completes ranged upgrade")) {
+                free(war);
+                return 1;
+            }
+            sim.selected[0] = 2;
+            war_sim_order(&sim, 8, 0, 0, WAR_ORDER_TRAIN);
+            if (!check(sim.units[2].train_queued && sim.units[2].train_type == 8,
+                       "barracks trains archer once lumber mill exists")) {
+                free(war);
+                return 1;
+            }
+            sim.units[5].active = 1;
+            sim.units[5].owner = 0;
+            sim.units[5].type = 2;
+            sim.units[5].px = 13 * 16;
+            sim.units[5].py = 10 * 16;
+            sim.units[5].tx = 13;
+            sim.units[5].ty = 10;
+            sim.units[5].hp = 40;
+            sim.count = 6;
+            {
+                uint32_t gold_now = war_sim_player_gold(&sim, 0);
+
+                if (!check(war_sim_add_player_gold(&sim, 0, 1000) &&
+                               war_sim_player_gold(&sim, 0) == gold_now + 1000,
+                           "add player gold credits treasury")) {
+                    free(war);
+                    return 1;
+                }
+            }
+            sim.units[1].hp = 380;
+            sim.selected[0] = 5;
+            war_sim_order(&sim, 14, 10, 2, WAR_ORDER_REPAIR);
+            for (i = 0; i < 40; i++) {
+                war_sim_tick(&sim);
+            }
+            if (!check(sim.units[1].hp == 400 && sim.lumber[0] < 1950,
+                       "worker repairs damaged farm using gold and lumber")) {
+                free(war);
+                return 1;
+            }
+        }
+        {
+            static WarSession menu_session;
+            static WarGameplay menu_gameplay;
+            WarInput inp;
+            SDL_Rect place_rect;
+            int worker = -1;
+            int hall = -1;
+            int valid_tx = -1;
+            int valid_ty = -1;
+            int bad_tx = -1;
+            int bad_ty = -1;
+            int valid_flag = 0;
+            int food_before;
+            int count_before;
+            int i;
+
+            memset(&menu_session, 0, sizeof(menu_session));
+            memset(&menu_gameplay, 0, sizeof(menu_gameplay));
+            memset(&inp, 0, sizeof(inp));
+            if (!check(war_session_init(&menu_session, war, war_size, 0x78, 0,
+                                        0),
+                       "3A3 build menu session init")) {
+                free(war);
+                return 1;
+            }
+            menu_gameplay.session = &menu_session;
+            war_gameplay_set_controls(&menu_gameplay, 0);
+            for (i = 0; i < menu_session.sim.count; i++) {
+                const WarSimUnit *u = &menu_session.sim.units[i];
+
+                if (u->active && u->owner == 0 &&
+                    u->type == WAR_SIM_WORKER_TYPE_ALT && worker < 0) {
+                    worker = i;
+                }
+                if (u->active && u->owner == 0 &&
+                    u->type == WAR_SIM_TOWN_HALL_TYPE_ALT && hall < 0) {
+                    hall = i;
+                }
+            }
+            if (!check(worker >= 0 && hall >= 0,
+                       "3A3 scenario has orc worker and town hall")) {
+                war_session_shutdown(&menu_session);
+                free(war);
+                return 1;
+            }
+            {
+                SDL_Rect hall_bounds;
+                const WarSimUnit *hall_unit = &menu_session.sim.units[hall];
+                int grid_x = WAR_GAMEPLAY_VIEW_X +
+                             (hall_unit->tx - menu_session.scroll_x) * 32;
+                int grid_y = WAR_GAMEPLAY_VIEW_Y +
+                             (hall_unit->ty - menu_session.scroll_y) * 32;
+
+                if (!check(war_gameplay_unit_screen_bounds(&menu_gameplay,
+                                                           hall_unit,
+                                                           &hall_bounds) &&
+                               hall_bounds.x == grid_x &&
+                               hall_bounds.y == grid_y,
+                           "town hall sprite aligns with tile placement grid")) {
+                    war_session_shutdown(&menu_session);
+                    free(war);
+                    return 1;
+                }
+            }
+            menu_session.sim.selected_count = 1;
+            menu_session.sim.selected[0] = (uint16_t)worker;
+            menu_session.sim.units[worker].selected = 1;
+            if (!check(war_controls_handle_key(&menu_gameplay.controls,
+                                               &menu_gameplay, 'b', 0) &&
+                           menu_gameplay.command_menu == 0x37 &&
+                           war_controls_handle_key(&menu_gameplay.controls,
+                                                   &menu_gameplay, 27, 0) &&
+                           menu_gameplay.command_menu == 0,
+                       "ESC closes build menu back to worker card")) {
+                war_session_shutdown(&menu_session);
+                free(war);
+                return 1;
+            }
+            if (!check(war_controls_handle_key(&menu_gameplay.controls,
+                                               &menu_gameplay, 'b', 0) &&
+                           menu_gameplay.command_menu == 0x37 &&
+                           war_controls_handle_key(&menu_gameplay.controls,
+                                                   &menu_gameplay, 'f', 0) &&
+                           war_controls_target_active(&menu_gameplay.controls) &&
+                           menu_gameplay.controls.target_kind ==
+                               WAR_COMMAND_BUILD &&
+                           menu_gameplay.controls.target_arg == 0x21,
+                       "build basic menu selects farm placement")) {
+                war_session_shutdown(&menu_session);
+                free(war);
+                return 1;
+            }
+            for (int ty = menu_session.scroll_y;
+                 ty < menu_session.scroll_y + 10; ty++) {
+                for (int tx = menu_session.scroll_x;
+                     tx < menu_session.scroll_x + 14; tx++) {
+                    if (war_controls_build_placement_valid(
+                            &menu_gameplay.controls, &menu_session, 0x21, tx,
+                            ty)) {
+                        if (valid_tx < 0) {
+                            valid_tx = tx;
+                            valid_ty = ty;
+                        }
+                    } else if (bad_tx < 0) {
+                        bad_tx = tx;
+                        bad_ty = ty;
+                    }
+                }
+            }
+            if (!check(valid_tx >= 0 && bad_tx >= 0,
+                       "3A3 scenario has valid and blocked build sites")) {
+                war_session_shutdown(&menu_session);
+                free(war);
+                return 1;
+            }
+            menu_gameplay.mouse_x =
+                WAR_GAMEPLAY_VIEW_X + (bad_tx - menu_session.scroll_x) * 32 +
+                16;
+            menu_gameplay.mouse_y =
+                WAR_GAMEPLAY_VIEW_Y + (bad_ty - menu_session.scroll_y) * 32 +
+                16;
+            war_controls_update(&menu_gameplay.controls, &menu_gameplay, &inp,
+                                menu_gameplay.mouse_x, menu_gameplay.mouse_y);
+            if (!check(war_gameplay_place_box_rect(&menu_gameplay, &place_rect,
+                                                   &valid_flag) &&
+                           !valid_flag && place_rect.w == 64 &&
+                           place_rect.h == 64 &&
+                           war_controls_cursor_shape(
+                               &menu_gameplay.controls) ==
+                               WAR_CONTROL_CURSOR_NO_TARGET,
+                       "invalid build tile shows red 2x2 preview and no-target cursor")) {
+                war_session_shutdown(&menu_session);
+                free(war);
+                return 1;
+            }
+            war_controls_handle_click(&menu_gameplay.controls, &menu_gameplay,
+                                      menu_gameplay.mouse_x,
+                                      menu_gameplay.mouse_y, 0, 0, 0);
+            if (!check(menu_session.packets.count == 0 &&
+                           war_controls_target_active(&menu_gameplay.controls),
+                       "clicking invalid build site stays in placement mode")) {
+                war_session_shutdown(&menu_session);
+                free(war);
+                return 1;
+            }
+            menu_gameplay.mouse_x =
+                WAR_GAMEPLAY_VIEW_X +
+                (valid_tx - menu_session.scroll_x) * 32 + 16;
+            menu_gameplay.mouse_y =
+                WAR_GAMEPLAY_VIEW_Y +
+                (valid_ty - menu_session.scroll_y) * 32 + 16;
+            war_controls_update(&menu_gameplay.controls, &menu_gameplay, &inp,
+                                menu_gameplay.mouse_x, menu_gameplay.mouse_y);
+            if (!check(war_gameplay_place_box_rect(&menu_gameplay, &place_rect,
+                                                   &valid_flag) &&
+                           valid_flag &&
+                           war_controls_cursor_shape(
+                               &menu_gameplay.controls) ==
+                               WAR_CONTROL_CURSOR_TARGET,
+                       "valid build tile shows green 2x2 preview and target cursor")) {
+                war_session_shutdown(&menu_session);
+                free(war);
+                return 1;
+            }
+            food_before = war_sim_player_food(&menu_session.sim, 0);
+            count_before = menu_session.sim.count;
+            war_controls_handle_click(&menu_gameplay.controls, &menu_gameplay,
+                                      menu_gameplay.mouse_x,
+                                      menu_gameplay.mouse_y, 0, 0, 0);
+            if (!check(!war_controls_target_active(&menu_gameplay.controls) &&
+                           menu_session.packets.count == 1,
+                       "valid build click enqueues build packet and exits mode")) {
+                war_session_shutdown(&menu_session);
+                free(war);
+                return 1;
+            }
+            for (i = 0; i < 1200; i++) {
+                war_session_frame(&menu_session);
+            }
+            if (!check(menu_session.sim.count == count_before + 1 &&
+                           menu_session.sim.units[count_before].type == 0x21 &&
+                           !menu_session.sim.units[count_before]
+                                .under_construction &&
+                           war_sim_player_food(&menu_session.sim, 0) ==
+                               food_before + 4,
+                       "build menu flow constructs farm and increases food")) {
+                war_session_shutdown(&menu_session);
+                free(war);
+                return 1;
+            }
+            menu_session.sim.selected[0] = (uint16_t)hall;
+            menu_session.sim.units[hall].selected = 1;
+            if (!check(war_controls_handle_key(&menu_gameplay.controls,
+                                               &menu_gameplay, 'r', 0) &&
+                           menu_gameplay.controls.target_kind ==
+                               WAR_COMMAND_ROAD &&
+                           war_gameplay_place_box_rect(&menu_gameplay,
+                                                       &place_rect,
+                                                       &valid_flag) &&
+                           place_rect.w == 32 && place_rect.h == 32,
+                       "town hall road mode shows 1x1 placement preview")) {
+                war_session_shutdown(&menu_session);
+                free(war);
+                return 1;
+            }
+            war_session_shutdown(&menu_session);
+        }
+        free(war);
+    }
+
+    {
+        WarSim bsim;
+        uint16_t sel[1];
+
+        if (!check(strcmp(war_ai_difficulty_name(WAR_AI_CLASSIC), "CLASSIC") == 0 &&
+                       strcmp(war_ai_difficulty_name(WAR_AI_EASY), "EASY") == 0 &&
+                       strcmp(war_ai_difficulty_name(WAR_AI_MEDIUM), "NORMAL") == 0 &&
+                       strcmp(war_ai_difficulty_name(WAR_AI_HARD), "HARD") == 0,
+                   "ai difficulty names")) {
+            return 1;
+        }
+
+        war_sim_init(&bsim, 7);
+        bsim.count = 3;
+        bsim.units[0].active = 1;
+        bsim.units[0].owner = 0;
+        bsim.units[0].type = 8;
+        bsim.units[0].px = 10 * 16;
+        bsim.units[0].py = 10 * 16;
+        bsim.units[0].tx = 10;
+        bsim.units[0].ty = 10;
+        bsim.units[0].hp = 60;
+        bsim.units[1].active = 1;
+        bsim.units[1].owner = 2;
+        bsim.units[1].type = 1;
+        bsim.units[1].px = 14 * 16;
+        bsim.units[1].py = 10 * 16;
+        bsim.units[1].tx = 14;
+        bsim.units[1].ty = 10;
+        bsim.units[1].hp = 60;
+        bsim.units[2].active = 1;
+        bsim.units[2].owner = 2;
+        bsim.units[2].type = 1;
+        bsim.units[2].px = 15 * 16;
+        bsim.units[2].py = 10 * 16;
+        bsim.units[2].tx = 15;
+        bsim.units[2].ty = 10;
+        bsim.units[2].hp = 60;
+        sel[0] = 0;
+        war_sim_select(&bsim, sel, 1);
+        war_sim_order(&bsim, 14, 10, 2, WAR_ORDER_ATTACK);
+        for (i = 0; i < 40; i++) {
+            war_sim_tick(&bsim);
+        }
+        if (!check(bsim.units[0].tx == 10 && bsim.units[1].hp < 60,
+                   "archer attacks at range 4 without walking")) {
+            return 1;
+        }
+
+        war_sim_init(&bsim, 8);
+        bsim.count = 3;
+        bsim.units[0].active = 1;
+        bsim.units[0].owner = 0;
+        bsim.units[0].type = 4;
+        bsim.units[0].px = 10 * 16;
+        bsim.units[0].py = 10 * 16;
+        bsim.units[0].tx = 10;
+        bsim.units[0].ty = 10;
+        bsim.units[0].hp = 120;
+        bsim.units[1].active = 1;
+        bsim.units[1].owner = 2;
+        bsim.units[1].type = 1;
+        bsim.units[1].px = 17 * 16;
+        bsim.units[1].py = 10 * 16;
+        bsim.units[1].tx = 17;
+        bsim.units[1].ty = 10;
+        bsim.units[1].hp = 60;
+        bsim.units[2].active = 1;
+        bsim.units[2].owner = 2;
+        bsim.units[2].type = 1;
+        bsim.units[2].px = 18 * 16;
+        bsim.units[2].py = 10 * 16;
+        bsim.units[2].tx = 18;
+        bsim.units[2].ty = 10;
+        bsim.units[2].hp = 60;
+        sel[0] = 0;
+        war_sim_select(&bsim, sel, 1);
+        war_sim_order(&bsim, 17, 10, 2, WAR_ORDER_ATTACK);
+        war_sim_tick(&bsim);
+        if (!check(bsim.units[0].tx == 10 && !bsim.units[1].active &&
+                       bsim.units[2].hp < 60,
+                   "catapult hits at range 8 with splash")) {
+            return 1;
+        }
+
+        war_sim_init(&bsim, 9);
+        bsim.upgrades[0][6] = 1;
+        bsim.upgrades[0][7] = 1;
+        bsim.upgrades[0][8] = 1;
+        bsim.upgrades[0][3] = 1;
+        bsim.upgrades[0][4] = 1;
+        bsim.upgrades[0][5] = 1;
+        bsim.count = 6;
+        bsim.units[0].active = 1;
+        bsim.units[0].owner = 0;
+        bsim.units[0].type = 0x0c;
+        bsim.units[0].tx = 10;
+        bsim.units[0].ty = 10;
+        bsim.units[0].px = 10 * 16;
+        bsim.units[0].py = 10 * 16;
+        bsim.units[0].hp = 40;
+        bsim.units[0].mana = 250;
+        bsim.units[1].active = 1;
+        bsim.units[1].owner = 0;
+        bsim.units[1].type = 0;
+        bsim.units[1].tx = 11;
+        bsim.units[1].ty = 10;
+        bsim.units[1].px = 11 * 16;
+        bsim.units[1].py = 10 * 16;
+        bsim.units[1].hp = 20;
+        bsim.units[2].active = 1;
+        bsim.units[2].owner = 0;
+        bsim.units[2].type = 0x0a;
+        bsim.units[2].tx = 10;
+        bsim.units[2].ty = 12;
+        bsim.units[2].px = 10 * 16;
+        bsim.units[2].py = 12 * 16;
+        bsim.units[2].hp = 40;
+        bsim.units[2].mana = 250;
+        bsim.units[3].active = 1;
+        bsim.units[3].owner = 0;
+        bsim.units[3].type = 0x0d;
+        bsim.units[3].tx = 12;
+        bsim.units[3].ty = 12;
+        bsim.units[3].px = 12 * 16;
+        bsim.units[3].py = 12 * 16;
+        bsim.units[3].hp = 40;
+        bsim.units[3].mana = 250;
+        bsim.units[4].active = 1;
+        bsim.units[4].owner = 4;
+        bsim.units[4].type = WAR_SIM_CORPSE_TYPE;
+        bsim.units[4].tx = 13;
+        bsim.units[4].ty = 12;
+        bsim.units[4].px = 13 * 16;
+        bsim.units[4].py = 12 * 16;
+        bsim.units[4].corpse_ticks = 200;
+        bsim.units[5].active = 1;
+        bsim.units[5].owner = 2;
+        bsim.units[5].type = 1;
+        bsim.units[5].tx = 14;
+        bsim.units[5].ty = 12;
+        bsim.units[5].px = 14 * 16;
+        bsim.units[5].py = 12 * 16;
+        bsim.units[5].hp = 60;
+
+        sel[0] = 0;
+        war_sim_select(&bsim, sel, 1);
+        war_sim_order(&bsim, 11, 10, (uint16_t)((0x11u << 8) | 2u),
+                      WAR_ORDER_SPELL);
+        war_sim_tick(&bsim);
+        if (!check(bsim.units[1].hp == 60 && bsim.units[0].mana == 130,
+                   "cleric heal restores hp and spends mana")) {
+            return 1;
+        }
+        war_sim_order(&bsim, 11, 10, (uint16_t)((0x13u << 8) | 2u),
+                      WAR_ORDER_SPELL);
+        war_sim_tick(&bsim);
+        if (!check(bsim.units[1].invis_ticks > 0 && bsim.units[0].mana == 5,
+                   "cleric invisibility sets invis ticks")) {
+            return 1;
+        }
+        bsim.units[0].mana = 100;
+        war_sim_order(&bsim, 30, 30, (uint16_t)(0x12u << 8), WAR_ORDER_SPELL);
+        if (!check(bsim.visions[0].active && bsim.visions[0].tx == 30 &&
+                       bsim.visions[0].ty == 30,
+                   "far seeing creates temporary fog vision")) {
+            return 1;
+        }
+
+        sel[0] = 3;
+        war_sim_select(&bsim, sel, 1);
+        war_sim_order(&bsim, 13, 12, (uint16_t)(0x14u << 8), WAR_ORDER_SPELL);
+        war_sim_tick(&bsim);
+        if (!check(bsim.units[4].active && bsim.units[4].type == 0x1a &&
+                       bsim.units[4].owner == 0,
+                   "necrolyte raise dead turns corpse into skeleton")) {
+            return 1;
+        }
+        war_sim_order(&bsim, 11, 10, (uint16_t)((0x15u << 8) | 2u),
+                      WAR_ORDER_SPELL);
+        war_sim_tick(&bsim);
+        if (!check(bsim.units[1].unholy_ticks > 0 && bsim.units[1].hp == 30,
+                   "unholy armor halves hp and grants invulnerability")) {
+            return 1;
+        }
+
+        sel[0] = 2;
+        war_sim_select(&bsim, sel, 1);
+        war_sim_order(&bsim, 10, 12, (uint16_t)(0x19u << 8), WAR_ORDER_SPELL);
+        if (!check(bsim.count == 7 && bsim.units[6].type == 0x18 &&
+                       bsim.units[6].owner == 0,
+                   "conjurer summons water elemental")) {
+            return 1;
+        }
+        war_sim_order(&bsim, 14, 12, (uint16_t)(0x1au << 8), WAR_ORDER_SPELL);
+        for (i = 0; i < 10; i++) {
+            war_sim_tick(&bsim);
+        }
+        if (!check(bsim.units[5].hp < 60,
+                   "rain of fire damages enemy in target area")) {
+            return 1;
+        }
+
+        war_sim_init(&bsim, 10);
+        war_sim_set_ai_enabled(&bsim, 1);
+        war_sim_set_difficulty(&bsim, WAR_AI_HARD);
+        bsim.count = 6;
+        bsim.units[0].active = 1;
+        bsim.units[0].owner = 0;
+        bsim.units[0].type = 0x28;
+        bsim.units[0].tx = 10;
+        bsim.units[0].ty = 10;
+        bsim.units[0].px = 10 * 16;
+        bsim.units[0].py = 10 * 16;
+        bsim.units[0].hp = 900;
+        bsim.units[1].active = 1;
+        bsim.units[1].owner = 2;
+        bsim.units[1].type = 0x29;
+        bsim.units[1].tx = 40;
+        bsim.units[1].ty = 40;
+        bsim.units[1].px = 40 * 16;
+        bsim.units[1].py = 40 * 16;
+        bsim.units[1].hp = 900;
+        bsim.units[1].gold = 2000;
+        bsim.units[2].active = 1;
+        bsim.units[2].owner = 2;
+        bsim.units[2].type = 0x23;
+        bsim.units[2].tx = 44;
+        bsim.units[2].ty = 40;
+        bsim.units[2].px = 44 * 16;
+        bsim.units[2].py = 40 * 16;
+        bsim.units[2].hp = 800;
+        bsim.units[3].active = 1;
+        bsim.units[3].owner = 2;
+        bsim.units[3].type = 1;
+        bsim.units[3].tx = 42;
+        bsim.units[3].ty = 44;
+        bsim.units[3].px = 42 * 16;
+        bsim.units[3].py = 44 * 16;
+        bsim.units[3].hp = 60;
+        bsim.units[4].active = 1;
+        bsim.units[4].owner = 2;
+        bsim.units[4].type = 1;
+        bsim.units[4].tx = 43;
+        bsim.units[4].ty = 44;
+        bsim.units[4].px = 43 * 16;
+        bsim.units[4].py = 44 * 16;
+        bsim.units[4].hp = 60;
+        bsim.units[5].active = 1;
+        bsim.units[5].owner = 2;
+        bsim.units[5].type = 0x21;
+        bsim.units[5].tx = 38;
+        bsim.units[5].ty = 40;
+        bsim.units[5].px = 38 * 16;
+        bsim.units[5].py = 40 * 16;
+        bsim.units[5].hp = 400;
+        for (i = 0; i < 1040; i++) {
+            war_sim_tick(&bsim);
+        }
+        if (!check(bsim.count > 6 &&
+                       (bsim.units[3].tx < 42 || bsim.units[4].tx < 43),
+                   "hard ai trains units and launches wave toward player")) {
+            return 1;
+        }
+    }
+
+    {
+        WarSettings s;
+        WarSettings loaded;
+        const char *cfg_path = "build\\test-settings.cfg";
+        double hz1 = war_sim_speed_hz(1);
+        double hz15 = war_sim_speed_hz(15);
+        double hz30 = war_sim_speed_hz(30);
+        double hz65 = war_sim_speed_hz(65);
+        double hz100 = war_sim_speed_hz(100);
+
+        if (!check(hz30 > 33.3 && hz30 < 33.4,
+                   "speed 30 matches 1994 classic 33.33 Hz") ||
+            !check(hz1 > 1.0 && hz1 < hz15 && hz15 < hz30 &&
+                       hz15 > 16.6 && hz15 < 16.7,
+                   "speeds 1..29 scale proportionally below classic") ||
+            !check(hz65 > hz30 && hz65 < hz100 && hz100 > 99.9 && hz100 < 100.1,
+                   "speeds 31..100 scale smoothly up to 3x classic at 100") ||
+            !check(war_sim_speed_hz(0) == hz1 &&
+                       war_sim_speed_hz(200) == hz100,
+                   "speed clamps cleanly to 1..100")) {
+            return 1;
+        }
+
+        war_settings_defaults(&s);
+        if (!check(s.speed == 30 && s.controls_new == 1 &&
+                       s.difficulty == WAR_AI_CLASSIC,
+                   "default settings use classic speed 30")) {
+            return 1;
+        }
+        s.speed = 65;
+        s.controls_new = 0;
+        s.difficulty = WAR_AI_HARD;
+        s.volumes[0] = 55;
+        s.language = 1;
+        s.graphics_mode = 2;
+        s.graphics_size = 5;
+        {
+            FILE *probe_fp;
+
+            remove(cfg_path);
+            probe_fp = fopen(cfg_path, "w");
+            if (!probe_fp) {
+                cfg_path = "test-settings.cfg";
+                remove(cfg_path);
+            } else {
+                fclose(probe_fp);
+                remove(cfg_path);
+            }
+        }
+        if (!check(war_settings_save(&s, cfg_path) &&
+                       war_settings_load(&loaded, cfg_path) &&
+                       loaded.speed == 65 && loaded.controls_new == 0 &&
+                       loaded.difficulty == WAR_AI_HARD &&
+                       loaded.volumes[0] == 55 && loaded.language == 1 &&
+                       loaded.graphics_mode == 2 && loaded.graphics_size == 5,
+                   "settings save and load roundtrip")) {
+            remove(cfg_path);
+            return 1;
+        }
+        remove(cfg_path);
+    }
+
+    {
+        char war_path[1024];
+        char opl_path[1024];
+        size_t war_size = 0;
+        unsigned char *war;
+        int16_t buf[512];
+        int nonzero = 0;
+        int silent = 1;
+        int m = 0, mu = 0, sf = 0, vo = 0;
+        WarSim snd_sim;
+        uint16_t sel[1];
+
+        war_audio_set_volumes(90, 60, 75, 85);
+        war_audio_get_volumes(&m, &mu, &sf, &vo);
+        if (!check(m == 90 && mu == 60 && sf == 75 && vo == 85,
+                   "audio volume getters and setters")) {
+            return 1;
+        }
+        war_audio_set_volumes(-10, 150, 0, 100);
+        war_audio_get_volumes(&m, &mu, &sf, &vo);
+        if (!check(m == 0 && mu == 100 && sf == 0 && vo == 100,
+                   "audio volumes clamp to 0..100")) {
+            return 1;
+        }
+
+        snprintf(war_path, sizeof(war_path), "%s\\DATA\\DATA.WAR", argv[1]);
+        snprintf(opl_path, sizeof(opl_path), "%s\\DRIVERS\\WARCRAFT.OPL",
+                 argv[1]);
+        war = war_read_file(war_path, &war_size);
+        if (!check(war != NULL, "read DATA.WAR for audio/music tests")) {
+            return 1;
+        }
+        _putenv("WAR_NATIVE_MUSIC_OPL=1");
+        war_music_init(opl_path);
+        _putenv("WAR_NATIVE_MUSIC_OPL=");
+        if (!check(war_music_play_resource(war, war_size, 0x1fu, 1) &&
+                       war_music_active_track() == 0x1f,
+                   "menu xmidi track loads and activates")) {
+            free(war);
+            return 1;
+        }
+        memset(buf, 0, sizeof(buf));
+        war_music_render(buf, 512, 22050, 0);
+        for (i = 0; i < 512; i++) {
+            if (buf[i] != 0) {
+                silent = 0;
+                break;
+            }
+        }
+        war_music_render(buf, 512, 22050, 80);
+        for (i = 0; i < 512; i++) {
+            if (buf[i] != 0) {
+                nonzero = 1;
+                break;
+            }
+        }
+        if (!check(silent && nonzero,
+                   "xmidi synth is silent at 0 pct and generates audio at 80 pct")) {
+            war_music_shutdown();
+            free(war);
+            return 1;
+        }
+        if (!check(war_music_play_resource(war, war_size, 0x11u, 1) &&
+                       war_music_active_track() == 0x11,
+                   "gameplay xmidi track loads")) {
+            war_music_shutdown();
+            free(war);
+            return 1;
+        }
+        war_music_shutdown();
+        free(war);
+
+        war_sim_init(&snd_sim, 1);
+        snd_sim.count = 2;
+        snd_sim.units[0].active = 1;
+        snd_sim.units[0].owner = 0;
+        snd_sim.units[0].type = 0;
+        snd_sim.units[0].tx = 10;
+        snd_sim.units[0].ty = 10;
+        snd_sim.units[0].px = 10 * 16;
+        snd_sim.units[0].py = 10 * 16;
+        snd_sim.units[0].hp = 60;
+        snd_sim.units[1].active = 1;
+        snd_sim.units[1].owner = 2;
+        snd_sim.units[1].type = 1;
+        snd_sim.units[1].tx = 11;
+        snd_sim.units[1].ty = 10;
+        snd_sim.units[1].px = 11 * 16;
+        snd_sim.units[1].py = 10 * 16;
+        snd_sim.units[1].hp = 5;
+        sel[0] = 0;
+        war_sim_select(&snd_sim, sel, 1);
+        war_sim_order(&snd_sim, 11, 10, 2, WAR_ORDER_ATTACK);
+        war_sim_tick(&snd_sim);
+        if (!check(snd_sim.sound_event_count >= 2 &&
+                       snd_sim.sound_events[0].kind == WAR_SND_ATTACK,
+                   "combat emits attack and death sound events") ||
+            !check(snd_sim.dead_men[2] == 1 && snd_sim.dead_men[0] == 0,
+                   "combat kill increments dead_men counter")) {
+            return 1;
+        }
+    }
+
+    {
+        WarScore end_score;
+        WarSim end_sim;
+        int32_t targets[13];
+        char fmt[32];
+        char war_path[1024];
+        char win1_path[1024];
+        char win2_path[1024];
+        char lose1_path[1024];
+        unsigned char *war;
+        size_t war_size = 0;
+        unsigned char *pal;
+        size_t pal_size = 0;
+        WarBitmap bmp;
+        WarDialog dlg;
+        WarFlicClip clip1;
+        WarFlicClip clip2;
+
+        war_score_format_number(0, fmt, sizeof(fmt));
+        if (!check(strcmp(fmt, "0") == 0, "format number 0")) {
+            return 1;
+        }
+        war_score_format_number(1250, fmt, sizeof(fmt));
+        if (!check(strcmp(fmt, "1,250") == 0, "format number 1,250")) {
+            return 1;
+        }
+        war_score_format_number(1000000, fmt, sizeof(fmt));
+        if (!check(strcmp(fmt, "1,000,000") == 0, "format number 1,000,000")) {
+            return 1;
+        }
+
+        war_score_init(&end_score, 0x77);
+        war_score_apply_end_bonus(&end_score, 1);
+        if (!check(end_score.player[0] == 850 && end_score.pool == 1950,
+                   "score end bonus victory")) {
+            return 1;
+        }
+        war_score_apply_end_bonus(&end_score, 0);
+        if (!check(end_score.player[0] == 900 && end_score.pool == 1900,
+                   "score end bonus defeat")) {
+            return 1;
+        }
+
+        war_sim_init(&end_sim, 1);
+        end_sim.count = 4;
+        end_sim.units[0].active = 1;
+        end_sim.units[0].owner = 0;
+        end_sim.units[0].type = 0;
+        end_sim.units[1].active = 1;
+        end_sim.units[1].owner = 0;
+        end_sim.units[1].type = 0x28;
+        end_sim.units[2].active = 1;
+        end_sim.units[2].owner = 2;
+        end_sim.units[2].type = 1;
+        end_sim.units[3].active = 1;
+        end_sim.units[3].owner = 2;
+        end_sim.units[3].type = 0x29;
+        end_sim.dead_men[0] = 2;
+        end_sim.dead_men[2] = 5;
+        end_sim.dead_buildings[0] = 1;
+        end_sim.dead_buildings[2] = 3;
+        end_sim.harvested_gold[0] = 1400;
+        end_sim.harvested_gold[2] = 800;
+        end_sim.harvested_lumber[0] = 600;
+        end_sim.harvested_lumber[2] = 300;
+        war_score_compute_end_targets(&end_sim, &end_score, targets);
+        if (!check(targets[0] == 5 && targets[1] == 2 &&
+                       targets[2] == 3 && targets[3] == 6 &&
+                       targets[4] == 3 && targets[5] == 1 &&
+                       targets[6] == 2 && targets[7] == 4 &&
+                       targets[8] == 1400 && targets[9] == 800 &&
+                       targets[10] == 600 && targets[11] == 300 &&
+                       targets[12] == 900,
+                   "end screen targets compute all 13 stats")) {
+            return 1;
+        }
+
+        snprintf(war_path, sizeof(war_path), "%s\\DATA\\DATA.WAR", argv[1]);
+        war = war_read_file(war_path, &war_size);
+        if (!check(war != NULL, "read DATA.WAR for end screen tests")) {
+            return 1;
+        }
+        if (!check(war_dialog_load(war, war_size, 0x1d4u, &dlg) &&
+                       dlg.count == 2 && dlg.items[0].code == 0 &&
+                       dlg.items[1].code == 1,
+                   "victory dialog 0x1d4 loads")) {
+            war_dialog_free(&dlg);
+            free(war);
+            return 1;
+        }
+        war_dialog_free(&dlg);
+        if (!check(war_dialog_load(war, war_size, 0x176u, &dlg) &&
+                       dlg.count == 1 && dlg.items[0].code == 0,
+                   "defeat dialog 0x176 loads")) {
+            war_dialog_free(&dlg);
+            free(war);
+            return 1;
+        }
+        war_dialog_free(&dlg);
+        if (!check(war_bitmap_load(&bmp, war, war_size, 0x19du) &&
+                       bmp.w == 320 && bmp.h == 200,
+                   "end screen human backdrop 0x19d loads")) {
+            war_bitmap_free(&bmp);
+            free(war);
+            return 1;
+        }
+        war_bitmap_free(&bmp);
+        if (!check(war_bitmap_load(&bmp, war, war_size, 0x1a5u) &&
+                       bmp.w == 92 && bmp.h == 23,
+                   "end screen victory banner 0x1a5 loads")) {
+            war_bitmap_free(&bmp);
+            free(war);
+            return 1;
+        }
+        war_bitmap_free(&bmp);
+        if (!check(war_bitmap_load(&bmp, war, war_size, 0x1a6u) &&
+                       bmp.w == 79 && bmp.h == 19,
+                   "end screen defeat banner 0x1a6 loads")) {
+            war_bitmap_free(&bmp);
+            free(war);
+            return 1;
+        }
+        war_bitmap_free(&bmp);
+        pal = war_load_resource(war, war_size, 0x19fu, &pal_size);
+        if (!check(pal != NULL && pal_size >= WAR_PALETTE_SIZE,
+                   "end screen palette 0x19f loads")) {
+            free(pal);
+            free(war);
+            return 1;
+        }
+        snprintf(win1_path, sizeof(win1_path), "%s\\DATA\\WIN1.WAR", argv[1]);
+        snprintf(win2_path, sizeof(win2_path), "%s\\DATA\\WIN2.WAR", argv[1]);
+        snprintf(lose1_path, sizeof(lose1_path), "%s\\DATA\\LOSE1.WAR", argv[1]);
+        if (!check(war_flic_load_clip_ex(&clip1, win1_path, pal, 0xcfu) &&
+                       clip1.count > 0 && clip1.frames[0].width == 184 &&
+                       clip1.frames[0].height == 112 &&
+                       memcmp(clip1.frames[0].palette + 0xf3 * 3,
+                              pal + 0xf3 * 3, 9) == 0,
+                   "WIN1.WAR loads and preserves 0xd0..0xff palette")) {
+            war_flic_free_clip(&clip1);
+            free(pal);
+            free(war);
+            return 1;
+        }
+        if (!check(war_flic_load_clip_ex(
+                       &clip2, win2_path,
+                       clip1.frames[clip1.count - 1].palette, 0xcfu) &&
+                       clip2.count > 0,
+                   "WIN2.WAR loads")) {
+            war_flic_free_clip(&clip1);
+            war_flic_free_clip(&clip2);
+            free(pal);
+            free(war);
+            return 1;
+        }
+        war_flic_free_clip(&clip1);
+        war_flic_free_clip(&clip2);
+        if (!check(war_flic_load_clip_ex(&clip1, lose1_path, pal, 0xcfu) &&
+                       clip1.count > 0 && clip1.frames[0].width == 184 &&
+                       clip1.frames[0].height == 112,
+                   "LOSE1.WAR loads")) {
+            war_flic_free_clip(&clip1);
+            free(pal);
+            free(war);
+            return 1;
+        }
+        war_flic_free_clip(&clip1);
+        free(pal);
+        {
+            WarBitmap help_bmp;
+            unsigned char *help_pal = NULL;
+            size_t help_pal_size = 0;
+            WarSession m2;
+            WarGameplay gp;
+            SDL_Event ev;
+            WarInput inp;
+
+            if (!check(war_bitmap_load(&help_bmp, war, war_size, 0x100u) &&
+                           help_bmp.w == 320 && help_bmp.h == 200,
+                       "help screen bitmap 0x100 loads")) {
+                war_bitmap_free(&help_bmp);
+                free(war);
+                return 1;
+            }
+            war_bitmap_free(&help_bmp);
+            help_pal = war_load_resource(war, war_size, 0x101u, &help_pal_size);
+            if (!check(help_pal != NULL && help_pal_size >= WAR_PALETTE_SIZE,
+                       "help screen palette 0x101 loads")) {
+                free(help_pal);
+                free(war);
+                return 1;
+            }
+            free(help_pal);
+
+            memset(&inp, 0, sizeof(inp));
+            war_input_begin(&inp);
+            memset(&ev, 0, sizeof(ev));
+            ev.type = SDL_KEYDOWN;
+            ev.key.keysym.sym = SDLK_F1;
+            SDL_PushEvent(&ev);
+            war_input_pump(&inp);
+            if (!check(inp.help_key == 1, "f1 sets help_key")) {
+                free(war);
+                return 1;
+            }
+            war_input_begin(&inp);
+            ev.key.keysym.sym = SDLK_F8;
+            SDL_PushEvent(&ev);
+            war_input_pump(&inp);
+            if (!check(inp.score_page_key == 4, "f8 sets score_page_key 4")) {
+                free(war);
+                return 1;
+            }
+
+            if (!check(war_session_init(&m2, war, war_size, 0x7au, 0, 0) &&
+                           strstr(m2.hud.objectives_text, "crush all") != NULL,
+                       "mission 2 hud loads objective text")) {
+                war_session_shutdown(&m2);
+                free(war);
+                return 1;
+            }
+            war_gameplay_enter(&gp, &m2, 1);
+            m2.score.page = 3;
+            war_controls_handle_click(&gp.controls, &gp, 20, 20, 0, 0, 0);
+            if (!check(m2.score.page == 0,
+                       "clicking score panel resets to minimap page 0")) {
+                war_gameplay_leave(&gp);
+                war_session_shutdown(&m2);
+                free(war);
+                return 1;
+            }
+            war_gameplay_leave(&gp);
+            war_session_shutdown(&m2);
+
+            {
+                WarDialog dlg;
+                WarCustomConfig cfg;
+                WarSession cg;
+                WarSession cg_loaded;
+                unsigned int sc_id;
+                unsigned char save_buf[16384];
+                size_t save_len;
+                int p0_th = 0;
+                int p1_th = 0;
+                int p0_peons = 0;
+                int p0_grunts = 0;
+                int p0_raiders = 0;
+                int p0_units = 0;
+                int p1_units = 0;
+                int k;
+
+                if (!check(war_dialog_load(war, war_size, 0x17fu, &dlg) &&
+                               dlg.count == 5,
+                           "dialog 0x17f loads 5 items")) {
+                    war_dialog_free(&dlg);
+                    free(war);
+                    return 1;
+                }
+                war_dialog_free(&dlg);
+                if (!check(war_dialog_load(war, war_size, 0x192u, &dlg) &&
+                               dlg.count == 23,
+                           "dialog 0x192 loads all 23 items")) {
+                    war_dialog_free(&dlg);
+                    free(war);
+                    return 1;
+                }
+                war_dialog_free(&dlg);
+
+                memset(&cfg, 0, sizeof(cfg));
+                cfg.map_group = 0;
+                cfg.map_index = 2;
+                if (!check(war_custom_resolve_scenario(&cfg, 0x1234u) == 0xacu,
+                           "custom resolve forest 3 -> 0xac")) {
+                    free(war);
+                    return 1;
+                }
+                cfg.map_group = 2;
+                cfg.map_index = 6;
+                if (!check(war_custom_resolve_scenario(&cfg, 0x1234u) == 0xbeu,
+                           "custom resolve dungeon 7 -> 0xbe")) {
+                    free(war);
+                    return 1;
+                }
+                cfg.map_group = 3;
+                cfg.map_index = 0;
+                sc_id = war_custom_resolve_scenario(&cfg, 0x55aa1234u);
+                if (!check(sc_id >= 0xaau && sc_id <= 0xb7u,
+                           "custom resolve random town stays forest/swamp")) {
+                    free(war);
+                    return 1;
+                }
+
+                cfg.player_race = 1;
+                cfg.enemy_race = 0;
+                cfg.map_group = 0;
+                cfg.map_index = 0;
+                cfg.army[0] = 3; /* 2 Peons */
+                cfg.army[1] = 2; /* 1 Grunt */
+                cfg.army[2] = 0; /* Spearmen Off */
+                cfg.army[3] = 2; /* 1 Raider */
+                cfg.army[4] = 1;
+                cfg.army[5] = 1;
+                cfg.army[6] = 1;
+                cfg.difficulty = WAR_AI_MEDIUM;
+                cfg.seed = 0x11223344u;
+                sc_id = war_custom_resolve_scenario(&cfg, cfg.seed);
+                if (!check(war_session_init_custom(&cg, war, war_size, sc_id,
+                                                   1, 0, &cfg),
+                           "custom forest session init")) {
+                    war_session_shutdown(&cg);
+                    free(war);
+                    return 1;
+                }
+                for (k = 0; k < cg.sim.count; k++) {
+                    const WarSimUnit *u = &cg.sim.units[k];
+                    if (!u->active) {
+                        continue;
+                    }
+                    if (u->owner == 0) {
+                        if (u->type == 0x29) p0_th++;
+                        if (u->type == 0x03) p0_peons++;
+                        if (u->type == 0x01) p0_grunts++;
+                        if (u->type == 0x07) p0_raiders++;
+                    } else if (u->owner == 1) {
+                        p1_units++;
+                        if (u->type == 0x28) p1_th++;
+                    }
+                }
+                if (!check(cg.player_race == 1 && cg.enemy_race == 0 &&
+                               cg.hud.race == 1 && p0_th == 1 && p1_th == 1 &&
+                               p0_peons >= 2 && p0_grunts == 1 &&
+                               p0_raiders == 1 && p1_units > 0 &&
+                               !war_sim_can_train_type(&cg.sim, 0, 9) &&
+                               war_mission_check(&cg.mission, &cg.sim) ==
+                                   WAR_MISSION_NONE,
+                           "custom forest spawns swapped races, army, single start & no autowin")) {
+                    war_session_shutdown(&cg);
+                    free(war);
+                    return 1;
+                }
+                save_len = war_save_serialize(&cg, save_buf, sizeof(save_buf));
+                if (!check(save_len > 0 &&
+                               war_save_deserialize(&cg_loaded, war, war_size,
+                                                    save_buf, save_len) &&
+                               cg_loaded.player_race == 1 &&
+                               cg_loaded.enemy_race == 0 &&
+                               cg_loaded.hud.race == 1 &&
+                               !war_sim_can_train_type(&cg_loaded.sim, 0, 9),
+                           "custom game save roundtrip preserves races & unit mask")) {
+                    war_session_shutdown(&cg_loaded);
+                    war_session_shutdown(&cg);
+                    free(war);
+                    return 1;
+                }
+                war_session_shutdown(&cg_loaded);
+                war_session_shutdown(&cg);
+
+                cfg.player_race = 0;
+                cfg.enemy_race = 1;
+                cfg.map_group = 2;
+                cfg.map_index = 0;
+                cfg.army[0] = 1; /* 0 Peasants */
+                cfg.army[1] = 3; /* 2 Footmen */
+                cfg.army[2] = 2; /* 1 Archer */
+                cfg.army[3] = 1;
+                cfg.army[4] = 1;
+                cfg.army[5] = 1;
+                cfg.army[6] = 1;
+                sc_id = war_custom_resolve_scenario(&cfg, cfg.seed);
+                if (!check(war_session_init_custom(&cg, war, war_size, sc_id,
+                                                   1, 0, &cfg),
+                           "custom dungeon session init")) {
+                    war_session_shutdown(&cg);
+                    free(war);
+                    return 1;
+                }
+                p1_units = 0;
+                for (k = 0; k < cg.sim.count; k++) {
+                    const WarSimUnit *u = &cg.sim.units[k];
+                    if (!u->active) continue;
+                    if (u->owner == 0) p0_units++;
+                    if (u->owner == 1) p1_units++;
+                }
+                if (!check(p0_units == 3 && p1_units == 22 &&
+                               war_mission_check(&cg.mission, &cg.sim) ==
+                                   WAR_MISSION_NONE,
+                           "custom dungeon removes anchor worker and loads 22 monsters")) {
+                    war_session_shutdown(&cg);
+                    free(war);
+                    return 1;
+                }
+                war_session_shutdown(&cg);
+
+                {
+                    WarSession host_s;
+                    WarSession client_s;
+                    uint16_t h_sel[1];
+                    uint16_t c_sel[1];
+                    int h_bldg = -1;
+                    int h_unit = -1;
+                    int enemy_idx = -1;
+                    int step;
+
+                    if (!check(war_session_init_coop(&host_s, war, war_size,
+                                                     0x7au, 0, 0x13572468u,
+                                                     WAR_AI_MEDIUM, 1) &&
+                                   war_session_init_coop(&client_s, war,
+                                                         war_size, 0x7au, 1,
+                                                         0x13572468u,
+                                                         WAR_AI_MEDIUM, 1),
+                               "co-op campaign 2-seat init")) {
+                        war_session_shutdown(&host_s);
+                        war_session_shutdown(&client_s);
+                        free(war);
+                        return 1;
+                    }
+                    for (k = 0; k < host_s.sim.count; k++) {
+                        const WarSimUnit *u = &host_s.sim.units[k];
+                        if (!u->active) continue;
+                        if (u->owner == 0 && war_sim_is_building(u) && h_bldg < 0) {
+                            h_bldg = k;
+                        } else if (u->owner == 0 && !war_sim_is_building(u) &&
+                                   h_unit < 0) {
+                            h_unit = k;
+                        } else if (u->owner == 1 && enemy_idx < 0) {
+                            enemy_idx = k;
+                        }
+                    }
+                    if (!check(h_bldg >= 0 && h_unit >= 0 && enemy_idx >= 0 &&
+                                   host_s.sim.ai_enabled == 1 &&
+                                   host_s.sim.coop_mode == 1 &&
+                                   !war_gameplay_is_friendly(
+                                       &host_s, &host_s.sim.units[enemy_idx]) &&
+                                   !war_fog_visible(
+                                       &host_s.fog, host_s.sim.units[enemy_idx].tx,
+                                       host_s.sim.units[enemy_idx].ty, 0),
+                               "co-op keeps AI active and enemy hidden/hostile")) {
+                        war_session_shutdown(&host_s);
+                        war_session_shutdown(&client_s);
+                        free(war);
+                        return 1;
+                    }
+                    h_sel[0] = (uint16_t)h_bldg;
+                    c_sel[0] = (uint16_t)h_unit;
+                    war_sim_select_for(&host_s.sim, 0, h_sel, 1);
+                    war_packet_enqueue_selection(&host_s.packets, h_sel, 1);
+                    war_sim_select_for(&client_s.sim, 1, c_sel, 1);
+                    war_packet_enqueue_selection(&client_s.packets, c_sel, 1);
+                    war_packet_enqueue_order(
+                        &client_s.packets,
+                        (int16_t)(client_s.sim.units[h_unit].tx + 1),
+                        client_s.sim.units[h_unit].ty, 0, WAR_ORDER_MOVE);
+
+                    for (step = 0; step < 30; step++) {
+                        WarPacket unacked[WAR_PACKET_HISTORY_SIZE];
+                        WarPacket sync_pkt;
+                        int cnt;
+                        int p;
+
+                        cnt = war_packet_unacked_collect(
+                            &host_s.packets, unacked, WAR_PACKET_HISTORY_SIZE);
+                        for (p = 0; p < cnt; p++) {
+                            war_packet_ingest_net(&client_s.packets,
+                                                  unacked[p].data,
+                                                  unacked[p].size);
+                        }
+                        war_packet_build_tick_sync(
+                            &host_s.packets, host_s.sim.tick,
+                            war_sim_checksum(&host_s.sim), &sync_pkt);
+                        war_packet_ingest_net(&client_s.packets, sync_pkt.data,
+                                              sync_pkt.size);
+
+                        cnt = war_packet_unacked_collect(
+                            &client_s.packets, unacked, WAR_PACKET_HISTORY_SIZE);
+                        for (p = 0; p < cnt; p++) {
+                            war_packet_ingest_net(&host_s.packets,
+                                                  unacked[p].data,
+                                                  unacked[p].size);
+                        }
+                        war_packet_build_tick_sync(
+                            &client_s.packets, client_s.sim.tick,
+                            war_sim_checksum(&client_s.sim), &sync_pkt);
+                        war_packet_ingest_net(&host_s.packets, sync_pkt.data,
+                                              sync_pkt.size);
+
+                        if (war_packet_lockstep_can_advance(&host_s.packets,
+                                                            host_s.sim.tick)) {
+                            war_session_frame(&host_s);
+                        }
+                        if (war_packet_lockstep_can_advance(&client_s.packets,
+                                                            client_s.sim.tick)) {
+                            war_session_frame(&client_s);
+                        }
+                    }
+                    if (!check(host_s.sim.tick == client_s.sim.tick &&
+                                   host_s.sim.tick > 10 &&
+                                   war_sim_checksum(&host_s.sim) ==
+                                       war_sim_checksum(&client_s.sim) &&
+                                   (host_s.sim.units[h_bldg].coop_selected_mask & 1u) != 0 &&
+                                   (host_s.sim.units[h_unit].coop_selected_mask & 2u) != 0 &&
+                                   (client_s.sim.units[h_bldg].coop_selected_mask & 1u) != 0 &&
+                                   (client_s.sim.units[h_unit].coop_selected_mask & 2u) != 0,
+                               "co-op lockstep keeps checksum & 2-seat selections synced")) {
+                        war_session_shutdown(&host_s);
+                        war_session_shutdown(&client_s);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&host_s);
+                    war_session_shutdown(&client_s);
+
+                    if (!check(war_session_init_coop(&host_s, war, war_size,
+                                                     0x8eu, 0, 1u,
+                                                     WAR_AI_CLASSIC, 0) &&
+                                   war_session_init_coop(&client_s, war,
+                                                         war_size, 0x8du, 1, 1u,
+                                                         WAR_AI_CLASSIC, 0),
+                               "co-op supports final orc and human campaign missions")) {
+                        war_session_shutdown(&host_s);
+                        war_session_shutdown(&client_s);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&host_s);
+                    war_session_shutdown(&client_s);
+                }
+
+                {
+                    WarLanConfig lcfg;
+                    WarSession lan_h;
+                    WarSession lan_c;
+                    WarSession lan_saved;
+                    unsigned char lbuf[16384];
+                    size_t llen;
+                    unsigned int sc_id;
+                    int th_count[4] = {0, 0, 0, 0};
+                    int p2_idx = -1;
+                    int ai_idx = -1;
+                    int step;
+
+                    memset(&lcfg, 0, sizeof(lcfg));
+                    lcfg.map_group = 0;
+                    lcfg.map_index = 0;
+                    if (!check(war_lan_resolve_scenario(&lcfg, 1u) == 0x95u,
+                               "lan resolve forest 1 -> 0x95")) {
+                        free(war);
+                        return 1;
+                    }
+                    lcfg.map_group = 2;
+                    lcfg.map_index = 0;
+                    if (!check(war_lan_resolve_scenario(&lcfg, 1u) == 0xa3u,
+                               "lan resolve dungeon 1 -> 0xa3")) {
+                        free(war);
+                        return 1;
+                    }
+                    lcfg.map_group = 3;
+                    lcfg.map_index = 0;
+                    sc_id = war_lan_resolve_scenario(&lcfg, 0xabcdef01u);
+                    if (!check(sc_id >= 0x95u && sc_id <= 0xa2u,
+                               "lan resolve random town -> 0x95..0xa2")) {
+                        free(war);
+                        return 1;
+                    }
+
+                    lcfg.active[0] = 1;
+                    lcfg.active[1] = 1;
+                    lcfg.active[2] = 1;
+                    lcfg.active[3] = 1;
+                    lcfg.is_ai[0] = 0;
+                    lcfg.is_ai[1] = 0;
+                    lcfg.is_ai[2] = 1;
+                    lcfg.is_ai[3] = 1;
+                    lcfg.race[0] = 0;
+                    lcfg.race[1] = 0;
+                    lcfg.race[2] = 1;
+                    lcfg.race[3] = 1;
+                    lcfg.team[0] = 0;
+                    lcfg.team[1] = 0;
+                    lcfg.team[2] = 1;
+                    lcfg.team[3] = 1;
+                    lcfg.army[0] = 3;
+                    lcfg.army[1] = 2;
+                    lcfg.army[2] = 1;
+                    lcfg.army[3] = 1;
+                    lcfg.army[4] = 1;
+                    lcfg.army[5] = 1;
+                    lcfg.army[6] = 1;
+                    lcfg.map_group = 0;
+                    lcfg.map_index = 0;
+                    lcfg.difficulty = WAR_AI_HARD;
+                    lcfg.seed = 0x24681357u;
+                    sc_id = war_lan_resolve_scenario(&lcfg, lcfg.seed);
+
+                    if (!check(war_session_init_lan(&lan_h, war, war_size,
+                                                    sc_id, 0, &lcfg, 1) &&
+                                   war_session_init_lan(&lan_c, war, war_size,
+                                                        sc_id, 1, &lcfg, 1),
+                               "lan 2v2 team skirmish init")) {
+                        war_session_shutdown(&lan_h);
+                        war_session_shutdown(&lan_c);
+                        free(war);
+                        return 1;
+                    }
+                    for (k = 0; k < lan_h.sim.count; k++) {
+                        const WarSimUnit *u = &lan_h.sim.units[k];
+                        if (!u->active || u->owner >= 4) continue;
+                        if (u->type == 0x28 || u->type == 0x29) {
+                            th_count[u->owner]++;
+                        }
+                        if (u->owner == 1 && p2_idx < 0) p2_idx = k;
+                        if (u->owner == 2 && ai_idx < 0) ai_idx = k;
+                    }
+                    if (!check(th_count[0] == 1 && th_count[1] == 1 &&
+                                   th_count[2] == 1 && th_count[3] == 1 &&
+                                   lan_h.sim.ai_player_mask == 0x0cu &&
+                                   lan_h.sim.ai_difficulty == WAR_AI_HARD &&
+                                   war_sim_are_allies(&lan_h.sim, 0, 1) &&
+                                   !war_sim_are_allies(&lan_h.sim, 0, 2) &&
+                                   p2_idx >= 0 && ai_idx >= 0 &&
+                                   war_gameplay_is_friendly(
+                                       &lan_h, &lan_h.sim.units[p2_idx]) &&
+                                   !war_gameplay_is_controllable(
+                                       &lan_h, &lan_h.sim.units[p2_idx]) &&
+                                   !war_gameplay_is_friendly(
+                                       &lan_h, &lan_h.sim.units[ai_idx]) &&
+                                   war_fog_visible(&lan_h.fog,
+                                                   lan_h.sim.units[p2_idx].tx,
+                                                   lan_h.sim.units[p2_idx].ty,
+                                                   0) &&
+                                   !war_fog_visible(&lan_h.fog,
+                                                    lan_h.sim.units[ai_idx].tx,
+                                                    lan_h.sim.units[ai_idx].ty,
+                                                    0) &&
+                                   war_mission_check(&lan_h.mission,
+                                                     &lan_h.sim) ==
+                                       WAR_MISSION_NONE,
+                               "lan 2v2 spawns 4 bases, allies share vision, AI hidden & active")) {
+                        war_session_shutdown(&lan_h);
+                        war_session_shutdown(&lan_c);
+                        free(war);
+                        return 1;
+                    }
+                    for (step = 0; step < 30; step++) {
+                        WarPacket sync_pkt;
+
+                        war_packet_build_tick_sync(
+                            &lan_h.packets, lan_h.sim.tick,
+                            war_sim_checksum(&lan_h.sim), &sync_pkt);
+                        war_packet_ingest_net(&lan_c.packets, sync_pkt.data,
+                                              sync_pkt.size);
+                        war_packet_build_tick_sync(
+                            &lan_c.packets, lan_c.sim.tick,
+                            war_sim_checksum(&lan_c.sim), &sync_pkt);
+                        war_packet_ingest_net(&lan_h.packets, sync_pkt.data,
+                                              sync_pkt.size);
+                        if (war_packet_lockstep_can_advance(&lan_h.packets,
+                                                            lan_h.sim.tick)) {
+                            war_session_frame(&lan_h);
+                        }
+                        if (war_packet_lockstep_can_advance(&lan_c.packets,
+                                                            lan_c.sim.tick)) {
+                            war_session_frame(&lan_c);
+                        }
+                    }
+                    if (!check(lan_h.sim.tick == lan_c.sim.tick &&
+                                   war_sim_checksum(&lan_h.sim) ==
+                                       war_sim_checksum(&lan_c.sim),
+                               "lan 2v2 lockstep checksums match")) {
+                        war_session_shutdown(&lan_h);
+                        war_session_shutdown(&lan_c);
+                        free(war);
+                        return 1;
+                    }
+                    llen = war_save_serialize(&lan_c, lbuf, sizeof(lbuf));
+                    if (!check(llen > 0 &&
+                                   war_save_deserialize(&lan_saved, war,
+                                                        war_size, lbuf, llen) &&
+                                   lan_saved.sim.lan_mode == 1 &&
+                                   lan_saved.fog_owner == 1 &&
+                                   war_sim_are_allies(&lan_saved.sim, 0, 1) &&
+                                   !war_sim_are_allies(&lan_saved.sim, 0, 2),
+                               "lan 2v2 save roundtrip preserves teams & seat")) {
+                        war_session_shutdown(&lan_saved);
+                        war_session_shutdown(&lan_h);
+                        war_session_shutdown(&lan_c);
+                        free(war);
+                        return 1;
+                    }
+                    if (!check(lan_h.fog.viewer_owner == 0 &&
+                                   lan_c.fog.viewer_owner == 1 &&
+                                   war_fog_visible(&lan_h.fog,
+                                                   lan_h.sim.units[p2_idx].tx,
+                                                   lan_h.sim.units[p2_idx].ty,
+                                                   0) &&
+                                   war_fog_visible(&lan_c.fog,
+                                                   lan_c.sim.units[p2_idx].tx,
+                                                   lan_c.sim.units[p2_idx].ty,
+                                                   1) &&
+                                   (lan_c.fog.map[lan_c.sim.units[p2_idx].ty * 64 +
+                                                  lan_c.sim.units[p2_idx].tx] &
+                                    0x1f00u) == 0,
+                               "lan player 2 fog viewer_owner reveals own and allied bases")) {
+                        war_session_shutdown(&lan_saved);
+                        war_session_shutdown(&lan_h);
+                        war_session_shutdown(&lan_c);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&lan_saved);
+                    war_session_shutdown(&lan_h);
+                    war_session_shutdown(&lan_c);
+                }
+            }
+        }
+        {
+            char save_dir[1024];
+            char slot_path[1024];
+            static WarSession src_s;
+            static WarSession dst_s;
+            static uint8_t blob[65536];
+            size_t blob_len = 0;
+            WarLanConfig cfg4 = {
+                {1, 1, 1, 0},
+                {0, 0, 1, 1},
+                {0, 1, 1, 1},
+                {0, 0, 1, 0},
+                {3, 2, 1, 1, 1, 1, 1},
+                0,
+                0,
+                WAR_AI_CLASSIC,
+                0x99887766u
+            };
+            unsigned int sc4 = war_lan_resolve_scenario(&cfg4, cfg4.seed);
+
+            snprintf(save_dir, sizeof(save_dir), "%s\\..\\..\\saves", argv[1]);
+            memset(&src_s, 0, sizeof(src_s));
+            memset(&dst_s, 0, sizeof(dst_s));
+            if (!check(war_slot_path(slot_path, sizeof(slot_path), save_dir, 6) &&
+                           war_session_init_lan(&src_s, war, war_size, sc4, 0,
+                                                &cfg4, 1),
+                       "stage4 lan slot init")) {
+                war_session_shutdown(&src_s);
+                free(war);
+                return 1;
+            }
+            src_s.terrain.tiles[100] = 0x1234u;
+            src_s.terrain.flags[100] = 0x0040u;
+            src_s.fog.map[100] = 0x0000u;
+            if (!check(war_slot_write(&src_s, slot_path, "LAN FOREST") &&
+                           war_slot_load(&dst_s, war, war_size, slot_path) &&
+                           dst_s.terrain.tiles[100] == 0x1234u &&
+                           dst_s.terrain.flags[100] == 0x0040u &&
+                           (dst_s.fog.map[100] & 0x001fu) == 0 &&
+                           dst_s.sim.lan_mode == 1 &&
+                           dst_s.lan_races[0] == 0 &&
+                           dst_s.lan_races[1] == 1 &&
+                           dst_s.lan_active[0] == 1 &&
+                           dst_s.lan_active[1] == 1,
+                       "stage4 slot roundtrip preserves terrain fog and lan races")) {
+                remove(slot_path);
+                war_session_shutdown(&dst_s);
+                war_session_shutdown(&src_s);
+                free(war);
+                return 1;
+            }
+            war_session_shutdown(&dst_s);
+            memset(&dst_s, 0, sizeof(dst_s));
+            war_audio_play_music(war, war_size, 0x1fu, 1);
+            if (!check(war_slot_export_blob(slot_path, war, war_size, blob,
+                                            sizeof(blob), &blob_len) &&
+                           blob_len > 0 &&
+                           war_audio_music_track() == 0x1f &&
+                           war_save_deserialize(&dst_s, war, war_size, blob,
+                                                blob_len) &&
+                           dst_s.terrain.tiles[100] == 0x1234u &&
+                           (dst_s.fog.map[100] & 0x001fu) == 0 &&
+                           dst_s.lan_races[1] == 1,
+                       "stage4 slot export blob preserves terrain fog and lan races")) {
+                remove(slot_path);
+                war_session_shutdown(&dst_s);
+                war_session_shutdown(&src_s);
+                free(war);
+                return 1;
+            }
+            {
+                WarScore p2_score;
+                int32_t p2_targets[13];
+
+                src_s.sim.lan_mode = 1;
+                src_s.sim.team[0] = 0;
+                src_s.sim.team[1] = 1;
+                src_s.sim.dead_men[0] = 4;
+                src_s.sim.dead_men[1] = 2;
+                src_s.sim.harvested_gold[0] = 300;
+                src_s.sim.harvested_gold[1] = 900;
+                src_s.sim.harvested_lumber[1] = 450;
+                war_score_init(&p2_score, 0x77u);
+                war_score_apply_end_bonus_for(&p2_score, 1, 1);
+                war_score_compute_end_targets_for(&src_s.sim, &p2_score, 1,
+                                                  p2_targets);
+                if (!check(p2_targets[0] == 4 && p2_targets[1] == 2 &&
+                               p2_targets[8] == 900 && p2_targets[9] == 300 &&
+                               p2_targets[10] == 450 &&
+                               p2_targets[12] == 850 &&
+                               strcmp(war_score_rank_for(&p2_score, 1, 1),
+                                      "Slasher") == 0,
+                           "lan player 2 score and endscreen targets use local owner")) {
+                    remove(slot_path);
+                    war_session_shutdown(&dst_s);
+                    war_session_shutdown(&src_s);
+                    free(war);
+                    return 1;
+                }
+            }
+            remove(slot_path);
+            war_session_shutdown(&dst_s);
+            war_session_shutdown(&src_s);
+        }
+        free(war);
+    }
+
+    fprintf(stderr, "core tests: PASS\n");
+    return 0;
+}

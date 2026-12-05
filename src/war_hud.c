@@ -1,0 +1,363 @@
+#include "war_hud.h"
+
+#include "war_font.h"
+
+#include <stdio.h>
+
+#define HUD_SCALE 2
+#define MINIMAP_ORIGIN_X 3
+#define MINIMAP_ORIGIN_Y 6
+#define MINIMAP_SIZE 64
+#define VIEW_TILES_X 15
+#define VIEW_TILES_Y 11
+
+static uint16_t rd16(const unsigned char *p)
+{
+    return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
+}
+
+static Uint8 color_channel(const uint8_t *palette, unsigned char index,
+                           int channel)
+{
+    if (!palette) {
+        return 0;
+    }
+    return (Uint8)((palette[(size_t)index * 3 + channel] << 2) |
+                   (palette[(size_t)index * 3 + channel] >> 4));
+}
+
+static void set_color(SDL_Renderer *renderer, const uint8_t *palette,
+                      unsigned char index)
+{
+    SDL_SetRenderDrawColor(renderer, color_channel(palette, index, 0),
+                           color_channel(palette, index, 1),
+                           color_channel(palette, index, 2), 255);
+}
+
+int war_hud_init_race(WarHud *hud, const unsigned char *war, size_t war_size,
+                      const unsigned char *scenario, size_t scenario_size,
+                      unsigned int player_race)
+{
+    unsigned int race;
+    int ok = 1;
+
+    if (!hud || !scenario || scenario_size < 0x86) {
+        return 0;
+    }
+    memset(hud, 0, sizeof(*hud));
+    race = player_race & 1u;
+    hud->race = (int)race;
+    ok &= war_bitmap_load(&hud->minimap_panel, war, war_size, 0xe2 + race);
+    war_bitmap_load(&hud->score_panel, war, war_size, 0xe6 + race);
+    ok &= war_bitmap_load(&hud->status_panel, war, war_size, 0xe4 + race);
+    ok &= war_bitmap_load(&hud->counter_panel, war, war_size, 0xdc + race);
+    ok &= war_bitmap_load(&hud->message_panel, war, war_size, 0xe0 + race);
+    ok &= war_bitmap_load(&hud->right_strip, war, war_size, 0xde + race);
+    ok &= war_bitmap_load(&hud->info_normal, war, war_size, 0x16c);
+    ok &= war_bitmap_load(&hud->info_pressed, war, war_size, 0x16d);
+    war_bitmap_load(&hud->cost_lumber_icon, war, war_size, 0x198);
+    war_bitmap_load(&hud->cost_gold_icon, war, war_size, 0x199);
+    hud->lumber = rd16(scenario + 0x3e);
+    hud->gold = rd16(scenario + 0x40);
+    if (scenario_size >= 0x96) {
+        uint16_t obj_off = rd16(scenario + 0x94);
+
+        if (obj_off > 0 && obj_off < scenario_size) {
+            size_t cap = sizeof(hud->objectives_text) - 1;
+            size_t avail = scenario_size - obj_off;
+            size_t i;
+
+            if (avail < cap) {
+                cap = avail;
+            }
+            for (i = 0; i < cap && scenario[obj_off + i] != '\0'; i++) {
+                hud->objectives_text[i] = (char)scenario[obj_off + i];
+            }
+            hud->objectives_text[i] = '\0';
+        }
+    }
+    hud->ready = ok;
+    return ok;
+}
+
+int war_hud_init(WarHud *hud, const unsigned char *war, size_t war_size,
+                 const unsigned char *scenario, size_t scenario_size)
+{
+    if (!scenario || scenario_size < 0x86) {
+        return 0;
+    }
+    return war_hud_init_race(hud, war, war_size, scenario, scenario_size,
+                             rd16(scenario + 0x84) & 1u);
+}
+
+void war_hud_free(WarHud *hud)
+{
+    if (!hud) {
+        return;
+    }
+    war_bitmap_free(&hud->minimap_panel);
+    war_bitmap_free(&hud->score_panel);
+    war_bitmap_free(&hud->status_panel);
+    war_bitmap_free(&hud->counter_panel);
+    war_bitmap_free(&hud->message_panel);
+    war_bitmap_free(&hud->right_strip);
+    war_bitmap_free(&hud->info_normal);
+    war_bitmap_free(&hud->info_pressed);
+    war_bitmap_free(&hud->cost_lumber_icon);
+    war_bitmap_free(&hud->cost_gold_icon);
+    memset(hud, 0, sizeof(*hud));
+}
+
+static unsigned char terrain_minimap_color(const WarTerrain *terrain,
+                                            int tile)
+{
+    uint16_t tile_word;
+    uint16_t cell;
+    size_t base;
+
+    if (!terrain || !terrain->quads || !terrain->pixels) {
+        return 0;
+    }
+    tile_word = terrain->tiles[tile];
+    cell = rd16(terrain->quads + (size_t)(tile_word & 0x7ff) * 8);
+    base = ((cell & 0xffe0u) >> 5) * 64;
+    if (base + 0x3f >= terrain->pixels_size) {
+        return 0;
+    }
+    return terrain->pixels[base + 0x3f];
+}
+
+static void draw_rect(SDL_Renderer *renderer, const uint8_t *palette,
+                      unsigned char index, int x, int y, int w, int h)
+{
+    SDL_Rect rect;
+
+    rect.x = x * HUD_SCALE;
+    rect.y = y * HUD_SCALE;
+    rect.w = w * HUD_SCALE;
+    rect.h = h * HUD_SCALE;
+    set_color(renderer, palette, index);
+    SDL_RenderFillRect(renderer, &rect);
+}
+
+static void draw_outline(SDL_Renderer *renderer, const uint8_t *palette,
+                         unsigned char index, int x, int y, int w, int h)
+{
+    SDL_Rect rect;
+
+    rect.x = x * HUD_SCALE;
+    rect.y = y * HUD_SCALE;
+    rect.w = w * HUD_SCALE;
+    rect.h = h * HUD_SCALE;
+    set_color(renderer, palette, index);
+    SDL_RenderDrawRect(renderer, &rect);
+}
+
+static void draw_minimap(SDL_Renderer *renderer, const WarHud *hud,
+                         const WarTerrain *terrain, const WarFog *fog,
+                         const WarSim *sim, const uint8_t *palette,
+                         int scroll_x, int scroll_y)
+{
+    int row;
+    int col;
+
+    if (!hud->ready || !terrain || !fog || !sim) {
+        return;
+    }
+    war_bitmap_draw(renderer, &hud->minimap_panel, 0, 0, palette, HUD_SCALE);
+    for (row = 0; row < MINIMAP_SIZE; row++) {
+        for (col = 0; col < MINIMAP_SIZE; col++) {
+            int tile = row * 64 + col;
+            unsigned char index = terrain_minimap_color(terrain, tile);
+            uint16_t fog_mask = (fog->viewer_owner == 1) ? 0x1f00u : 0x001fu;
+
+            if ((fog->map[tile] & fog_mask) != 0) {
+                index = 0x60;
+            }
+            draw_rect(renderer, palette, index,
+                      MINIMAP_ORIGIN_X + col, MINIMAP_ORIGIN_Y + row, 1, 1);
+        }
+    }
+    for (int i = 0; i < sim->count; i++) {
+        const WarSimUnit *unit = &sim->units[i];
+        int size = unit->type >= 32 && unit->type <= 49 ? 2 : 1;
+        SDL_Rect rect;
+
+        if (!unit->active || unit->type == WAR_SIM_CORPSE_TYPE) {
+            continue;
+        }
+        if (unit->owner == 4 || unit->type == WAR_SIM_GOLD_MINE_TYPE) {
+            if (!war_fog_visible(fog, unit->tx, unit->ty, fog->viewer_owner)) {
+                continue;
+            }
+        } else if (!war_fog_in_sight(fog, unit->tx, unit->ty)) {
+            continue;
+        }
+        rect.x = (MINIMAP_ORIGIN_X + unit->tx) * HUD_SCALE;
+        rect.y = (MINIMAP_ORIGIN_Y + unit->ty) * HUD_SCALE;
+        rect.w = size * HUD_SCALE;
+        rect.h = size * HUD_SCALE;
+        if (unit->owner == 4 || unit->type == WAR_SIM_GOLD_MINE_TYPE) {
+            SDL_SetRenderDrawColor(renderer, 252, 232, 48, 255);
+        } else if (unit->owner == (uint8_t)fog->viewer_owner) {
+            SDL_SetRenderDrawColor(renderer, 0, 224, 0, 255);
+        } else if (war_sim_are_allies(sim, (uint8_t)fog->viewer_owner,
+                                      unit->owner)) {
+            SDL_SetRenderDrawColor(renderer, 64, 224, 255, 255);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 252, 48, 48, 255);
+        }
+        SDL_RenderFillRect(renderer, &rect);
+    }
+    draw_outline(renderer, palette, 0xdb,
+                 MINIMAP_ORIGIN_X + scroll_x,
+                 MINIMAP_ORIGIN_Y + scroll_y,
+                 VIEW_TILES_X, VIEW_TILES_Y);
+}
+
+static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
+                         const uint8_t *palette, const WarFog *fog,
+                         const WarSim *sim, int scroll_x, int scroll_y)
+{
+    char text[128];
+
+    if (!hud->ready || !sim) {
+        return;
+    }
+    war_bitmap_draw(renderer, &hud->counter_panel, 72 * HUD_SCALE, 0,
+                    palette, HUD_SCALE);
+    war_bitmap_draw(renderer, &hud->message_panel, 72 * HUD_SCALE,
+                    188 * HUD_SCALE, palette, HUD_SCALE);
+    war_bitmap_draw(renderer, &hud->right_strip, 312 * HUD_SCALE, 0,
+                    palette, HUD_SCALE);
+    war_bitmap_draw(renderer, &hud->status_panel, 0, 72 * HUD_SCALE,
+                    palette, HUD_SCALE);
+
+    snprintf(text, sizeof(text), "lumber:%6d ", hud->lumber);
+    war_draw_score_text_ui(renderer, text,
+                           (WAR_HUD_COUNTER_X + WAR_HUD_LUMBER_TEXT_X) *
+                               HUD_SCALE,
+                           WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
+                           palette, 0);
+    snprintf(text, sizeof(text), "gold:%6d ", hud->gold);
+    war_draw_score_text_ui(renderer, text,
+                           (WAR_HUD_COUNTER_X + WAR_HUD_GOLD_TEXT_X) *
+                               HUD_SCALE,
+                           WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
+                           palette, 0);
+    (void)fog;
+    (void)scroll_x;
+    (void)scroll_y;
+}
+
+static void draw_score_page(SDL_Renderer *renderer, const WarHud *hud,
+                            const WarFog *fog, const WarSim *sim,
+                            const WarScore *score, const uint8_t *palette)
+{
+    char text[256];
+    const WarBitmap *bg;
+    uint8_t viewer;
+
+    if (!hud || !hud->ready || !sim || !score) {
+        return;
+    }
+    viewer = (fog && fog->viewer_owner >= 0 && fog->viewer_owner < 4)
+                 ? (uint8_t)fog->viewer_owner
+                 : 0u;
+    bg = hud->score_panel.data ? &hud->score_panel : &hud->minimap_panel;
+    war_bitmap_draw(renderer, bg, 0, 0, palette, HUD_SCALE);
+    text[0] = '\0';
+    if (score->page == 1) {
+        int active_men = 0;
+        int active_bld = 0;
+        int killed_men = 0;
+        int killed_bld = 0;
+        int i;
+
+        for (i = 0; i < 4; i++) {
+            int is_enemy = sim->lan_mode
+                               ? !war_sim_are_allies(sim, viewer, (uint8_t)i)
+                               : (i != (int)viewer);
+
+            if (is_enemy) {
+                killed_men += (int)sim->dead_men[i];
+                killed_bld += (int)sim->dead_buildings[i];
+            }
+        }
+        for (i = 0; i < sim->count; i++) {
+            const WarSimUnit *u = &sim->units[i];
+
+            if (!u->active || u->owner != viewer) {
+                continue;
+            }
+            if (u->type < 32) {
+                active_men++;
+            } else if (u->type >= 0x20 && u->type <= 0x31) {
+                active_bld++;
+            }
+        }
+        snprintf(text, sizeof(text),
+                 "active\n men: \t%d\n blgd:\t%d\ndead\n men: \t%d\n blgd:\t%d\nkilled\n men: \t%d\n blgd:\t%d",
+                 active_men, active_bld, (int)sim->dead_men[viewer],
+                 (int)sim->dead_buildings[viewer], killed_men, killed_bld);
+    } else if (score->page == 2) {
+        snprintf(text, sizeof(text),
+                 "gold\n harvested\n %lu\n\nlumber\n harvested\n %lu",
+                 (unsigned long)sim->harvested_gold[viewer],
+                 (unsigned long)sim->harvested_lumber[viewer]);
+    } else {
+        const char *rank = war_score_rank_for(score, hud->race, viewer);
+
+        snprintf(text, sizeof(text), "score:\n %u\n%s\n\n%s",
+                 (unsigned)score->player[viewer], rank ? rank : "",
+                 hud->objectives_text);
+    }
+    war_draw_score_text_ui_multiline(renderer, text, 6 * HUD_SCALE,
+                                     6 * HUD_SCALE, HUD_SCALE, 1, 8, palette,
+                                     0);
+}
+
+void war_hud_render(SDL_Renderer *renderer, const WarHud *hud,
+                    const WarTerrain *terrain, const WarFog *fog,
+                    const WarSim *sim, const WarScore *score,
+                    const uint8_t *palette, int scroll_x, int scroll_y)
+{
+    if (!renderer || !hud) {
+        return;
+    }
+    if (score && score->page > 0) {
+        draw_score_page(renderer, hud, fog, sim, score, palette);
+    } else {
+        draw_minimap(renderer, hud, terrain, fog, sim, palette,
+                     scroll_x, scroll_y);
+    }
+    draw_panels(renderer, hud, palette, fog, sim, scroll_x, scroll_y);
+}
+
+int war_hud_score_panel_hit(int screen_x, int screen_y)
+{
+    int x = screen_x / HUD_SCALE;
+    int y = screen_y / HUD_SCALE;
+
+    return screen_x >= 0 && screen_y >= 0 && x >= 0 && x < 72 && y >= 0 &&
+           y < 72;
+}
+
+int war_hud_minimap_tile(int screen_x, int screen_y, int *tile_x, int *tile_y)
+{
+    int x;
+    int y;
+
+    if (!tile_x || !tile_y) {
+        return 0;
+    }
+    x = screen_x / HUD_SCALE - MINIMAP_ORIGIN_X;
+    y = screen_y / HUD_SCALE - MINIMAP_ORIGIN_Y;
+    if (screen_x < 0 || screen_y < 0 || x < 0 || y < 0 ||
+        x >= MINIMAP_SIZE || y >= MINIMAP_SIZE) {
+        return 0;
+    }
+    *tile_x = x;
+    *tile_y = y;
+    return 1;
+}

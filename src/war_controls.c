@@ -1,0 +1,650 @@
+#include "war_controls.h"
+
+#include "war_commands.h"
+#include "war_gameplay.h"
+#include "war_gameplay_hud.h"
+#include "war_gameplay_selection.h"
+#include "war_gameplay_units.h"
+#include "war_hud.h"
+#include "war_map.h"
+#include "war_session.h"
+#include "war_sim.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static const WarControlRules classic_rules = {
+    4,
+    1,
+    0,
+    1,
+    0,
+    0,
+    WAR_CONTROL_ADD_CTRL
+};
+
+static const WarControlRules new_rules = {
+    4,
+    1,
+    1,
+    1,
+    1,
+    1,
+    WAR_CONTROL_ADD_SHIFT
+};
+
+const WarControlRules *war_controls_classic_rules(void)
+{
+    return &classic_rules;
+}
+
+const WarControlRules *war_controls_new_rules(void)
+{
+    return &new_rules;
+}
+
+void war_controls_init(WarControls *controls, const WarControlRules *rules)
+{
+    if (!controls) {
+        return;
+    }
+    memset(controls, 0, sizeof(*controls));
+    controls->rules = rules ? rules : &classic_rules;
+    controls->cursor_shape = WAR_CONTROL_CURSOR_NORMAL;
+}
+
+int war_controls_target_active(const WarControls *controls)
+{
+    return controls && controls->target_kind != 0;
+}
+
+int war_controls_target_command(uint8_t kind)
+{
+    return kind == WAR_COMMAND_MOVE || kind == WAR_COMMAND_ATTACK ||
+           kind == WAR_COMMAND_HARVEST || kind == WAR_COMMAND_RETURN ||
+           kind == WAR_COMMAND_REPAIR || kind == WAR_COMMAND_BUILD ||
+           kind == WAR_COMMAND_ADVANCED || kind == WAR_COMMAND_SPELL ||
+           kind == WAR_COMMAND_ROAD || kind == WAR_COMMAND_WALL;
+}
+
+int war_controls_cursor_shape(const WarControls *controls)
+{
+    return controls ? controls->cursor_shape : WAR_CONTROL_CURSOR_NORMAL;
+}
+
+static uint8_t target_order(uint8_t kind)
+{
+    switch (kind) {
+    case WAR_COMMAND_MOVE:
+        return WAR_ORDER_MOVE;
+    case WAR_COMMAND_ATTACK:
+        return WAR_ORDER_ATTACK;
+    case WAR_COMMAND_HARVEST:
+        return WAR_ORDER_HARVEST;
+    case WAR_COMMAND_RETURN:
+        return WAR_ORDER_RETURN;
+    case WAR_COMMAND_REPAIR:
+        return WAR_ORDER_REPAIR;
+    case WAR_COMMAND_BUILD:
+    case WAR_COMMAND_ADVANCED:
+    case WAR_COMMAND_ROAD:
+    case WAR_COMMAND_WALL:
+        return WAR_ORDER_BUILD;
+    case WAR_COMMAND_SPELL:
+        return WAR_ORDER_SPELL;
+    default:
+        return 0;
+    }
+}
+
+static int tile_passable(const WarSession *session, int tile_x, int tile_y)
+{
+    if (!session || !session->terrain_ready || tile_x < 0 ||
+        tile_x >= WAR_MAP_SIZE || tile_y < 0 || tile_y >= WAR_MAP_SIZE) {
+        return 0;
+    }
+    if (session->sim.terrain_flags &&
+        (session->sim.terrain_flags[tile_y * WAR_MAP_SIZE + tile_x] &
+         0x03ccu) != 0) {
+        return 0;
+    }
+    return 1;
+}
+
+int war_controls_build_placement_valid(const WarControls *controls,
+                                       const WarSession *session, uint8_t type,
+                                       int tile_x, int tile_y)
+{
+    const WarSimUnit *ignore = NULL;
+    uint8_t check_type;
+    int width;
+    int height;
+    int tx;
+    int ty;
+    int x;
+    int y;
+
+    if (!session || !session->terrain_ready) {
+        return 0;
+    }
+    check_type = (type == WAR_SIM_ROAD_TYPE || type == WAR_SIM_WALL_TYPE)
+                     ? 0x33u
+                     : type;
+    war_sim_unit_footprint(check_type, &width, &height);
+    if (check_type != 0x33u && session->sim.selected_count > 0) {
+        const WarSimUnit *sel = &session->sim.units[session->sim.selected[0]];
+
+        if (sel->active && !war_sim_is_building(sel)) {
+            ignore = sel;
+        }
+    }
+    if (!war_sim_can_place_building_for(&session->sim, check_type, tile_x,
+                                        tile_y, ignore)) {
+        return 0;
+    }
+    for (ty = tile_y; ty < tile_y + height; ty++) {
+        for (tx = tile_x; tx < tile_x + width; tx++) {
+            if (!war_fog_visible(&session->fog, tx, ty, session->fog_owner)) {
+                return 0;
+            }
+        }
+    }
+    if (!controls || !controls->rules ||
+        !controls->rules->require_road_adjacency_for_buildings) {
+        return 1;
+    }
+    for (y = tile_y - 1; y <= tile_y + height; y++) {
+        for (x = tile_x - 1; x <= tile_x + width; x++) {
+            if (x >= tile_x && x < tile_x + width &&
+                y >= tile_y && y < tile_y + height) {
+                continue;
+            }
+            if ((x == tile_x - 1 || x == tile_x + width) &&
+                (y == tile_y - 1 || y == tile_y + height)) {
+                continue;
+            }
+            if (tile_passable(session, x, y)) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static int building_placement_valid(const WarControls *controls,
+                                    const WarSession *session, int tile_x,
+                                    int tile_y)
+{
+    if (!controls) {
+        return 0;
+    }
+    return war_controls_build_placement_valid(controls, session,
+                                              controls->target_arg, tile_x,
+                                              tile_y);
+}
+
+static int view_tile(const WarGameplay *gameplay, int x, int y, int *tile_x,
+                     int *tile_y)
+{
+    if (!gameplay || !gameplay->session || !tile_x || !tile_y ||
+        x < WAR_GAMEPLAY_VIEW_X || y < WAR_GAMEPLAY_VIEW_Y ||
+        x >= WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W ||
+        y >= WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H) {
+        return 0;
+    }
+    *tile_x = (x - WAR_GAMEPLAY_VIEW_X) /
+                  (WAR_GAMEPLAY_VIEW_W / 15) +
+              gameplay->session->scroll_x;
+    *tile_y = (y - WAR_GAMEPLAY_VIEW_Y) /
+                  (WAR_GAMEPLAY_VIEW_H / 11) +
+              gameplay->session->scroll_y;
+    return 1;
+}
+
+static int in_view_for_controls(int x, int y)
+{
+    return x >= WAR_GAMEPLAY_VIEW_X &&
+           y >= WAR_GAMEPLAY_VIEW_Y &&
+           x < WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W &&
+           y < WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H;
+}
+
+static int find_friendly_target(const WarGameplay *gameplay, int x, int y)
+{
+    const WarSession *session;
+    int best = -1;
+    int best_bottom = -1;
+    int i;
+
+    if (!gameplay || !gameplay->session || !in_view_for_controls(x, y)) {
+        return -1;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *unit = &session->sim.units[i];
+        SDL_Rect bounds;
+
+        if (!unit->active || !war_gameplay_is_friendly(session, unit) ||
+            !war_gameplay_unit_screen_bounds(gameplay, unit, &bounds)) {
+            continue;
+        }
+        if (x < bounds.x || x >= bounds.x + bounds.w ||
+            y < bounds.y || y >= bounds.y + bounds.h) {
+            continue;
+        }
+        if (bounds.y + bounds.h > best_bottom) {
+            best = i;
+            best_bottom = bounds.y + bounds.h;
+        }
+    }
+    return best;
+}
+
+void war_controls_begin(WarControls *controls, WarGameplay *gameplay,
+                        uint8_t kind, uint8_t arg)
+{
+    if (!controls || !gameplay || !war_controls_target_command(kind)) {
+        return;
+    }
+    controls->target_kind = kind;
+    controls->target_arg = arg;
+    controls->cursor_shape = WAR_CONTROL_CURSOR_TARGET;
+    gameplay->command_menu = 0;
+    gameplay->pending_order = kind;
+    fprintf(stderr, "control target: enter kind=%d arg=%d cursor=%d\n",
+            (int)kind, (int)arg, (int)controls->cursor_shape);
+}
+
+void war_controls_cancel(WarControls *controls, WarGameplay *gameplay)
+{
+    if (!controls) {
+        return;
+    }
+    if (controls->target_kind) {
+        fprintf(stderr, "control target: cancel kind=%d\n",
+                (int)controls->target_kind);
+    }
+    controls->target_kind = 0;
+    controls->target_arg = 0;
+    controls->cursor_shape = WAR_CONTROL_CURSOR_NORMAL;
+    if (gameplay) {
+        gameplay->pending_order = 0;
+    }
+}
+
+static int group_index(int key)
+{
+    if (key >= '1' && key <= '0' + WAR_CONTROL_GROUP_COUNT) {
+        return key - '1';
+    }
+    return -1;
+}
+
+static void assign_group(WarControls *controls, WarGameplay *gameplay, int slot)
+{
+    int count = gameplay->session->sim.selected_count;
+
+    if (count > WAR_CONTROL_GROUP_COUNT) {
+        count = WAR_CONTROL_GROUP_COUNT;
+    }
+    memcpy(controls->groups[slot], gameplay->session->sim.selected,
+           (size_t)count * sizeof(uint16_t));
+    controls->group_counts[slot] = (uint8_t)count;
+    fprintf(stderr, "control group: assign %d count=%d\n", slot + 1, count);
+}
+
+static void select_group(WarControls *controls, WarGameplay *gameplay, int slot)
+{
+    int count = controls->group_counts[slot];
+
+    if (count <= 0) {
+        return;
+    }
+    war_sim_select(&gameplay->session->sim, controls->groups[slot], count);
+    if (gameplay->session->packets.lockstep_enabled) {
+        war_packet_enqueue_selection(&gameplay->session->packets,
+                                     controls->groups[slot], count);
+    }
+    fprintf(stderr, "control group: select %d count=%d\n", slot + 1, count);
+}
+
+static void issue_tile_order(WarControls *controls, WarGameplay *gameplay,
+                             int tile_x, int tile_y, uint16_t target_ref)
+{
+    uint8_t order;
+    WarSession *session;
+
+    if (!controls || !gameplay || !gameplay->session) {
+        return;
+    }
+    session = gameplay->session;
+    order = target_order(controls->target_kind);
+    if (!order) {
+        return;
+    }
+    if (order == WAR_ORDER_BUILD &&
+        !building_placement_valid(controls, session, tile_x, tile_y)) {
+        fprintf(stderr, "control target: rejected build tile=%d,%d\n",
+                tile_x, tile_y);
+        return;
+    }
+    fprintf(stderr, "control target: confirm kind=%d tile=%d,%d target=%u\n",
+            (int)controls->target_kind, tile_x, tile_y, (unsigned)target_ref);
+    if (order == WAR_ORDER_BUILD) {
+        target_ref = (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG |
+                                controls->target_arg);
+    } else if (order == WAR_ORDER_SPELL) {
+        if (war_sim_spell_targets_unit(controls->target_arg)) {
+            war_controls_cancel(controls, gameplay);
+            return;
+        }
+        target_ref = (uint16_t)((uint16_t)controls->target_arg << 8);
+    }
+    war_session_order_tile(gameplay->session, tile_x, tile_y, target_ref,
+                           order);
+    war_controls_cancel(controls, gameplay);
+}
+
+int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
+                              int x, int y, int right_button, int ctrl_held,
+                              int shift_held)
+{
+    WarSession *session;
+    int tile_x;
+    int tile_y;
+
+    if (!controls || !gameplay || !gameplay->session) {
+        return 0;
+    }
+    session = gameplay->session;
+    if (session->score.page != 0 && war_hud_score_panel_hit(x, y)) {
+        session->score.page = 0;
+        if (!war_hud_minimap_tile(x, y, &tile_x, &tile_y)) {
+            return 1;
+        }
+    }
+    if (war_hud_minimap_tile(x, y, &tile_x, &tile_y)) {
+        session->score.page = 0;
+        if (right_button) {
+            if (war_controls_target_active(controls)) {
+                war_controls_cancel(controls, gameplay);
+            } else if (controls->rules->right_click_orders &&
+                       session->sim.selected_count > 0) {
+                war_session_order_tile(session, tile_x, tile_y, 0, 0);
+                fprintf(stderr, "minimap order: move=%d,%d\n", tile_x, tile_y);
+            }
+            return 1;
+        }
+        if (war_controls_target_active(controls)) {
+            issue_tile_order(controls, gameplay, tile_x, tile_y, 0);
+        } else {
+            controls->minimap_drag = 1;
+            war_session_center_on_tile(session, tile_x, tile_y);
+            fprintf(stderr, "minimap camera: %d,%d\n", tile_x, tile_y);
+        }
+        return 1;
+    }
+    if (right_button) {
+        if (war_controls_target_active(controls)) {
+            war_controls_cancel(controls, gameplay);
+            return 1;
+        }
+        if (!controls->rules->right_click_orders) {
+            return 1;
+        }
+        war_gameplay_issue_order(gameplay, x, y);
+        return 1;
+    }
+    if (war_gameplay_command_click(gameplay, x, y)) {
+        return 1;
+    }
+    if (war_controls_target_active(controls)) {
+        uint8_t order = target_order(controls->target_kind);
+        int tile_x_view;
+        int tile_y_view;
+
+        if (order == WAR_ORDER_BUILD &&
+            view_tile(gameplay, x, y, &tile_x_view, &tile_y_view)) {
+            if (!building_placement_valid(controls, session, tile_x_view,
+                                          tile_y_view)) {
+                fprintf(stderr, "control target: rejected build tile=%d,%d\n",
+                        tile_x_view, tile_y_view);
+                return 1;
+            }
+            war_session_order_tile(
+                session, tile_x_view, tile_y_view,
+                (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG | controls->target_arg),
+                order);
+            war_controls_cancel(controls, gameplay);
+            return 1;
+        }
+        war_gameplay_issue_order_forced(gameplay, x, y, order);
+        war_controls_cancel(controls, gameplay);
+        return 1;
+    }
+    {
+        int additive = 0;
+
+        if (controls->rules) {
+            if (controls->rules->additive_modifier == WAR_CONTROL_ADD_SHIFT) {
+                additive = shift_held;
+            } else if (controls->rules->additive_modifier ==
+                       WAR_CONTROL_ADD_CTRL) {
+                additive = ctrl_held;
+            }
+        }
+        if (additive) {
+            war_gameplay_selection_begin_ex(gameplay, x, y, 1);
+            return 1;
+        }
+    }
+    if (session->sim.selected_count > 1) {
+        int slot = war_gameplay_hud_group_slot_at(x, y);
+
+        if (slot >= 0 && slot < session->sim.selected_count) {
+            uint16_t only = session->sim.selected[slot];
+
+            war_sim_select(&session->sim, &only, 1);
+            if (session->packets.lockstep_enabled) {
+                war_packet_enqueue_selection(&session->packets, &only, 1);
+            }
+            fprintf(stderr, "gameplay selection: group slot=%d count=1\n", slot);
+            return 1;
+        }
+    }
+    war_gameplay_selection_begin_ex(gameplay, x, y, 0);
+    return 1;
+}
+
+int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
+                            int key, int ctrl_held)
+
+{
+    const WarCommandCard *card;
+    const WarSimUnit *unit;
+    int slot;
+
+    if (!controls || !gameplay || !gameplay->session) {
+        return 0;
+    }
+    if (key == 27) {
+        if (war_controls_target_active(controls)) {
+            war_controls_cancel(controls, gameplay);
+            return 1;
+        }
+        if (gameplay->command_menu) {
+            gameplay->command_menu = 0;
+            return 1;
+        }
+        return 0;
+    }
+    if (controls->rules && controls->rules->allow_control_groups) {
+        int slot = group_index(key);
+
+        if (slot >= 0) {
+            if (ctrl_held) {
+                if (gameplay->session->sim.selected_count > 0) {
+                    assign_group(controls, gameplay, slot);
+                }
+                return 1;
+            }
+            select_group(controls, gameplay, slot);
+            return 1;
+        }
+    }
+    if (gameplay->session->sim.selected_count <= 0) {
+        return 0;
+    }
+    unit = &gameplay->session->sim.units[gameplay->session->sim.selected[0]];
+    if (!war_gameplay_is_friendly(gameplay->session, unit)) {
+        return 0;
+    }
+    card = war_gameplay_active_card(gameplay);
+    slot = war_command_hotkey_slot(card, key);
+    if (slot < 0) {
+        return 0;
+    }
+    return war_gameplay_command_slot(gameplay, slot);
+}
+
+void war_controls_update(WarControls *controls, WarGameplay *gameplay,
+                         const WarInput *input, int logical_x, int logical_y)
+{
+    int target;
+    int tile_x;
+    int tile_y;
+
+    if (!controls || !gameplay || !gameplay->session) {
+        return;
+    }
+    if (controls->minimap_drag && input && input->mouse_held &&
+        input->mouse_moved &&
+        war_hud_minimap_tile(logical_x, logical_y, &tile_x, &tile_y)) {
+        war_session_center_on_tile(gameplay->session, tile_x, tile_y);
+    }
+    if (!input || !input->mouse_held) {
+        controls->minimap_drag = 0;
+    }
+    if (!war_controls_target_active(controls)) {
+        if (gameplay->drag.visible) {
+            controls->cursor_shape = WAR_CONTROL_CURSOR_DRAG;
+        } else if (controls->rules &&
+                   !controls->rules->drag_box_without_modifier &&
+                   input && input->ctrl_held &&
+                   in_view_for_controls(logical_x, logical_y)) {
+            controls->cursor_shape = WAR_CONTROL_CURSOR_DRAG;
+        } else if (gameplay->mouse_edge_x != 0 || gameplay->mouse_edge_y != 0) {
+            static const uint8_t scroll_shapes[9] = {
+                15, 8, 9, 14, 0, 10, 13, 12, 11
+            };
+            int dx = gameplay->mouse_edge_x;
+            int dy = gameplay->mouse_edge_y;
+
+            if (dx < -1) {
+                dx = -1;
+            } else if (dx > 1) {
+                dx = 1;
+            }
+            if (dy < -1) {
+                dy = -1;
+            } else if (dy > 1) {
+                dy = 1;
+            }
+            controls->cursor_shape = scroll_shapes[(dy + 1) * 3 + (dx + 1)];
+        } else {
+            controls->cursor_shape = WAR_CONTROL_CURSOR_NORMAL;
+        }
+        return;
+    }
+    target = war_gameplay_find_command_target(gameplay, logical_x, logical_y);
+    if (controls->target_kind == WAR_COMMAND_SPELL) {
+        if (war_sim_spell_targets_unit(controls->target_arg)) {
+            if (find_friendly_target(gameplay, logical_x, logical_y) >= 0) {
+                controls->cursor_shape = WAR_CONTROL_CURSOR_OWN_TARGET;
+            } else if (controls->target_arg == 0x11 && target >= 0) {
+                controls->cursor_shape = WAR_CONTROL_CURSOR_ENEMY_TARGET;
+            } else {
+                controls->cursor_shape = WAR_CONTROL_CURSOR_TARGET;
+            }
+        } else if ((controls->target_arg == 0x1a ||
+                    controls->target_arg == 0x1b) &&
+                   target >= 0) {
+            controls->cursor_shape = WAR_CONTROL_CURSOR_ENEMY_TARGET;
+        } else {
+            controls->cursor_shape = WAR_CONTROL_CURSOR_TARGET;
+        }
+    } else if (target >= 0) {
+        controls->cursor_shape = WAR_CONTROL_CURSOR_ENEMY_TARGET;
+    } else if ((controls->target_kind == WAR_COMMAND_REPAIR ||
+                controls->target_kind == WAR_COMMAND_HARVEST ||
+                controls->target_kind == WAR_COMMAND_RETURN) &&
+               (war_gameplay_find_gold_mine_target(gameplay, logical_x,
+                                                  logical_y) >= 0 ||
+                (controls->target_kind == WAR_COMMAND_HARVEST &&
+                 war_gameplay_find_lumber_tile(gameplay, logical_x, logical_y,
+                                               NULL, NULL)) ||
+                find_friendly_target(gameplay, logical_x, logical_y) >= 0)) {
+        controls->cursor_shape = WAR_CONTROL_CURSOR_OWN_TARGET;
+    } else if (controls->target_kind == WAR_COMMAND_BUILD ||
+               controls->target_kind == WAR_COMMAND_ROAD ||
+               controls->target_kind == WAR_COMMAND_WALL) {
+        int tile_x;
+        int tile_y;
+
+        controls->cursor_shape =
+            view_tile(gameplay, logical_x, logical_y, &tile_x, &tile_y) &&
+                    building_placement_valid(controls, gameplay->session,
+                                             tile_x, tile_y)
+                ? WAR_CONTROL_CURSOR_TARGET
+                : WAR_CONTROL_CURSOR_NO_TARGET;
+    } else {
+        controls->cursor_shape = WAR_CONTROL_CURSOR_TARGET;
+    }
+}
+
+void war_controls_draw_cursor(SDL_Renderer *renderer,
+                              const WarControls *controls, int logical_x,
+                              int logical_y, int scale)
+{
+    int shape;
+    int arm;
+    Uint8 r;
+    Uint8 g;
+    Uint8 b;
+
+    if (!renderer || !controls) {
+        return;
+    }
+    shape = controls->cursor_shape;
+    if (shape == WAR_CONTROL_CURSOR_NORMAL ||
+        shape == WAR_CONTROL_CURSOR_DRAG) {
+        return;
+    }
+    arm = 6 * (scale > 0 ? scale : 1);
+    if (shape == WAR_CONTROL_CURSOR_ENEMY_TARGET) {
+        r = 255;
+        g = 70;
+        b = 60;
+    } else if (shape == WAR_CONTROL_CURSOR_OWN_TARGET) {
+        r = 80;
+        g = 220;
+        b = 235;
+    } else if (shape == WAR_CONTROL_CURSOR_NO_TARGET) {
+        r = 150;
+        g = 150;
+        b = 150;
+    } else {
+        r = 255;
+        g = 235;
+        b = 90;
+    }
+    SDL_SetRenderDrawColor(renderer, r, g, b, 255);
+    SDL_RenderDrawLine(renderer, logical_x - arm, logical_y,
+                       logical_x + arm, logical_y);
+    SDL_RenderDrawLine(renderer, logical_x, logical_y - arm,
+                       logical_x, logical_y + arm);
+    SDL_RenderDrawLine(renderer, logical_x - arm / 2, logical_y - arm / 2,
+                       logical_x + arm / 2, logical_y + arm / 2);
+    SDL_RenderDrawLine(renderer, logical_x + arm / 2, logical_y - arm / 2,
+                       logical_x - arm / 2, logical_y + arm / 2);
+}
