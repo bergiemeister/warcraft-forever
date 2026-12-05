@@ -92,6 +92,9 @@ void war_cursor_draw(SDL_Renderer *renderer, const WarCursor *cursor,
                      int x, int y, const uint8_t *palette, int scale);
 void war_grp_draw(SDL_Renderer *renderer, const WarGrp *grp, int frame,
                   int x, int y, const uint8_t *palette, int flip_x, int scale);
+void war_grp_draw_scaled_alpha(SDL_Renderer *renderer, const WarGrp *grp,
+                               int frame, int x, int y, int dst_w, int dst_h,
+                               const uint8_t *palette, Uint8 alpha);
 unsigned char *war_scenario_palette_load(const unsigned char *war,
                                          size_t war_size,
                                          const unsigned char *scenario,

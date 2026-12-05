@@ -265,6 +265,7 @@ void war_sim_init(WarSim *sim, uint32_t seed)
     sim->rng_state = seed ? seed : 1u;
     sim->ai_player_mask = 0x0eu;
     sim->ai_difficulty = WAR_AI_CLASSIC;
+    sim->gameplay_new = 1;
     for (i = 0; i < 5; i++) {
         sim->team[i] = (uint8_t)i;
     }
@@ -330,6 +331,35 @@ void war_sim_set_pop_limit(WarSim *sim, uint16_t pop_limit)
         return;
     }
     sim->pop_limit = pop_limit;
+}
+
+void war_sim_set_gameplay_new(WarSim *sim, int gameplay_new)
+{
+    if (!sim) {
+        return;
+    }
+    sim->gameplay_new = gameplay_new ? 1 : 0;
+}
+
+void war_sim_player_income_per_min(const WarSim *sim, uint8_t owner,
+                                   uint32_t *out_gold, uint32_t *out_lumber)
+{
+    uint32_t g = 0;
+    uint32_t l = 0;
+    int i;
+
+    if (sim && owner < 5) {
+        for (i = 0; i < WAR_SIM_INCOME_BUCKETS; i++) {
+            g += sim->income_gold_buckets[owner][i];
+            l += sim->income_lumber_buckets[owner][i];
+        }
+    }
+    if (out_gold) {
+        *out_gold = g;
+    }
+    if (out_lumber) {
+        *out_lumber = l;
+    }
 }
 
 double war_sim_speed_hz(int speed)
@@ -664,8 +694,17 @@ int war_sim_player_used_food(const WarSim *sim, uint8_t owner)
         if (!war_sim_is_building(unit) && unit->type < 0x13 &&
             unit->type != WAR_SIM_CORPSE_TYPE) {
             used++;
-        } else if (war_sim_is_building(unit) && unit->train_queued) {
-            used++;
+        } else if (war_sim_is_building(unit)) {
+            int q;
+
+            if (unit->train_queued) {
+                used++;
+            }
+            for (q = 0; q < (int)unit->train_queue_count; q++) {
+                if (unit->train_queue[q].kind == 0) {
+                    used++;
+                }
+            }
         }
     }
     return used;
@@ -1766,11 +1805,19 @@ static void return_arrived(WarSim *sim, WarSimUnit *unit)
         if (unit->owner < 5) {
             sim->lumber[unit->owner] += unit->carry;
             sim->harvested_lumber[unit->owner] += unit->carry;
+            sim->income_lumber_buckets[unit->owner][sim->income_bucket_idx] =
+                (uint16_t)(sim->income_lumber_buckets[unit->owner]
+                                                     [sim->income_bucket_idx] +
+                           unit->carry);
         }
     } else {
         depot->gold += unit->carry;
         if (unit->owner < 5) {
             sim->harvested_gold[unit->owner] += unit->carry;
+            sim->income_gold_buckets[unit->owner][sim->income_bucket_idx] =
+                (uint16_t)(sim->income_gold_buckets[unit->owner]
+                                                   [sim->income_bucket_idx] +
+                           unit->carry);
         }
     }
     unit->carry = 0;
@@ -2578,6 +2625,90 @@ static void repair_arrived(WarSim *sim, WarSimUnit *unit)
     }
 }
 
+static uint32_t research_cost_at_level(uint8_t row, uint8_t level)
+{
+    static const uint16_t spell_costs[6] = {
+        750, 1500, 3000, 750, 1500, 3000
+    };
+
+    if (row >= 10) {
+        return 0;
+    }
+    if (row >= 3 && row <= 8) {
+        return level == 0 ? spell_costs[row - 3] : 0;
+    }
+    if (level == 0) {
+        return 750;
+    }
+    if (level == 1) {
+        return 1500;
+    }
+    return 0;
+}
+
+static int building_queued_research_count(const WarSim *sim, uint8_t owner,
+                                          uint8_t row)
+{
+    int count = 0;
+    int i;
+
+    if (!sim) {
+        return 0;
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *u = &sim->units[i];
+        int q;
+
+        if (!u->active || u->owner != owner || !war_sim_is_building(u)) {
+            continue;
+        }
+        if (u->research_queued && u->research_row == row) {
+            count++;
+        }
+        for (q = 0; q < (int)u->train_queue_count; q++) {
+            if (u->train_queue[q].kind == 1 && u->train_queue[q].arg == row) {
+                count++;
+            }
+        }
+    }
+    return count;
+}
+
+static int building_pop_next_prod(WarSimUnit *unit)
+{
+    int k;
+
+    if (!unit || unit->train_queue_count == 0) {
+        unit->order = WAR_ORDER_IDLE;
+        return 0;
+    }
+    {
+        uint8_t kind = unit->train_queue[0].kind;
+        uint8_t arg = unit->train_queue[0].arg;
+
+        for (k = 1; k < (int)unit->train_queue_count; k++) {
+            unit->train_queue[k - 1] = unit->train_queue[k];
+        }
+        unit->train_queue_count--;
+        if (kind == 0) {
+            unit->train_type = arg;
+            unit->train_ticks = unit_train_duration(arg);
+            unit->train_total = unit->train_ticks;
+            unit->train_queued = 1;
+            unit->order = WAR_ORDER_TRAIN;
+            unit->target_ref = 0;
+        } else {
+            unit->research_row = arg;
+            unit->research_ticks = research_duration(arg);
+            unit->research_total = unit->research_ticks;
+            unit->research_queued = 1;
+            unit->order = WAR_ORDER_RESEARCH;
+            unit->target_ref = 0;
+        }
+    }
+    return 1;
+}
+
 static void update_unit(WarSim *sim, WarSimUnit *unit,
                         const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE])
 {
@@ -2670,7 +2801,7 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
             unit->train_queued = 0;
             unit->train_type = 0;
             unit->train_total = 0;
-            unit->order = WAR_ORDER_IDLE;
+            building_pop_next_prod(unit);
         }
         return;
     }
@@ -2703,7 +2834,7 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
             unit->research_queued = 0;
             unit->research_row = 0;
             unit->research_total = 0;
-            unit->order = WAR_ORDER_IDLE;
+            building_pop_next_prod(unit);
         }
         return;
     }
@@ -3405,6 +3536,25 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
                 unit->coop_selected_mask = 0;
                 unit->under_construction = 0;
                 unit->order = WAR_ORDER_IDLE;
+            } else if (unit->train_queue_count > 0) {
+                uint8_t kind = unit->train_queue[unit->train_queue_count - 1].kind;
+                uint8_t arg = unit->train_queue[unit->train_queue_count - 1].arg;
+
+                unit->train_queue_count--;
+                if (kind == 0) {
+                    credit_player_gold(sim, unit->owner,
+                                       war_sim_gold_cost(arg));
+                    if (unit->owner < 5) {
+                        sim->lumber[unit->owner] += war_sim_lumber_cost(arg);
+                    }
+                } else if (unit->owner < 5 && arg < 10) {
+                    int lvl = (int)sim->upgrades[unit->owner][arg] +
+                              building_queued_research_count(sim, unit->owner,
+                                                             arg);
+
+                    credit_player_gold(sim, unit->owner,
+                                       research_cost_at_level(arg, (uint8_t)lvl));
+                }
             } else if (unit->train_queued) {
                 uint32_t g = war_sim_gold_cost(unit->train_type) * 3u / 4u;
                 uint32_t l = war_sim_lumber_cost(unit->train_type) * 3u / 4u;
@@ -3437,15 +3587,30 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
             uint8_t train_type = (uint8_t)x;
             uint32_t cost = war_sim_gold_cost(train_type);
             uint32_t lumber_cost = war_sim_lumber_cost(train_type);
+            int busy = (unit->train_queued || unit->research_queued);
 
             if (!war_sim_is_building(unit) || unit->under_construction ||
-                unit->train_queued || unit->research_queued || x < 0 ||
-                x >= 0x20 || !war_sim_can_train_type(sim, unit->owner, train_type) ||
+                x < 0 || x >= 0x20 ||
+                !war_sim_can_train_type(sim, unit->owner, train_type) ||
                 war_sim_player_used_food(sim, unit->owner) >=
                     war_sim_player_food(sim, unit->owner) ||
                 war_sim_player_gold(sim, unit->owner) < cost ||
                 (lumber_cost > 0 &&
                  (unit->owner >= 5 || sim->lumber[unit->owner] < lumber_cost))) {
+                continue;
+            }
+            if (busy) {
+                if (!sim->gameplay_new ||
+                    unit->train_queue_count + 1 >= WAR_SIM_TRAIN_QUEUE_CAP) {
+                    continue;
+                }
+                deduct_player_gold(sim, unit->owner, cost);
+                if (lumber_cost > 0) {
+                    sim->lumber[unit->owner] -= lumber_cost;
+                }
+                unit->train_queue[unit->train_queue_count].kind = 0;
+                unit->train_queue[unit->train_queue_count].arg = train_type;
+                unit->train_queue_count++;
                 continue;
             }
             deduct_player_gold(sim, unit->owner, cost);
@@ -3462,12 +3627,33 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
         }
         if (order == WAR_ORDER_RESEARCH) {
             uint8_t row = (uint8_t)x;
-            uint32_t cost = war_sim_research_gold_cost(sim, unit->owner, row);
+            int busy = (unit->train_queued || unit->research_queued);
+            uint8_t cap = (row >= 3 && row <= 8) ? 1 : 2;
+            int eff_level;
+            uint32_t cost;
 
             if (!war_sim_is_building(unit) || unit->under_construction ||
-                unit->train_queued || unit->research_queued || x < 0 ||
-                row >= 10 || cost == 0 ||
-                war_sim_player_gold(sim, unit->owner) < cost) {
+                x < 0 || row >= 10 || unit->owner >= 5) {
+                continue;
+            }
+            eff_level = (int)sim->upgrades[unit->owner][row] +
+                        building_queued_research_count(sim, unit->owner, row);
+            if (eff_level >= (int)cap) {
+                continue;
+            }
+            cost = research_cost_at_level(row, (uint8_t)eff_level);
+            if (cost == 0 || war_sim_player_gold(sim, unit->owner) < cost) {
+                continue;
+            }
+            if (busy) {
+                if (!sim->gameplay_new ||
+                    unit->train_queue_count + 1 >= WAR_SIM_TRAIN_QUEUE_CAP) {
+                    continue;
+                }
+                deduct_player_gold(sim, unit->owner, cost);
+                unit->train_queue[unit->train_queue_count].kind = 1;
+                unit->train_queue[unit->train_queue_count].arg = row;
+                unit->train_queue_count++;
                 continue;
             }
             deduct_player_gold(sim, unit->owner, cost);
@@ -3746,6 +3932,16 @@ void war_sim_tick(WarSim *sim)
         return;
     }
     sim->tick++;
+    sim->income_bucket_ticks++;
+    if (sim->income_bucket_ticks >= 33u) {
+        sim->income_bucket_ticks = 0;
+        sim->income_bucket_idx =
+            (uint8_t)((sim->income_bucket_idx + 1u) % WAR_SIM_INCOME_BUCKETS);
+        for (i = 0; i < 5; i++) {
+            sim->income_gold_buckets[i][sim->income_bucket_idx] = 0;
+            sim->income_lumber_buckets[i][sim->income_bucket_idx] = 0;
+        }
+    }
     for (i = 0; i < 5; i++) {
         if (sim->under_attack_cooldown[i] > 0) {
             sim->under_attack_cooldown[i]--;

@@ -633,9 +633,17 @@ int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
         return 1;
     }
     if (war_sim_is_building(unit)) {
-        if (unit->under_construction || unit->train_queued ||
-            unit->research_queued) {
+        if (unit->under_construction) {
             return button->kind == WAR_COMMAND_CANCEL;
+        }
+        if (unit->train_queued || unit->research_queued) {
+            if (sim && sim->gameplay_new) {
+                if (button->kind == WAR_COMMAND_CANCEL) {
+                    return 1;
+                }
+            } else {
+                return button->kind == WAR_COMMAND_CANCEL;
+            }
         }
         if (button->kind == WAR_COMMAND_CANCEL) {
             return 0;
@@ -645,11 +653,23 @@ int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
         }
         if (button->kind == WAR_COMMAND_RESEARCH) {
             uint8_t cap = (button->arg >= 3 && button->arg <= 8) ? 1 : 2;
+            int eff;
+            int q;
 
             if (!sim || unit->owner >= 5 || button->arg >= 10) {
                 return 0;
             }
-            return sim->upgrades[unit->owner][button->arg] < cap;
+            eff = (int)sim->upgrades[unit->owner][button->arg];
+            if (unit->research_queued && unit->research_row == button->arg) {
+                eff++;
+            }
+            for (q = 0; q < (int)unit->train_queue_count; q++) {
+                if (unit->train_queue[q].kind == 1 &&
+                    unit->train_queue[q].arg == button->arg) {
+                    eff++;
+                }
+            }
+            return eff < (int)cap;
         }
         return 1;
     }

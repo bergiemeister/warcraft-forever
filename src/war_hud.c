@@ -218,21 +218,21 @@ static void draw_minimap(SDL_Renderer *renderer, const WarHud *hud,
 static void draw_food_icon(SDL_Renderer *renderer, int x, int y, int scale)
 {
     static const char *const art[9] = {
-        "....#....",
-        "...#Y#...",
-        "..#YYG#..",
-        ".#YYGGY#.",
-        ".#YGGGY#.",
-        "..#BBB#..",
-        ".#YYYYY#.",
-        "..#GGG#..",
-        "...###..."
+        "..#####....",
+        ".#HHMMM#...",
+        "#HHMMMMB#..",
+        "#MMMMMMB#..",
+        ".#MMMMBB#W.",
+        "..#BBBB#WW#",
+        "...####.#W#",
+        ".........#.",
+        "..........."
     };
     int row;
     int col;
 
     for (row = 0; row < 9; row++) {
-        for (col = 0; col < 9; col++) {
+        for (col = 0; col < 11; col++) {
             char c = art[row][col];
             SDL_Rect r;
 
@@ -240,13 +240,15 @@ static void draw_food_icon(SDL_Renderer *renderer, int x, int y, int scale)
                 continue;
             }
             if (c == '#') {
-                SDL_SetRenderDrawColor(renderer, 40, 22, 10, 255);
-            } else if (c == 'Y') {
-                SDL_SetRenderDrawColor(renderer, 248, 212, 92, 255);
-            } else if (c == 'G') {
-                SDL_SetRenderDrawColor(renderer, 208, 152, 48, 255);
+                SDL_SetRenderDrawColor(renderer, 36, 18, 12, 255);
+            } else if (c == 'H') {
+                SDL_SetRenderDrawColor(renderer, 236, 132, 88, 255);
+            } else if (c == 'M') {
+                SDL_SetRenderDrawColor(renderer, 196, 68, 44, 255);
+            } else if (c == 'B') {
+                SDL_SetRenderDrawColor(renderer, 132, 40, 24, 255);
             } else {
-                SDL_SetRenderDrawColor(renderer, 140, 88, 24, 255);
+                SDL_SetRenderDrawColor(renderer, 244, 232, 200, 255);
             }
             r.x = x + col * scale;
             r.y = y + row * scale;
@@ -287,10 +289,10 @@ static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
     pop_used = war_sim_player_used_food(sim, viewer);
     pop_cap = war_sim_player_food(sim, viewer);
     draw_food_icon(renderer, (WAR_HUD_COUNTER_X + 3) * HUD_SCALE,
-                   1 * HUD_SCALE, HUD_SCALE);
+                   2 * HUD_SCALE, HUD_SCALE);
     snprintf(text, sizeof(text), "%d/%d", pop_used, pop_cap);
     war_draw_score_text_ui(renderer, text,
-                           (WAR_HUD_COUNTER_X + 14) * HUD_SCALE,
+                           (WAR_HUD_COUNTER_X + 16) * HUD_SCALE,
                            WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
                            palette, pop_used >= pop_cap ? 1 : 0);
     snprintf(text, sizeof(text), "%d", hud->lumber);
@@ -305,6 +307,20 @@ static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
                            (WAR_HUD_COUNTER_X + 197 - gw) * HUD_SCALE,
                            WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
                            palette, 0);
+    if (sim->gameplay_new) {
+        uint32_t g_min = 0;
+        uint32_t l_min = 0;
+
+        war_sim_player_income_per_min(sim, viewer, &g_min, &l_min);
+        snprintf(text, sizeof(text), "+%u/m", (unsigned)l_min);
+        war_draw_score_text_ui_percent(renderer, text,
+                                       (WAR_HUD_COUNTER_X + 114) * HUD_SCALE,
+                                       3 * HUD_SCALE, 130, palette, 0);
+        snprintf(text, sizeof(text), "+%u/m", (unsigned)g_min);
+        war_draw_score_text_ui_percent(renderer, text,
+                                       (WAR_HUD_COUNTER_X + 217) * HUD_SCALE,
+                                       3 * HUD_SCALE, 130, palette, 0);
+    }
     (void)scroll_x;
     (void)scroll_y;
 }

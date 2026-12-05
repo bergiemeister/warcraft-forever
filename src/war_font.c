@@ -350,10 +350,12 @@ static int resource_text_width_percent(const char *text, int percent)
     return widest;
 }
 
-static void draw_resource_text_ui_percent(SDL_Renderer *renderer,
-                                          const char *text, int x, int y,
-                                          int percent,
-                                          const uint8_t *palette, int focus)
+static void draw_resource_text_ui_font_percent(SDL_Renderer *renderer,
+                                               const WarFont *font,
+                                               const char *text, int x, int y,
+                                               int percent,
+                                               const uint8_t *palette,
+                                               int focus)
 {
     unsigned char base = focus ? 0xf6 : 0xf3;
     unsigned char esc1 = 0xf6;
@@ -389,18 +391,18 @@ static void draw_resource_text_ui_percent(SDL_Renderer *renderer,
             i++;
             continue;
         }
-        glyph = (int)ch - loaded_font.first;
-        if (glyph < 0 || glyph >= loaded_font.glyph_count) {
+        glyph = (int)ch - font->first;
+        if (glyph < 0 || glyph >= font->glyph_count) {
             column++;
             i++;
             continue;
         }
-        glyph_offset = loaded_font.table[glyph * 3] |
-                       (loaded_font.table[glyph * 3 + 1] << 8);
-        glyph_width = loaded_font.table[glyph * 3 + 2];
-        for (row = 0; row < loaded_font.rows; row++) {
+        glyph_offset = font->table[glyph * 3] |
+                       (font->table[glyph * 3 + 1] << 8);
+        glyph_width = font->table[glyph * 3 + 2];
+        for (row = 0; row < font->rows; row++) {
             for (col = 0; col < glyph_width; col++) {
-                unsigned char byte = loaded_font.table[glyph_offset +
+                unsigned char byte = font->table[glyph_offset +
                     row * ((glyph_width + 3) / 4) + col / 4];
                 int value = (byte >> (2 * (col % 4))) & 3;
                 SDL_Rect r;
@@ -426,6 +428,15 @@ static void draw_resource_text_ui_percent(SDL_Renderer *renderer,
         column += glyph_width;
         i++;
     }
+}
+
+static void draw_resource_text_ui_percent(SDL_Renderer *renderer,
+                                          const char *text, int x, int y,
+                                          int percent,
+                                          const uint8_t *palette, int focus)
+{
+    draw_resource_text_ui_font_percent(renderer, &loaded_font, text, x, y,
+                                       percent, palette, focus);
 }
 
 static void set_font_color(SDL_Renderer *renderer, int set, int value)
@@ -596,6 +607,21 @@ void war_draw_text_ui(SDL_Renderer *renderer, const char *text,
         return;
     }
     war_draw_text(renderer, text, x, y, scale);
+}
+
+void war_draw_score_text_ui_percent(SDL_Renderer *renderer, const char *text,
+                                    int x, int y, int percent,
+                                    const uint8_t *palette, int focus)
+{
+    if (!renderer || !text || percent < 1) {
+        return;
+    }
+    if (score_font.data && score_font.glyph_count > 0) {
+        draw_resource_text_ui_font_percent(renderer, &score_font, text, x, y,
+                                           percent, palette, focus);
+        return;
+    }
+    war_draw_text_ui_percent(renderer, text, x, y, percent, palette, focus);
 }
 
 void war_draw_score_text_ui(SDL_Renderer *renderer, const char *text,

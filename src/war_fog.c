@@ -292,9 +292,11 @@ void war_fog_rebuild(WarFog *fog, const WarSim *sim, int viewer_owner,
             continue;
         }
         if (friendly) {
-            mark_sight(fog, (uint8_t)unit->type, unit->tx, unit->ty);
-            war_fog_reveal_unit(fog, (uint8_t)unit->type, unit->tx, unit->ty,
-                                fog_owner);
+            if (!(war_sim_is_building(unit) && unit->under_construction)) {
+                mark_sight(fog, (uint8_t)unit->type, unit->tx, unit->ty);
+                war_fog_reveal_unit(fog, (uint8_t)unit->type, unit->tx, unit->ty,
+                                    fog_owner);
+            }
         } else if (unit->reveal_ticks > 0) {
             reveal_attacker_spot(fog, unit->tx, unit->ty, fog_owner);
         }

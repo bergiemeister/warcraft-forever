@@ -27,5 +27,8 @@ void war_draw_score_text_ui_multiline(SDL_Renderer *renderer,
 void war_draw_text_ui_percent(SDL_Renderer *renderer, const char *text,
                               int x, int y, int percent,
                               const uint8_t *palette, int focus);
+void war_draw_score_text_ui_percent(SDL_Renderer *renderer, const char *text,
+                                    int x, int y, int percent,
+                                    const uint8_t *palette, int focus);
 
 #endif

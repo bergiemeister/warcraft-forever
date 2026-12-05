@@ -3035,7 +3035,7 @@ static void coop_send_control_pkt(WarNet *net, int net_ready, uint8_t type,
                                   uint8_t difficulty, uint8_t speed,
                                   uint32_t match_id)
 {
-    uint8_t pkt[18];
+    uint8_t pkt[20];
 
     if (!net || !net_ready || !net->ready || net->peer_len == 0) {
         return;
@@ -3051,6 +3051,7 @@ static void coop_send_control_pkt(WarNet *net, int net_ready, uint8_t type,
     pkt[11] = speed;
     coop_wr32(pkt + 12, match_id);
     coop_wr16(pkt + 16, (uint16_t)option_pop_limit);
+    pkt[18] = (uint8_t)(option_gameplay_new ? 1u : 0u);
     war_net_send(net, pkt, sizeof(pkt));
 }
 
@@ -3243,6 +3244,7 @@ static void lan_send_config_pkt(WarNet *net, int net_ready, uint8_t type,
     coop_wr32(pkt + 32, seed);
     coop_wr32(pkt + 36, match_id);
     coop_wr16(pkt + 40, (uint16_t)option_pop_limit);
+    pkt[42] = (uint8_t)(option_gameplay_new ? 1u : 0u);
     war_net_send(net, pkt, sizeof(pkt));
 }
 
@@ -3755,6 +3757,9 @@ static void pump_lan_lobby(WarSession *session, int *session_active,
                     }
                     if (size >= 42) {
                         option_pop_limit = (int)coop_rd16(buf + 40);
+                    }
+                    if (size >= 43) {
+                        option_gameplay_new = buf[42] ? 1 : 0;
                     }
                     start_lan_game_session(session, session_active, coop_active,
                                            gameplay, war, war_size, sc, 1,
@@ -4499,6 +4504,9 @@ static void pump_coop_lobby(WarSession *session, int *session_active,
                     if (size >= 18) {
                         option_pop_limit = (int)coop_rd16(buf + 16);
                     }
+                    if (size >= 20) {
+                        option_gameplay_new = buf[18] ? 1 : 0;
+                    }
                     start_coop_campaign_session(
                         session, session_active, coop_active, gameplay, war,
                         war_size, sc, 1, seed, diff, 1);
@@ -5062,6 +5070,9 @@ static void pump_mp_transfer_non_gameplay(WarSession *session, int *session_acti
                 if (size >= 18) {
                     option_pop_limit = (int)coop_rd16(buffer + 16);
                 }
+                if (size >= 20) {
+                    option_gameplay_new = buffer[18] ? 1 : 0;
+                }
                 free_end_screen();
                 free_help_screen();
                 war_audio_stop_voices();
@@ -5107,6 +5118,9 @@ static void pump_mp_transfer_non_gameplay(WarSession *session, int *session_acti
                 }
                 if (size >= 42) {
                     option_pop_limit = (int)coop_rd16(buffer + 40);
+                }
+                if (size >= 43) {
+                    option_gameplay_new = buffer[42] ? 1 : 0;
                 }
                 free_end_screen();
                 free_help_screen();
@@ -5560,12 +5574,57 @@ static int load_mission_victory_dialog(const unsigned char *war, size_t war_size
                                        unsigned int race)
 {
     unsigned int id = 0x1d4u + (race ? 1u : 0u);
+    static const char next_lbl[] = "@1N@2ext Mission";
+    static const char play_lbl[] = "@1P@2lay";
 
     war_dialog_free(&mission_victory_dialog);
     if (!war_dialog_load(war, war_size, id, &mission_victory_dialog)) {
         fprintf(stderr, "victory dialog: cannot decode %04x\n", id);
         mission_victory_ready = 0;
         return 0;
+    }
+    if (campaign_state.active && !campaign_state.complete &&
+        mission_victory_dialog.count >= 2) {
+        size_t extra = sizeof(next_lbl) + sizeof(play_lbl);
+        unsigned char *buf = (unsigned char *)realloc(
+            mission_victory_dialog.data, mission_victory_dialog.size + extra);
+
+        if (buf) {
+            size_t off_next = mission_victory_dialog.size;
+            size_t off_play = off_next + sizeof(next_lbl);
+
+            memcpy(buf + off_next, next_lbl, sizeof(next_lbl));
+            memcpy(buf + off_play, play_lbl, sizeof(play_lbl));
+            mission_victory_dialog.data = buf;
+            mission_victory_dialog.size += extra;
+
+            mission_victory_dialog.items[1].x = 162;
+            mission_victory_dialog.items[1].y = 29;
+            mission_victory_dialog.items[1].w = 112;
+            mission_victory_dialog.items[1].h = 15;
+            mission_victory_dialog.items[1].art = 0xf1;
+            mission_victory_dialog.items[1].art_pressed = 0xf2;
+            mission_victory_dialog.items[1].hotkey = 'N';
+            mission_victory_dialog.items[1].text = (uint32_t)off_next;
+
+            if (mission_victory_dialog.count < WAR_DIALOG_MAX_ITEMS) {
+                WarDialogItem *stay =
+                    &mission_victory_dialog.items[mission_victory_dialog.count];
+
+                *stay = mission_victory_dialog.items[0];
+                stay->x = 88;
+                stay->y = 29;
+                stay->w = 54;
+                stay->h = 15;
+                stay->code = 2;
+                stay->id = 2;
+                stay->hotkey = 'P';
+                stay->art = 0xf3;
+                stay->art_pressed = 0xf4;
+                stay->text = (uint32_t)off_play;
+                mission_victory_dialog.count++;
+            }
+        }
     }
     war_dialog_set_origin(&mission_victory_dialog,
                           MISSION_END_DIALOG_X, MISSION_END_DIALOG_Y);
@@ -5933,6 +5992,16 @@ static void draw_end_screen(SDL_Renderer *renderer)
 
             war_draw_text_ui(renderer, end_screen.rank_name, rx, ry, UI_SCALE,
                              pal, 0);
+        }
+        {
+            const char *hint = (campaign_state.pending && !campaign_state.complete &&
+                                last_mission_result == WAR_MISSION_VICTORY)
+                                   ? "CLICK OR ENTER: NEXT MISSION"
+                                   : "CLICK OR ENTER: CONTINUE";
+            int hw = war_font_text_width(hint, UI_SCALE);
+
+            war_draw_text_ui(renderer, hint, (320 - hw / 2), 374, UI_SCALE, pal,
+                             1);
         }
     }
 }
@@ -7998,6 +8067,20 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_MISSION_VICTORY_DIALOG &&
                        code == 1) {
                 enter_end_screen(&session, data_dir, war, war_size, &ui_state);
+            } else if (ui_state == UI_STATE_MISSION_VICTORY_DIALOG &&
+                       code == 2) {
+                campaign_state.pending = 0;
+                ui_state = UI_STATE_MAIN;
+                if (session_active && is_gameplay_ui_state(ui_state)) {
+                    war_gameplay_render(renderer, &gameplay);
+                    draw_gameplay_cursor(renderer, &gameplay, &session,
+                                         cursors, cursors_ready, ui.palette,
+                                         logical_x, logical_y);
+                    option_present(renderer);
+                    SDL_Delay(16);
+                    frame++;
+                    continue;
+                }
             } else if (ui_state == UI_STATE_MISSION_DEFEAT_DIALOG &&
                        code == 0) {
                 enter_end_screen(&session, data_dir, war, war_size, &ui_state);

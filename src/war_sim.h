@@ -21,6 +21,8 @@
 #define WAR_ORDER_CANCEL 12
 #define WAR_ORDER_QUEUE_FLAG 0x80u
 #define WAR_SIM_ORDER_QUEUE_CAP 8
+#define WAR_SIM_TRAIN_QUEUE_CAP 15
+#define WAR_SIM_INCOME_BUCKETS 60
 #define WAR_TRAIN_WORKER_TICKS 50
 #define WAR_SIM_BUILD_TICKS 256
 #define WAR_SIM_HARVEST_TICKS 32
@@ -178,6 +180,11 @@ typedef struct {
         int16_t y;
         uint16_t target_ref;
     } order_queue[WAR_SIM_ORDER_QUEUE_CAP];
+    uint8_t train_queue_count;
+    struct {
+        uint8_t kind;
+        uint8_t arg;
+    } train_queue[WAR_SIM_TRAIN_QUEUE_CAP];
 } WarSimUnit;
 
 typedef struct {
@@ -194,7 +201,12 @@ typedef struct {
     uint32_t disabled_train_mask;
     uint8_t team[5];
     uint8_t lan_mode;
+    uint8_t gameplay_new;
     uint16_t pop_limit;
+    uint16_t income_gold_buckets[5][WAR_SIM_INCOME_BUCKETS];
+    uint16_t income_lumber_buckets[5][WAR_SIM_INCOME_BUCKETS];
+    uint8_t income_bucket_idx;
+    uint8_t income_bucket_ticks;
     uint16_t ai_retarget_timer;
     uint16_t ai_wave_timer;
     uint16_t ai_macro_timer;
@@ -239,6 +251,9 @@ int war_sim_are_allies(const WarSim *sim, uint8_t owner_a, uint8_t owner_b);
 void war_sim_set_ai_enabled(WarSim *sim, int enabled);
 void war_sim_set_difficulty(WarSim *sim, uint8_t difficulty);
 void war_sim_set_pop_limit(WarSim *sim, uint16_t pop_limit);
+void war_sim_set_gameplay_new(WarSim *sim, int gameplay_new);
+void war_sim_player_income_per_min(const WarSim *sim, uint8_t owner,
+                                   uint32_t *out_gold, uint32_t *out_lumber);
 double war_sim_speed_hz(int speed);
 void war_sim_bind_terrain(WarSim *sim, WarTerrain *terrain);
 int war_sim_load_units(WarSim *sim, const WarScenarioUnits *scenario);

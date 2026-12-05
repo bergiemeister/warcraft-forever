@@ -817,6 +817,52 @@ void war_grp_draw(SDL_Renderer *renderer, const WarGrp *grp, int frame,
     }
 }
 
+void war_grp_draw_scaled_alpha(SDL_Renderer *renderer, const WarGrp *grp,
+                               int frame, int x, int y, int dst_w, int dst_h,
+                               const uint8_t *palette, Uint8 alpha)
+{
+    const WarGrpFrame *f;
+    int dy;
+    int dx;
+
+    if (!renderer || !grp || frame < 0 || frame >= grp->frame_count ||
+        dst_w <= 0 || dst_h <= 0) {
+        return;
+    }
+    f = &grp->frames[frame];
+    if (f->w == 0 || f->h == 0) {
+        return;
+    }
+    if (alpha < 255) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    }
+    for (dy = 0; dy < dst_h; dy++) {
+        int sy = dy * f->h / dst_h;
+
+        for (dx = 0; dx < dst_w; dx++) {
+            int sx = dx * f->w / dst_w;
+            unsigned char index = f->pixels[sy * f->w + sx];
+            SDL_Rect r;
+
+            if (index == 0) {
+                continue;
+            }
+            r.x = x + dx;
+            r.y = y + dy;
+            r.w = 1;
+            r.h = 1;
+            SDL_SetRenderDrawColor(renderer,
+                                   palette_channel(palette, index, 0),
+                                   palette_channel(palette, index, 1),
+                                   palette_channel(palette, index, 2), alpha);
+            SDL_RenderFillRect(renderer, &r);
+        }
+    }
+    if (alpha < 255) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    }
+}
+
 unsigned char *war_scenario_palette_load_race(const unsigned char *war,
                                               size_t war_size,
                                               const unsigned char *scenario,

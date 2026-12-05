@@ -43,6 +43,10 @@ void war_gameplay_set_gameplay_mode(WarGameplay *gameplay, int gameplay_new)
     }
     gameplay->gameplay_new = gameplay_new ? 1 : 0;
     gameplay->controls.gameplay_new = gameplay->gameplay_new ? 1 : 0;
+    if (gameplay->session) {
+        war_sim_set_gameplay_new(&gameplay->session->sim,
+                                 gameplay->gameplay_new);
+    }
     if (!gameplay->gameplay_new) {
         gameplay->paused = 0;
     }

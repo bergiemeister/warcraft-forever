@@ -5622,6 +5622,102 @@ int main(int argc, char **argv)
                     return 1;
                 }
             }
+
+            /* 15. Unfinished building does not reveal fog until completed */
+            {
+                WarFog bfog;
+                WarSim bsim;
+
+                memset(&bfog, 0, sizeof(bfog));
+                for (k = 0; k < WAR_FOG_MAP_SIZE; k++) {
+                    bfog.map[k] = 0x0a0a;
+                }
+                bfog.cells = (unsigned char *)calloc(32, 8);
+                war_sim_init(&bsim, 3);
+                bsim.count = 1;
+                bsim.units[0].active = 1;
+                bsim.units[0].owner = 0;
+                bsim.units[0].type = 0x20; /* Farm */
+                bsim.units[0].tx = 20;
+                bsim.units[0].ty = 20;
+                bsim.units[0].under_construction = 1;
+                war_fog_rebuild(&bfog, &bsim, 0, 0);
+                if (!check(!war_fog_in_sight(&bfog, 20, 20),
+                           "building under construction does not reveal fog")) {
+                    free(bfog.cells);
+                    free(war);
+                    return 1;
+                }
+                bsim.units[0].under_construction = 0;
+                war_fog_rebuild(&bfog, &bsim, 0, 0);
+                if (!check(war_fog_in_sight(&bfog, 20, 20),
+                           "completed building reveals fog")) {
+                    free(bfog.cells);
+                    free(war);
+                    return 1;
+                }
+                free(bfog.cells);
+            }
+
+            /* 16. 15-item building queue & per-minute income tracking */
+            {
+                WarSim qsim;
+                uint16_t bsel[1] = {0};
+                uint32_t g_min = 0;
+                uint32_t l_min = 0;
+                int qi;
+
+                war_sim_init(&qsim, 4);
+                qsim.gameplay_new = 1;
+                qsim.count = 2;
+                qsim.units[0].active = 1;
+                qsim.units[0].owner = 0;
+                qsim.units[0].type = WAR_SIM_TOWN_HALL_TYPE;
+                qsim.units[0].tx = 10;
+                qsim.units[0].ty = 10;
+                qsim.units[0].px = 10 * 16;
+                qsim.units[0].py = 10 * 16;
+                qsim.units[0].hp = 1200;
+                qsim.units[0].gold = 20000;
+                qsim.units[1].active = 1;
+                qsim.units[1].owner = 0;
+                qsim.units[1].type = 0x20; /* Farm -> +4 food */
+                qsim.units[1].hp = 400;
+                for (qi = 0; qi < 3; qi++) {
+                    int fi = qsim.count++;
+                    memset(&qsim.units[fi], 0, sizeof(qsim.units[fi]));
+                    qsim.units[fi].active = 1;
+                    qsim.units[fi].owner = 0;
+                    qsim.units[fi].type = 0x20;
+                    qsim.units[fi].hp = 400;
+                }
+                war_sim_select(&qsim, bsel, 1);
+                for (qi = 0; qi < 16; qi++) {
+                    war_sim_order(&qsim, 2, 0, 0, WAR_ORDER_TRAIN);
+                }
+                if (!check(qsim.units[0].train_queued == 1 &&
+                               qsim.units[0].train_queue_count == 14 &&
+                               war_sim_player_used_food(&qsim, 0) == 15,
+                           "building queues up to 15 units total")) {
+                    free(war);
+                    return 1;
+                }
+                war_sim_order(&qsim, 0, 0, 0, WAR_ORDER_CANCEL);
+                if (!check(qsim.units[0].train_queue_count == 13 &&
+                               qsim.units[0].gold == 14400u,
+                           "cancel pops last queued unit with 100pct refund")) {
+                    free(war);
+                    return 1;
+                }
+                qsim.income_gold_buckets[0][0] = 300;
+                qsim.income_lumber_buckets[0][1] = 200;
+                war_sim_player_income_per_min(&qsim, 0, &g_min, &l_min);
+                if (!check(g_min == 300 && l_min == 200,
+                           "per-minute income sums rolling buckets")) {
+                    free(war);
+                    return 1;
+                }
+            }
         }
         free(war);
     }

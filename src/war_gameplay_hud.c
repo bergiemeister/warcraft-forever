@@ -491,6 +491,15 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             fill_rect(renderer, STATUS_X + 6 * HUD_SCALE,
                       STATUS_Y + 0x2c * HUD_SCALE, bar_w, 3 * HUD_SCALE,
                       90, 170, 255);
+            if (unit->train_queue_count > 0) {
+                char qbuf[24];
+
+                snprintf(qbuf, sizeof(qbuf), "QUEUE %d",
+                         (int)unit->train_queue_count + 1);
+                war_draw_score_text_ui(renderer, qbuf, STATUS_X + 6 * HUD_SCALE,
+                                       STATUS_Y + 0x33 * HUD_SCALE, HUD_SCALE,
+                                       session->palette, 0);
+            }
         } else if (war_sim_is_building(unit) && unit->research_queued) {
             int total = unit->research_total ? unit->research_total : 120;
 
@@ -504,6 +513,15 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             fill_rect(renderer, STATUS_X + 6 * HUD_SCALE,
                       STATUS_Y + 0x2c * HUD_SCALE, bar_w, 3 * HUD_SCALE,
                       90, 170, 255);
+            if (unit->train_queue_count > 0) {
+                char qbuf[24];
+
+                snprintf(qbuf, sizeof(qbuf), "QUEUE %d",
+                         (int)unit->train_queue_count + 1);
+                war_draw_score_text_ui(renderer, qbuf, STATUS_X + 6 * HUD_SCALE,
+                                       STATUS_Y + 0x33 * HUD_SCALE, HUD_SCALE,
+                                       session->palette, 0);
+            }
         } else if (war_sim_is_caster(unit->type) &&
                    war_gameplay_is_friendly(session, unit)) {
             char line[32];
@@ -710,6 +728,164 @@ static void draw_minimap_viewport(SDL_Renderer *renderer,
     SDL_RenderDrawRect(renderer, &rect);
 }
 
+static int research_face_icon(uint8_t row, int orc)
+{
+    static const uint8_t human_icons[10] = {
+        0x48, 0x40, 0x4d, 0x30, 0x58, 0x34, 0x55, 0x56, 0x57, 0x43
+    };
+    static const uint8_t orc_icons[10] = {
+        0x4b, 0x41, 0x45, 0x2d, 0x5c, 0x33, 0x59, 0x5a, 0x5b, 0x44
+    };
+
+    if (row >= 10) {
+        return 0;
+    }
+    return orc ? orc_icons[row] : human_icons[row];
+}
+
+static void add_global_prod_entry(uint8_t kinds[16], uint8_t args[16],
+                                  int counts[16], int pcts[16], int *n,
+                                  uint8_t kind, uint8_t arg, int pct)
+{
+    int i;
+
+    for (i = 0; i < *n; i++) {
+        if (kinds[i] == kind && args[i] == arg) {
+            counts[i]++;
+            if (pct > pcts[i]) {
+                pcts[i] = pct;
+            }
+            return;
+        }
+    }
+    if (*n >= 16) {
+        return;
+    }
+    kinds[*n] = kind;
+    args[*n] = arg;
+    counts[*n] = 1;
+    pcts[*n] = pct;
+    (*n)++;
+}
+
+static void draw_global_production_bar(SDL_Renderer *renderer,
+                                       const WarGameplay *gameplay)
+{
+    const WarSession *session = gameplay->session;
+    uint8_t viewer;
+    uint8_t kinds[16];
+    uint8_t args[16];
+    int counts[16];
+    int pcts[16];
+    int n = 0;
+    int i;
+    int x0;
+    int y0;
+
+    if (!gameplay->gameplay_new || !session) {
+        return;
+    }
+    viewer = session->fog_owner;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *u = &session->sim.units[i];
+        int q;
+
+        if (!u->active || u->owner != viewer || !war_sim_is_building(u) ||
+            u->type == WAR_SIM_GOLD_MINE_TYPE) {
+            continue;
+        }
+        if (u->under_construction) {
+            int max_hp = war_sim_unit_max_hp(u->type);
+            int pct = max_hp > 0 ? 100 * (int)u->hp / max_hp : 0;
+
+            if (pct < 0) {
+                pct = 0;
+            } else if (pct > 100) {
+                pct = 100;
+            }
+            add_global_prod_entry(kinds, args, counts, pcts, &n, 2, u->type,
+                                  pct);
+            continue;
+        }
+        if (u->train_queued) {
+            int total = u->train_total ? u->train_total
+                                       : WAR_TRAIN_WORKER_TICKS;
+            int pct = 100 * (total - u->train_ticks) / total;
+
+            if (pct < 0) {
+                pct = 0;
+            } else if (pct > 100) {
+                pct = 100;
+            }
+            add_global_prod_entry(kinds, args, counts, pcts, &n, 0,
+                                  u->train_type, pct);
+        }
+        if (u->research_queued) {
+            int total = u->research_total ? u->research_total : 120;
+            int pct = 100 * (total - u->research_ticks) / total;
+
+            if (pct < 0) {
+                pct = 0;
+            } else if (pct > 100) {
+                pct = 100;
+            }
+            add_global_prod_entry(kinds, args, counts, pcts, &n, 1,
+                                  u->research_row, pct);
+        }
+        for (q = 0; q < (int)u->train_queue_count; q++) {
+            add_global_prod_entry(kinds, args, counts, pcts, &n,
+                                  u->train_queue[q].kind,
+                                  u->train_queue[q].arg, 0);
+        }
+    }
+    if (n == 0) {
+        return;
+    }
+    x0 = WAR_GAMEPLAY_VIEW_X + 4;
+    y0 = WAR_GAMEPLAY_VIEW_Y + 4;
+    for (i = 0; i < n && i < 14; i++) {
+        int bx = x0 + i * 32;
+        SDL_Rect box = {bx, y0, 28, 24};
+        SDL_Rect bar_bg = {bx + 2, y0 + 20, 24, 2};
+        SDL_Rect bar_fg = {bx + 2, y0 + 20, 24 * pcts[i] / 100, 2};
+        int icon = -1;
+
+        if (kinds[i] == 1) {
+            icon = research_face_icon(args[i], session->player_race ? 1 : 0);
+        } else if (args[i] < 52) {
+            icon = unit_face[args[i]];
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 16, 12, 8, 150);
+        SDL_RenderFillRect(renderer, &box);
+        SDL_SetRenderDrawColor(renderer, 212, 180, 84, 175);
+        SDL_RenderDrawRect(renderer, &box);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        if (icon >= 0 && icon < session->command_icons.frame_count) {
+            war_grp_draw_scaled_alpha(renderer, &session->command_icons, icon,
+                                      bx + 2, y0 + 2, 24, 17, session->palette,
+                                      190);
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 20, 20, 20, 180);
+        SDL_RenderFillRect(renderer, &bar_bg);
+        if (bar_fg.w > 0) {
+            SDL_SetRenderDrawColor(renderer, 90, 185, 255, 220);
+            SDL_RenderFillRect(renderer, &bar_fg);
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        if (counts[i] > 1) {
+            char cbuf[16];
+            int cw;
+
+            snprintf(cbuf, sizeof(cbuf), "%d", counts[i]);
+            cw = war_font_score_text_width(cbuf, 1) * 125 / 100;
+            war_draw_score_text_ui_percent(renderer, cbuf, bx + 26 - cw,
+                                           y0 + 11, 125, session->palette, 1);
+        }
+    }
+}
+
 void war_gameplay_hud_render(SDL_Renderer *renderer,
                              const WarGameplay *gameplay)
 {
@@ -722,6 +898,7 @@ void war_gameplay_hud_render(SDL_Renderer *renderer,
         draw_minimap_viewport(renderer, gameplay->session);
     }
     draw_status(renderer, gameplay);
+    draw_global_production_bar(renderer, gameplay);
 }
 
 int war_gameplay_hud_group_slot_at(int x, int y)

@@ -514,6 +514,17 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         int cap_food = war_sim_player_food(&session->sim, unit->owner);
         int raw_food = war_sim_player_raw_food(&session->sim, unit->owner);
 
+        if ((unit->train_queued || unit->research_queued) &&
+            (!session->sim.gameplay_new ||
+             unit->train_queue_count + 1 >= WAR_SIM_TRAIN_QUEUE_CAP)) {
+            war_gameplay_set_status_notice(gameplay, "production queue full",
+                                           slot);
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+            }
+            return 1;
+        }
+
         if (used_food >= cap_food) {
             if (session->sim.pop_limit > 0 && raw_food >= (int)session->sim.pop_limit &&
                 used_food >= (int)session->sim.pop_limit) {
@@ -556,6 +567,17 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
     if (button->kind == WAR_COMMAND_RESEARCH && war_sim_is_building(unit)) {
         uint32_t gcost = war_sim_research_gold_cost(&session->sim, unit->owner,
                                                     button->arg);
+
+        if ((unit->train_queued || unit->research_queued) &&
+            (!session->sim.gameplay_new ||
+             unit->train_queue_count + 1 >= WAR_SIM_TRAIN_QUEUE_CAP)) {
+            war_gameplay_set_status_notice(gameplay, "production queue full",
+                                           slot);
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+            }
+            return 1;
+        }
 
         if (gcost > 0 &&
             war_sim_player_gold(&session->sim, unit->owner) < gcost) {
