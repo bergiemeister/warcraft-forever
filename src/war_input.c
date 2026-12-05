@@ -23,6 +23,7 @@ void war_input_begin(WarInput *input)
     input->score_page_key = 0;
     input->scroll_dx = 0;
     input->scroll_dy = 0;
+    input->wheel_dy = 0;
     input->focus_lost = 0;
     input->focus_gained = 0;
     input->resized = 0;
@@ -78,6 +79,7 @@ void war_input_pump(WarInput *input)
             input->mouse_seen = 1;
             input->scroll_dx += event.wheel.x;
             input->scroll_dy -= event.wheel.y;
+            input->wheel_dy -= event.wheel.y;
         } else if (event.type == SDL_KEYDOWN) {
             SDL_Keycode key = event.key.keysym.sym;
             if (key == SDLK_LCTRL || key == SDLK_RCTRL) {

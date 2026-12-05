@@ -25,9 +25,17 @@ if (-not (Test-Path -LiteralPath (Join-Path $sdl "include\SDL2\SDL.h"))) {
 
 $outDir = Join-Path $here "build"
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-$exeName = if ($Gui) { "Warcraft-Coop-v0.2.exe" } else { "war-native.exe" }
+$exeName = if ($Gui) { "Warcraft-Coop-v0.2.1.exe" } else { "war-native.exe" }
 $out = Join-Path $outDir $exeName
 $sources = Get-ChildItem -LiteralPath (Join-Path $here "src") -Filter "*.c" | ForEach-Object { $_.FullName }
+$rcPath = Join-Path $here "src\war_icon.rc"
+$resObj = Join-Path $outDir "war_icon.o"
+$windres = Join-Path (Split-Path -Parent $gcc) "windres.exe"
+if ((Test-Path -LiteralPath $rcPath) -and (Test-Path -LiteralPath $windres)) {
+    & $windres "--include-dir=$here" "-O" "coff" "-i" $rcPath "-o" $resObj
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $sources += $resObj
+}
 $flags = @("-std=c11", "-O2", "-Wall", "-Wextra")
 if ($Gui) { $flags += "-mwindows" }
 

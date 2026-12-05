@@ -983,13 +983,30 @@ static void draw_minimap_viewport(SDL_Renderer *renderer,
     SDL_Rect rect;
     int ww = war_session_world_view_w(session);
     int wh = war_session_world_view_h(session);
+    int min_x = MINIMAP_ORIGIN_X * HUD_SCALE;
+    int min_y = MINIMAP_ORIGIN_Y * HUD_SCALE;
+    int max_x = (MINIMAP_ORIGIN_X + 64) * HUD_SCALE;
+    int max_y = (MINIMAP_ORIGIN_Y + 64) * HUD_SCALE;
 
-    rect.x = MINIMAP_ORIGIN_X * HUD_SCALE +
-             (war_session_view_px_x(session) * HUD_SCALE + 8) / 16;
-    rect.y = MINIMAP_ORIGIN_Y * HUD_SCALE +
-             (war_session_view_px_y(session) * HUD_SCALE + 8) / 16;
+    rect.x = min_x + (war_session_view_px_x(session) * HUD_SCALE + 8) / 16;
+    rect.y = min_y + (war_session_view_px_y(session) * HUD_SCALE + 8) / 16;
     rect.w = (ww + 8) / 16 * HUD_SCALE;
     rect.h = (wh + 8) / 16 * HUD_SCALE;
+    if (rect.x < min_x) {
+        rect.x = min_x;
+    }
+    if (rect.y < min_y) {
+        rect.y = min_y;
+    }
+    if (rect.x + rect.w > max_x) {
+        rect.w = max_x - rect.x;
+    }
+    if (rect.y + rect.h > max_y) {
+        rect.h = max_y - rect.y;
+    }
+    if (rect.w < 4 || rect.h < 4) {
+        return;
+    }
     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
     SDL_RenderDrawRect(renderer, &rect);
     rect.x++;

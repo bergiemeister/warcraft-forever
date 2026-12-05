@@ -176,13 +176,6 @@ void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
     }
     wheel_dx = input ? input->scroll_dx : 0;
     wheel_dy = input ? input->scroll_dy : 0;
-    if (gameplay->graphics_new && input && input->scroll_dy != 0) {
-        war_session_zoom_at(gameplay->session, input->scroll_dy, logical_x,
-                            logical_y);
-        gameplay->scroll_x = gameplay->session->scroll_x;
-        gameplay->scroll_y = gameplay->session->scroll_y;
-        wheel_dy = 0;
-    }
     if (input) {
         held_dx = (input->arrow_right ? 1 : 0) - (input->arrow_left ? 1 : 0);
         held_dy = (input->arrow_down ? 1 : 0) - (input->arrow_up ? 1 : 0);
@@ -190,6 +183,19 @@ void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
             wheel_dx = 0;
         }
         if (held_dy != 0) {
+            wheel_dy = 0;
+        }
+    }
+    if (gameplay->graphics_new && input) {
+        int zoom_delta = input->wheel_dy != 0
+                             ? input->wheel_dy
+                             : (held_dy == 0 ? input->scroll_dy : 0);
+
+        if (zoom_delta != 0) {
+            war_session_zoom_at(gameplay->session, zoom_delta, logical_x,
+                                logical_y);
+            gameplay->scroll_x = gameplay->session->scroll_x;
+            gameplay->scroll_y = gameplay->session->scroll_y;
             wheel_dy = 0;
         }
     }

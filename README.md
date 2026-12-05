@@ -1,11 +1,13 @@
-# Warcraft: Orcs & Humans — Warcraft - Forever (v0.2)
+# Warcraft: Orcs & Humans — Warcraft - Forever (v0.2.1)
 
 Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1.22h) with 2-player Campaign Co-op, LAN Skirmish, synchronized UDP Save/Load, Vulkan presentation, optional 16:9 ingame widescreen & 2x zoom (`GRAPHICS: NEW`), and optional modern RTS gameplay enhancements (`GAMEPLAY: NEW`).
 
 **No copyrighted game assets are included in this repository.** You must supply `DATA\` and `DRIVERS\` from your own legal copy of *Warcraft: Orcs & Humans* (DOS CD v1.22h, with patched `DATA.WAR` for the 5-button Multiplayer main menu).
 
-## Features in v0.2
+## Features in v0.2.1
 
+- **Application & Window/Taskbar Icon:** Multi-resolution Windows `.ico` (`16`–`256` px, `assets/warcraft_forever.ico` embedded via `src/war_icon.rc`) and runtime window/taskbar icon (`SDL_SetWindowIcon` + Win32 `WM_SETICON`).
+- **v0.2.1 Polish & Stability Fixes:** Separated mouse-wheel zoom (`wheel_dy`) from Up/Down arrow camera scrolling, prevented double-step/runaway arrow scrolling and stale dropdown state in `Options -> Graphics`, synchronized `16:9` logical frame size immediately on display-mode changes, guarded minimized (`0x0`) window resize/mouse mapping, clamped the minimap viewport frame at 2x zoom, and fixed `"bldg:"` on the `F6` stats panel.
 - **Vulkan Renderer & Graphics Modes (`Options -> Graphics`):**
   - Encapsulated Vulkan 1.0 presenter via `SDL_Vulkan_CreateSurface` (portable across Windows & Linux, embedded SPIR-V 1.0 shaders, swapchain resize handling, automatic SDL software fallback).
   - **`MODE: NEW / CLASSIC`** (`graphics_new`, default `NEW`), **`BORDERLESS`** default display mode (`graphics_mode = 2`), and direct **Resolution Dropdown up to 4K (`3840x2160`)** with mouse-wheel & scrollbar support.
@@ -20,11 +22,11 @@ Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1
 Set `OPENCODE_TOOLCHAIN` (or `MINGW_GCC` and `SDL2_DIR`), then run:
 
 ```powershell
-.\build.ps1            # builds build\war-native.exe
-.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.2.exe
+.\build.ps1            # builds build\war-native.exe (with embedded icon)
+.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.2.1.exe (with embedded icon)
 .\build-tests.ps1      # runs core unit/integration tests against your DATA\ folder
 ```
 
 ## Running
 
-Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.2.exe`. Saves and `native-settings.cfg` are written to `saves\`.
+Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.2.1.exe`. Saves and `native-settings.cfg` are written to `saves\`.

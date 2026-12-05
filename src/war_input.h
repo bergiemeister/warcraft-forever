@@ -20,6 +20,7 @@ typedef struct {
     int score_page_key;
     int scroll_dx;
     int scroll_dy;
+    int wheel_dy;
     int arrow_left;
     int arrow_right;
     int arrow_up;

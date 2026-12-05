@@ -6191,6 +6191,31 @@ int main(int argc, char **argv)
                     free(war);
                     return 1;
                 }
+                /* Arrow Up/Down in GRAPHICS: NEW must scroll without zooming */
+                war_gameplay_set_graphics_mode(&ws_gp, 1);
+                memset(&zin, 0, sizeof(zin));
+                zin.arrow_down = 1;
+                zin.scroll_dy = 1;
+                war_gameplay_update(&ws_gp, &zin, 350, 200, 712, 400);
+                if (!check(war_session_zoom_percent(&ws_sess) == 100,
+                           "arrow key scrolling in GRAPHICS: NEW does not trigger zoom")) {
+                    war_gameplay_leave(&ws_gp);
+                    war_session_shutdown(&ws_sess);
+                    free(war);
+                    return 1;
+                }
+                memset(&zin, 0, sizeof(zin));
+                zin.wheel_dy = 1;
+                zin.scroll_dy = 1;
+                war_gameplay_update(&ws_gp, &zin, 350, 200, 712, 400);
+                if (!check(war_session_zoom_percent(&ws_sess) == 125,
+                           "wheel_dy zooms out even when arrow keys are idle")) {
+                    war_gameplay_leave(&ws_gp);
+                    war_session_shutdown(&ws_sess);
+                    free(war);
+                    return 1;
+                }
+                war_session_set_zoom(&ws_sess, 100);
             }
             /* Settings persistence for graphics_new */
             {

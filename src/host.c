@@ -1,5 +1,6 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
+#include <SDL_syswm.h>
 
 #include <ctype.h>
 #include <stdio.h>
@@ -14,6 +15,7 @@
 #include "war_font.h"
 #include "war_gameplay.h"
 #include "war_graphics.h"
+#include "war_icon_data.h"
 #include "war_input.h"
 #include "war_net.h"
 #include "war_render.h"
@@ -66,7 +68,7 @@
 #define OPTION_GRAPHICS_STYLE_CODE 0x54
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft - Forever v0.2"
+#define WAR_FOREVER_TITLE "Warcraft - Forever v0.2.1"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -1995,6 +1997,54 @@ static void update_window_grab(SDL_Window *window)
     } else {
         SDL_SetWindowGrab(window, SDL_FALSE);
     }
+}
+
+static void apply_window_icon(SDL_Window *window)
+{
+    SDL_Surface *icon_surface;
+
+    if (!window) {
+        return;
+    }
+    icon_surface = SDL_CreateRGBSurfaceWithFormatFrom(
+        (void *)war_icon_64x64_rgba, WAR_ICON_WIDTH, WAR_ICON_HEIGHT,
+        32, WAR_ICON_WIDTH * 4, SDL_PIXELFORMAT_ABGR8888);
+    if (icon_surface) {
+        SDL_SetWindowIcon(window, icon_surface);
+        SDL_FreeSurface(icon_surface);
+    }
+#ifdef _WIN32
+    {
+        SDL_SysWMinfo wm_info;
+
+        SDL_VERSION(&wm_info.version);
+        if (SDL_GetWindowWMInfo(window, &wm_info) &&
+            wm_info.subsystem == SDL_SYSWM_WINDOWS &&
+            wm_info.info.win.window) {
+            HWND hwnd = wm_info.info.win.window;
+            HINSTANCE hinst = GetModuleHandleW(NULL);
+            int sm_w = GetSystemMetrics(SM_CXSMICON);
+            int sm_h = GetSystemMetrics(SM_CYSMICON);
+            int lg_w = GetSystemMetrics(SM_CXICON);
+            int lg_h = GetSystemMetrics(SM_CYICON);
+            HANDLE small_icon = LoadImageW(
+                hinst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                sm_w > 0 ? sm_w : 16, sm_h > 0 ? sm_h : 16,
+                LR_DEFAULTCOLOR | LR_SHARED);
+            HANDLE big_icon = LoadImageW(
+                hinst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                lg_w > 0 ? lg_w : 32, lg_h > 0 ? lg_h : 32,
+                LR_DEFAULTCOLOR | LR_SHARED);
+
+            if (small_icon) {
+                SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)small_icon);
+            }
+            if (big_icon) {
+                SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM)big_icon);
+            }
+        }
+    }
+#endif
 }
 
 static void apply_graphics_mode(SDL_Window *window, SDL_Renderer *renderer)
@@ -7204,6 +7254,7 @@ int main(int argc, char **argv)
         free(war);
         return 1;
     }
+    apply_window_icon(window);
     if (!renderer) {
         renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
     }
@@ -7431,10 +7482,15 @@ int main(int argc, char **argv)
                 }
             }
         }
-        logical_x = (input.mouse_x - option_screen_dest.x) * current_logical_w /
-                    option_screen_dest.w;
-        logical_y = (input.mouse_y - option_screen_dest.y) * current_logical_h /
-                    option_screen_dest.h;
+        if (option_screen_dest.w > 0 && option_screen_dest.h > 0) {
+            logical_x = (input.mouse_x - option_screen_dest.x) *
+                        current_logical_w / option_screen_dest.w;
+            logical_y = (input.mouse_y - option_screen_dest.y) *
+                        current_logical_h / option_screen_dest.h;
+        } else {
+            logical_x = 0;
+            logical_y = 0;
+        }
         if (option_mode != 0 && input.mouse_seen) {
             if (logical_x < 0) {
                 logical_x = 0;
@@ -7533,6 +7589,7 @@ int main(int argc, char **argv)
                    (ui_state == UI_STATE_GAME_MENU ||
                     is_game_menu_substate(ui_state) ||
                     is_options_state(ui_state))) {
+            res_dropdown_open = 0;
             if (ui_state == UI_STATE_GAME_MENU) {
                 if (session_active) {
                     resume_game(&ui_state, &game_menu_return_state);
@@ -8462,10 +8519,6 @@ int main(int argc, char **argv)
                 res_dropdown_clamp_scroll(vis);
                 input.scroll_dy = 0;
             }
-            if (input.key == 0 && (input.arrow_up || input.arrow_down)) {
-                res_dropdown_scroll += input.arrow_down ? 1 : -1;
-                res_dropdown_clamp_scroll(vis);
-            }
             if (input.click) {
                 if (mx >= rx + rw - 11 && mx < rx + rw &&
                     my >= ry && my < ry + rh) {
@@ -8656,6 +8709,10 @@ int main(int argc, char **argv)
                 res_dropdown_open = 0;
                 option_mode = (int)(code - OPTION_MODE_BASE);
                 apply_graphics_mode(window, renderer);
+                sync_logical_frame_size(
+                    window, &renderer,
+                    desired_logical_width(ui_state, session_active),
+                    &session, session_active);
                 save_host_settings();
                 rebuild_graphics_dialog();
             } else if (ui_state == UI_STATE_OPTIONS_GRAPHICS &&

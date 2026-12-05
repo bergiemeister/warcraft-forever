@@ -211,10 +211,27 @@ static void draw_minimap(SDL_Renderer *renderer, const WarHud *hud,
         }
         SDL_RenderFillRect(renderer, &rect);
     }
-    draw_outline(renderer, palette, 0xdb,
-                 MINIMAP_ORIGIN_X + scroll_x,
-                 MINIMAP_ORIGIN_Y + scroll_y,
-                 box_w, box_h);
+    {
+        int vx = scroll_x;
+        int vy = scroll_y;
+        int vw = box_w;
+        int vh = box_h;
+
+        if (vx < 0) {
+            vx = 0;
+        }
+        if (vy < 0) {
+            vy = 0;
+        }
+        if (vw > MINIMAP_SIZE - vx) {
+            vw = MINIMAP_SIZE - vx;
+        }
+        if (vh > MINIMAP_SIZE - vy) {
+            vh = MINIMAP_SIZE - vy;
+        }
+        draw_outline(renderer, palette, 0xdb,
+                     MINIMAP_ORIGIN_X + vx, MINIMAP_ORIGIN_Y + vy, vw, vh);
+    }
 }
 
 static void draw_food_icon(SDL_Renderer *renderer, int x, int y, int scale)
@@ -422,7 +439,7 @@ static void draw_score_page(SDL_Renderer *renderer, const WarHud *hud,
             }
         }
         snprintf(text, sizeof(text),
-                 "active\n men: \t%d\n blgd:\t%d\ndead\n men: \t%d\n blgd:\t%d\nkilled\n men: \t%d\n blgd:\t%d",
+                 "active\n men: \t%d\n bldg:\t%d\ndead\n men: \t%d\n bldg:\t%d\nkilled\n men: \t%d\n bldg:\t%d",
                  active_men, active_bld, (int)sim->dead_men[viewer],
                  (int)sim->dead_buildings[viewer], killed_men, killed_bld);
     } else if (score->page == 2) {

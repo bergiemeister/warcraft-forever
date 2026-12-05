@@ -748,6 +748,7 @@ static int recreate_swapchain(WarVulkan *vk)
         vk->need_resize = 1;
         return 0;
     }
+    vk->need_resize = 1;
     vk->vkDeviceWaitIdle(vk->device);
     destroy_swapchain_objects(vk);
     return create_swapchain(vk);
