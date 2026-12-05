@@ -5034,6 +5034,52 @@ int main(int argc, char **argv)
                 free(war);
                 return 1;
             }
+
+            /* 6. Control groups prune dead units and ignore non-controllable units */
+            memset(&gp_sess, 0, sizeof(gp_sess));
+            memset(&gp, 0, sizeof(gp));
+            war_packet_init(&gp_sess.packets);
+            gp_sess.fog_owner = 0;
+            gp_sess.sim.count = 3;
+            gp_sess.sim.units[0].active = 1;
+            gp_sess.sim.units[0].owner = 0;
+            gp_sess.sim.units[0].type = 0;
+            gp_sess.sim.units[1].active = 1;
+            gp_sess.sim.units[1].owner = 0;
+            gp_sess.sim.units[1].type = 0;
+            gp_sess.sim.units[2].active = 1;
+            gp_sess.sim.units[2].owner = 4;
+            gp_sess.sim.units[2].type = WAR_SIM_GOLD_MINE_TYPE;
+            gp.session = &gp_sess;
+            war_controls_init(&gp.controls, war_controls_new_rules());
+            war_sim_select(&gp_sess.sim, grp_sel, 2);
+            war_controls_handle_key(&gp.controls, &gp, '1', 1);
+            gp_sess.sim.units[0].active = 0;
+            war_sim_select(&gp_sess.sim, &grp_sel[2], 1);
+            war_controls_handle_click(&gp.controls, &gp, 12, 20, 1, 0, 0);
+            if (!check(gp_sess.packets.count == 0,
+                       "minimap right-click ignores non-controllable mine")) {
+                free(war);
+                return 1;
+            }
+            war_controls_handle_key(&gp.controls, &gp, '1', 0);
+            if (!check(gp_sess.sim.selected_count == 1 &&
+                           gp_sess.sim.selected[0] == 1 &&
+                           gp.controls.group_counts[0] == 1,
+                       "control group prunes dead unit on recall")) {
+                free(war);
+                return 1;
+            }
+            gp_sess.sim.units[1].active = 0;
+            gp_sess.sim.units[0].active = 1;
+            war_sim_select(&gp_sess.sim, &grp_sel[0], 1);
+            war_controls_handle_key(&gp.controls, &gp, '1', 0);
+            if (!check(gp_sess.sim.selected_count == 1 &&
+                           gp_sess.sim.selected[0] == 0,
+                       "empty dead control group keeps current selection")) {
+                free(war);
+                return 1;
+            }
         }
         free(war);
     }

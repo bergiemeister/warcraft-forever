@@ -798,7 +798,7 @@ static void ai_launch_wave_owner(WarSim *sim, uint8_t ai_owner)
             break;
         }
         u->ai_flags |= 1u;
-        u->order = WAR_ORDER_MOVE;
+        u->order = WAR_ORDER_ATTACK;
         u->dest_x = ax;
         u->dest_y = ay;
         u->target_ref = 0;

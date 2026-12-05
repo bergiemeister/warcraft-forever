@@ -282,30 +282,75 @@ static int group_index(int key)
 
 static void assign_group(WarControls *controls, WarGameplay *gameplay, int slot)
 {
-    int count = gameplay->session->sim.selected_count;
+    const WarSession *session = gameplay->session;
+    uint16_t filtered[WAR_CONTROL_GROUP_COUNT];
+    int count = 0;
+    int i;
 
-    if (count > WAR_CONTROL_GROUP_COUNT) {
-        count = WAR_CONTROL_GROUP_COUNT;
+    for (i = 0; i < session->sim.selected_count && count < WAR_CONTROL_GROUP_COUNT;
+         i++) {
+        uint16_t idx = session->sim.selected[i];
+        const WarSimUnit *u;
+
+        if (idx >= session->sim.count) {
+            continue;
+        }
+        u = &session->sim.units[idx];
+        if (!u->active || war_sim_is_building(u) ||
+            !war_gameplay_is_controllable(session, u)) {
+            continue;
+        }
+        filtered[count++] = idx;
     }
-    memcpy(controls->groups[slot], gameplay->session->sim.selected,
-           (size_t)count * sizeof(uint16_t));
+    if (count == 0) {
+        return;
+    }
+    memcpy(controls->groups[slot], filtered, (size_t)count * sizeof(uint16_t));
     controls->group_counts[slot] = (uint8_t)count;
     fprintf(stderr, "control group: assign %d count=%d\n", slot + 1, count);
 }
 
 static void select_group(WarControls *controls, WarGameplay *gameplay, int slot)
 {
+    const WarSession *session = gameplay->session;
+    uint16_t live[WAR_CONTROL_GROUP_COUNT];
+    int live_count = 0;
     int count = controls->group_counts[slot];
+    int i;
 
     if (count <= 0) {
         return;
     }
-    war_sim_select(&gameplay->session->sim, controls->groups[slot], count);
-    if (gameplay->session->packets.lockstep_enabled) {
-        war_packet_enqueue_selection(&gameplay->session->packets,
-                                     controls->groups[slot], count);
+    for (i = 0; i < count && i < WAR_CONTROL_GROUP_COUNT; i++) {
+        uint16_t idx = controls->groups[slot][i];
+        const WarSimUnit *u;
+
+        if (idx >= session->sim.count) {
+            continue;
+        }
+        u = &session->sim.units[idx];
+        if (!u->active || war_sim_is_building(u) ||
+            !war_gameplay_is_controllable(session, u)) {
+            continue;
+        }
+        live[live_count++] = idx;
     }
-    fprintf(stderr, "control group: select %d count=%d\n", slot + 1, count);
+    if (live_count == 0) {
+        controls->group_counts[slot] = 0;
+        return;
+    }
+    if (live_count != count) {
+        memcpy(controls->groups[slot], live,
+               (size_t)live_count * sizeof(uint16_t));
+        controls->group_counts[slot] = (uint8_t)live_count;
+    }
+    war_sim_select(&gameplay->session->sim, live, live_count);
+    if (gameplay->session->packets.lockstep_enabled) {
+        war_packet_enqueue_selection(&gameplay->session->packets, live,
+                                     live_count);
+    }
+    fprintf(stderr, "control group: select %d count=%d\n", slot + 1,
+            live_count);
 }
 
 static void issue_tile_order(WarControls *controls, WarGameplay *gameplay,
@@ -369,7 +414,10 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
             if (war_controls_target_active(controls)) {
                 war_controls_cancel(controls, gameplay);
             } else if (controls->rules->right_click_orders &&
-                       session->sim.selected_count > 0) {
+                       session->sim.selected_count > 0 &&
+                       war_gameplay_is_controllable(
+                           session,
+                           &session->sim.units[session->sim.selected[0]])) {
                 war_session_order_tile(session, tile_x, tile_y, 0, 0);
                 fprintf(stderr, "minimap order: move=%d,%d\n", tile_x, tile_y);
             }
@@ -444,6 +492,8 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
         if (slot >= 0 && slot < session->sim.selected_count) {
             uint16_t only = session->sim.selected[slot];
 
+            gameplay->command_menu = 0;
+            war_controls_cancel(controls, gameplay);
             war_sim_select(&session->sim, &only, 1);
             if (session->packets.lockstep_enabled) {
                 war_packet_enqueue_selection(&session->packets, &only, 1);
@@ -496,7 +546,7 @@ int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
         return 0;
     }
     unit = &gameplay->session->sim.units[gameplay->session->sim.selected[0]];
-    if (!war_gameplay_is_friendly(gameplay->session, unit)) {
+    if (!war_gameplay_is_controllable(gameplay->session, unit)) {
         return 0;
     }
     card = war_gameplay_active_card(gameplay);
