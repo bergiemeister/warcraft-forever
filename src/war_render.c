@@ -2,6 +2,7 @@
 
 #include "war_archive.h"
 #include "war_font.h"
+#include "war_loc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -163,6 +164,7 @@ static void draw_item_caption(SDL_Renderer *renderer, const WarDialog *dialog,
     if (!text || !*text) {
         return;
     }
+    text = war_loc_translate_en(text);
     width = war_font_text_width_percent(text, text_percent) / scale;
     if (item->kind == 9) {
         x = item->x + 10;
@@ -191,6 +193,7 @@ static void draw_dialog_text_entries(SDL_Renderer *renderer,
         if (!text || !*text || entry->type == 4) {
             continue;
         }
+        text = war_loc_translate_en(text);
         if (entry->type == 5) {
             width = war_font_score_text_width(text, scale) / scale;
             x -= width / 2;
@@ -249,13 +252,15 @@ static void draw_dialog_contents(SDL_Renderer *renderer,
             item->kind == 9 || item->kind == 10) {
             draw_item_caption(renderer, dialog, ui, item, art, focus, scale);
         } else if (item->kind == 3) {
-            const char *text = war_dialog_item_text(dialog, i);
+            const char *text =
+                war_loc_translate_en(war_dialog_item_text(dialog, i));
             int width = war_font_text_width(text, scale) / scale;
 
             draw_dialog_text(renderer, ui, dialog->x + item->x - width / 2,
                              dialog->y + item->y, text, focus, scale);
         } else if (item->kind == 8 || item->kind == 11) {
-            const char *text = war_dialog_item_text(dialog, i);
+            const char *text =
+                war_loc_translate_en(war_dialog_item_text(dialog, i));
 
             draw_dialog_text(renderer, ui, dialog->x + item->x,
                              dialog->y + item->y, text, focus, scale);

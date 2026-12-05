@@ -3,7 +3,7 @@
     "format_version": 1,
     "language": "xx",
     "language_name": "YOUR_LANGUAGE_NAME",
-    "notes": "Translation template for Warcraft - Forever. Copy to localization/<lang>.json (e.g. de.json), fill in \"translation\" for any entry you want localized (leave empty to fall back to \"en\"), keep @1...@2 hotkey markers and %s/%d/%u placeholders intact, and respect max_chars."
+    "notes": "Complete translation template for Warcraft - Forever. Copy to localization/<lang>.json (e.g. de.json), fill in \"translation\" for any entry you want localized (leave empty to fall back to \"en\"), keep @1...@2 hotkey markers and %s/%d/%u/%lu placeholders intact, and respect max_chars (ASCII recommended for original 0xd7/0xd8 fonts)."
   },
   "entries": {
     "cmd.short.move": {
@@ -2100,6 +2100,3316 @@
       "max_chars": 34,
       "placeholders": [],
       "notes": "Notice shown when clicking Ranked (Soon)"
+    },
+    "dlg.main.single_player": {
+      "category": "dialog_main",
+      "en": "@1S@2ingle Player",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Main Menu -> Single Player",
+      "hotkey": "S"
+    },
+    "dlg.main.multiplayer": {
+      "category": "dialog_main",
+      "en": "@1M@2ultiplayer",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Main Menu -> Multiplayer",
+      "hotkey": "M"
+    },
+    "dlg.main.load_game": {
+      "category": "dialog_main",
+      "en": "@1L@2oad existing game",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Main Menu -> Load existing game",
+      "hotkey": "L"
+    },
+    "dlg.main.replay_intro": {
+      "category": "dialog_main",
+      "en": "@1R@2eplay introduction",
+      "translation": "",
+      "max_chars": 26,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Main Menu -> Replay introduction",
+      "hotkey": "R"
+    },
+    "dlg.main.quit_dos": {
+      "category": "dialog_main",
+      "en": "@1Q@2uit to DOS",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Main Menu -> Quit",
+      "hotkey": "Q"
+    },
+    "dlg.campaign.title": {
+      "category": "dialog_campaign",
+      "en": "Choose Campaign",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [],
+      "notes": "Campaign select dialog title"
+    },
+    "dlg.campaign.orc": {
+      "category": "dialog_campaign",
+      "en": "@1O@2rc Campaign",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Choose Campaign -> Orc",
+      "hotkey": "O"
+    },
+    "dlg.campaign.human": {
+      "category": "dialog_campaign",
+      "en": "@1H@2uman Campaign",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Choose Campaign -> Human",
+      "hotkey": "H"
+    },
+    "dlg.campaign.custom": {
+      "category": "dialog_campaign",
+      "en": "C@1u@2stom Game",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Choose Campaign -> Custom Game",
+      "hotkey": "U"
+    },
+    "dlg.game_menu.title": {
+      "category": "dialog_game_menu",
+      "en": "Warcraft",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Ingame F10 Menu title"
+    },
+    "dlg.game_menu.save": {
+      "category": "dialog_game_menu",
+      "en": "@1S@2ave Game",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Ingame Menu -> Save Game",
+      "hotkey": "S"
+    },
+    "dlg.game_menu.load": {
+      "category": "dialog_game_menu",
+      "en": "@1L@2oad Game",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Ingame Menu -> Load Game",
+      "hotkey": "L"
+    },
+    "dlg.game_menu.options": {
+      "category": "dialog_game_menu",
+      "en": "@1O@2ptions",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Ingame Menu -> Options",
+      "hotkey": "O"
+    },
+    "dlg.game_menu.restart": {
+      "category": "dialog_game_menu",
+      "en": "@1R@2estart scenario",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Ingame Menu -> Restart",
+      "hotkey": "R"
+    },
+    "dlg.game_menu.quit": {
+      "category": "dialog_game_menu",
+      "en": "@1Q@2uit",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Ingame Menu -> Quit",
+      "hotkey": "Q"
+    },
+    "dlg.game_menu.continue": {
+      "category": "dialog_game_menu",
+      "en": "@1C@2ontinue",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Ingame Menu -> Continue",
+      "hotkey": "C"
+    },
+    "dlg.quit.prompt": {
+      "category": "dialog_quit",
+      "en": "Quit to DOS or Main Menu?",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Quit dialog prompt"
+    },
+    "dlg.quit.dos": {
+      "category": "dialog_quit",
+      "en": "@1D@2OS",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Quit dialog -> Desktop/DOS",
+      "hotkey": "D"
+    },
+    "dlg.quit.menu": {
+      "category": "dialog_quit",
+      "en": "@1M@2enu",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Quit dialog -> Main Menu",
+      "hotkey": "M"
+    },
+    "dlg.victory.title": {
+      "category": "dialog_victory",
+      "en": "You are victorious!",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Victory dialog header"
+    },
+    "dlg.victory.save": {
+      "category": "dialog_victory",
+      "en": "@1S@2ave",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Victory dialog -> Save",
+      "hotkey": "S"
+    },
+    "dlg.defeat.ok": {
+      "category": "dialog_defeat",
+      "en": "@1O@2k",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Confirm / Defeat Ok button",
+      "hotkey": "O"
+    },
+    "ui.victory.next_mission": {
+      "category": "dialog_victory",
+      "en": "@1N@2ext Mission",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Victory dialog -> Next Mission",
+      "hotkey": "N"
+    },
+    "ui.victory.continue": {
+      "category": "dialog_victory",
+      "en": "@1C@2ontinue",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Victory dialog -> Continue",
+      "hotkey": "C"
+    },
+    "unit.name.00": {
+      "category": "unit_name",
+      "en": "FOOTMAN",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x00"
+    },
+    "unit.name.01": {
+      "category": "unit_name",
+      "en": "GRUNT",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x01"
+    },
+    "unit.name.02": {
+      "category": "unit_name",
+      "en": "PEASANT",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x02"
+    },
+    "unit.name.03": {
+      "category": "unit_name",
+      "en": "PEON",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x03"
+    },
+    "unit.name.04": {
+      "category": "unit_name",
+      "en": "CATAPULT",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x04"
+    },
+    "unit.name.05": {
+      "category": "unit_name",
+      "en": "CATAPULT",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x05"
+    },
+    "unit.name.06": {
+      "category": "unit_name",
+      "en": "KNIGHT",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x06"
+    },
+    "unit.name.07": {
+      "category": "unit_name",
+      "en": "RAIDER",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x07"
+    },
+    "unit.name.08": {
+      "category": "unit_name",
+      "en": "ARCHER",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x08"
+    },
+    "unit.name.09": {
+      "category": "unit_name",
+      "en": "SPEARMAN",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x09"
+    },
+    "unit.name.0a": {
+      "category": "unit_name",
+      "en": "CONJURER",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x0a"
+    },
+    "unit.name.0b": {
+      "category": "unit_name",
+      "en": "WARLOCK",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x0b"
+    },
+    "unit.name.0c": {
+      "category": "unit_name",
+      "en": "CLERIC",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x0c"
+    },
+    "unit.name.0d": {
+      "category": "unit_name",
+      "en": "NECROLYTE",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x0d"
+    },
+    "unit.name.0e": {
+      "category": "unit_name",
+      "en": "MEDIVH",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x0e"
+    },
+    "unit.name.0f": {
+      "category": "unit_name",
+      "en": "LOTHAR",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x0f"
+    },
+    "unit.name.10": {
+      "category": "unit_name",
+      "en": "WOUNDED",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x10"
+    },
+    "unit.name.11": {
+      "category": "unit_name",
+      "en": "GRISELDA",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x11"
+    },
+    "unit.name.12": {
+      "category": "unit_name",
+      "en": "GARONA",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x12"
+    },
+    "unit.name.13": {
+      "category": "unit_name",
+      "en": "OGRE",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x13"
+    },
+    "unit.name.14": {
+      "category": "unit_name",
+      "en": "SPIDER",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x14"
+    },
+    "unit.name.15": {
+      "category": "unit_name",
+      "en": "SCORPIONS",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x15"
+    },
+    "unit.name.16": {
+      "category": "unit_name",
+      "en": "SLIME",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x16"
+    },
+    "unit.name.17": {
+      "category": "unit_name",
+      "en": "FIRE ELEM",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x17"
+    },
+    "unit.name.18": {
+      "category": "unit_name",
+      "en": "WATER ELEM",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x18"
+    },
+    "unit.name.19": {
+      "category": "unit_name",
+      "en": "DAEMON",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x19"
+    },
+    "unit.name.1a": {
+      "category": "unit_name",
+      "en": "SKELETON",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x1a"
+    },
+    "unit.name.1b": {
+      "category": "unit_name",
+      "en": "BRIGAND",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x1b"
+    },
+    "unit.name.1c": {
+      "category": "unit_name",
+      "en": "SPIDER",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x1c"
+    },
+    "unit.name.1d": {
+      "category": "unit_name",
+      "en": "OGRE",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x1d"
+    },
+    "unit.name.1e": {
+      "category": "unit_name",
+      "en": "SLIME",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x1e"
+    },
+    "unit.name.1f": {
+      "category": "unit_name",
+      "en": "DAEMON",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x1f"
+    },
+    "unit.name.20": {
+      "category": "unit_name",
+      "en": "FARM",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x20"
+    },
+    "unit.name.21": {
+      "category": "unit_name",
+      "en": "FARM",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x21"
+    },
+    "unit.name.22": {
+      "category": "unit_name",
+      "en": "BARRACKS",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x22"
+    },
+    "unit.name.23": {
+      "category": "unit_name",
+      "en": "BARRACKS",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x23"
+    },
+    "unit.name.24": {
+      "category": "unit_name",
+      "en": "CHURCH",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x24"
+    },
+    "unit.name.25": {
+      "category": "unit_name",
+      "en": "TEMPLE",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x25"
+    },
+    "unit.name.26": {
+      "category": "unit_name",
+      "en": "TOWER",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x26"
+    },
+    "unit.name.27": {
+      "category": "unit_name",
+      "en": "TOWER",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x27"
+    },
+    "unit.name.28": {
+      "category": "unit_name",
+      "en": "TOWN HALL",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x28"
+    },
+    "unit.name.29": {
+      "category": "unit_name",
+      "en": "TOWN HALL",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x29"
+    },
+    "unit.name.2a": {
+      "category": "unit_name",
+      "en": "LUMBER MILL",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x2a"
+    },
+    "unit.name.2b": {
+      "category": "unit_name",
+      "en": "LUMBER MILL",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x2b"
+    },
+    "unit.name.2c": {
+      "category": "unit_name",
+      "en": "STABLE",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x2c"
+    },
+    "unit.name.2d": {
+      "category": "unit_name",
+      "en": "KENNEL",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x2d"
+    },
+    "unit.name.2e": {
+      "category": "unit_name",
+      "en": "BLACKSMITH",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x2e"
+    },
+    "unit.name.2f": {
+      "category": "unit_name",
+      "en": "BLACKSMITH",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x2f"
+    },
+    "unit.name.30": {
+      "category": "unit_name",
+      "en": "STORMWIND KEEP",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x30"
+    },
+    "unit.name.31": {
+      "category": "unit_name",
+      "en": "BLACKROCK SPIRE",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x31"
+    },
+    "unit.name.32": {
+      "category": "unit_name",
+      "en": "GOLD MINE",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x32"
+    },
+    "unit.name.33": {
+      "category": "unit_name",
+      "en": "CORPSE",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Status panel name for unit/building 0x33"
+    },
+    "unit.generic.building": {
+      "category": "unit_name",
+      "en": "BUILDING",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Fallback generic building prefix"
+    },
+    "unit.generic.unit": {
+      "category": "unit_name",
+      "en": "UNIT",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Fallback generic unit prefix"
+    },
+    "hud.train_unit.footman": {
+      "category": "hud_status",
+      "en": "footman",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Training status unit name"
+    },
+    "hud.train_unit.grunt": {
+      "category": "hud_status",
+      "en": "grunt",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Training status unit name"
+    },
+    "hud.train_unit.peasant": {
+      "category": "hud_status",
+      "en": "peasant",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Training status unit name"
+    },
+    "hud.train_unit.peon": {
+      "category": "hud_status",
+      "en": "peon",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Training status unit name"
+    },
+    "hud.train_unit.unit": {
+      "category": "hud_status",
+      "en": "unit",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Training status unit name"
+    },
+    "hud.faction.human": {
+      "category": "hud_info",
+      "en": "HUMAN",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Faction name Human"
+    },
+    "hud.faction.orc": {
+      "category": "hud_info",
+      "en": "ORC",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Faction name Orc"
+    },
+    "hud.faction.monster": {
+      "category": "hud_info",
+      "en": "MONSTER",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Faction name Monster"
+    },
+    "hud.badge.you": {
+      "category": "hud_info",
+      "en": "YOU",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Player badge YOU"
+    },
+    "hud.badge.ally": {
+      "category": "hud_info",
+      "en": "ALLY",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Player badge ALLY"
+    },
+    "hud.badge.enemy": {
+      "category": "hud_info",
+      "en": "ENEMY",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Player badge ENEMY"
+    },
+    "hud.badge.neut": {
+      "category": "hud_info",
+      "en": "NEUT",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Player badge NEUT"
+    },
+    "hud.badge.ai": {
+      "category": "hud_info",
+      "en": "AI",
+      "translation": "",
+      "max_chars": 6,
+      "placeholders": [],
+      "notes": "Player badge AI"
+    },
+    "hud.info.p2_ai": {
+      "category": "hud_info",
+      "en": "P2 (AI)",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Unit info owner P2 (AI)"
+    },
+    "hud.info.p2_cpu": {
+      "category": "hud_info",
+      "en": "P2 (CPU)",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Unit info owner P2 (CPU)"
+    },
+    "hud.score.page1_fmt": {
+      "category": "hud_score",
+      "en": "active\n men: \t%d\n bldg:\t%d\ndead\n men: \t%d\n bldg:\t%d\nkilled\n men: \t%d\n bldg:\t%d",
+      "translation": "",
+      "max_chars": 96,
+      "placeholders": [
+        "%d (counts)",
+        "\\n (line breaks)",
+        "\\t (tab align)"
+      ],
+      "notes": "F6 score panel unit/building counts"
+    },
+    "hud.score.page2_fmt": {
+      "category": "hud_score",
+      "en": "gold\n harvested\n %lu\n\nlumber\n harvested\n %lu",
+      "translation": "",
+      "max_chars": 72,
+      "placeholders": [
+        "%lu (resource totals)",
+        "\\n (line breaks)"
+      ],
+      "notes": "F7 score panel harvested totals"
+    },
+    "hud.score.page3_fmt": {
+      "category": "hud_score",
+      "en": "score:\n %u\n%s\n\n%s",
+      "translation": "",
+      "max_chars": 128,
+      "placeholders": [
+        "%u (score)",
+        "%s (rank)",
+        "%s (objectives)",
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel score, rank, and objectives"
+    },
+    "rank.human.0": {
+      "category": "score_rank",
+      "en": "Slave",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 0"
+    },
+    "rank.human.1": {
+      "category": "score_rank",
+      "en": "Peasant",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 1"
+    },
+    "rank.human.2": {
+      "category": "score_rank",
+      "en": "Squire",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 2"
+    },
+    "rank.human.3": {
+      "category": "score_rank",
+      "en": "Footman",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 3"
+    },
+    "rank.human.4": {
+      "category": "score_rank",
+      "en": "Corporal",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 4"
+    },
+    "rank.human.5": {
+      "category": "score_rank",
+      "en": "Sergeant",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 5"
+    },
+    "rank.human.6": {
+      "category": "score_rank",
+      "en": "Lieutenant",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 6"
+    },
+    "rank.human.7": {
+      "category": "score_rank",
+      "en": "Captain",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 7"
+    },
+    "rank.human.8": {
+      "category": "score_rank",
+      "en": "Major",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 8"
+    },
+    "rank.human.9": {
+      "category": "score_rank",
+      "en": "Knight",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 9"
+    },
+    "rank.human.10": {
+      "category": "score_rank",
+      "en": "General",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 10"
+    },
+    "rank.human.11": {
+      "category": "score_rank",
+      "en": "Brigadier",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 11"
+    },
+    "rank.human.12": {
+      "category": "score_rank",
+      "en": "Marshall",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 12"
+    },
+    "rank.human.13": {
+      "category": "score_rank",
+      "en": "Lord",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 13"
+    },
+    "rank.human.14": {
+      "category": "score_rank",
+      "en": "Duke",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 14"
+    },
+    "rank.human.15": {
+      "category": "score_rank",
+      "en": "War Leader",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 15"
+    },
+    "rank.human.16": {
+      "category": "score_rank",
+      "en": "Demigod",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 16"
+    },
+    "rank.human.17": {
+      "category": "score_rank",
+      "en": "God",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 17"
+    },
+    "rank.human.18": {
+      "category": "score_rank",
+      "en": "Designer",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Human campaign/endscreen rank 18"
+    },
+    "rank.orc.0": {
+      "category": "score_rank",
+      "en": "Slave",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 0"
+    },
+    "rank.orc.1": {
+      "category": "score_rank",
+      "en": "Peon",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 1"
+    },
+    "rank.orc.2": {
+      "category": "score_rank",
+      "en": "Rogue",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 2"
+    },
+    "rank.orc.3": {
+      "category": "score_rank",
+      "en": "Grunt",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 3"
+    },
+    "rank.orc.4": {
+      "category": "score_rank",
+      "en": "Slasher",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 4"
+    },
+    "rank.orc.5": {
+      "category": "score_rank",
+      "en": "Sergeant",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 5"
+    },
+    "rank.orc.6": {
+      "category": "score_rank",
+      "en": "Commander",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 6"
+    },
+    "rank.orc.7": {
+      "category": "score_rank",
+      "en": "Captain",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 7"
+    },
+    "rank.orc.8": {
+      "category": "score_rank",
+      "en": "Major",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 8"
+    },
+    "rank.orc.9": {
+      "category": "score_rank",
+      "en": "Raider",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 9"
+    },
+    "rank.orc.10": {
+      "category": "score_rank",
+      "en": "General",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 10"
+    },
+    "rank.orc.11": {
+      "category": "score_rank",
+      "en": "Master",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 11"
+    },
+    "rank.orc.12": {
+      "category": "score_rank",
+      "en": "Marshall",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 12"
+    },
+    "rank.orc.13": {
+      "category": "score_rank",
+      "en": "Slayer",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 13"
+    },
+    "rank.orc.14": {
+      "category": "score_rank",
+      "en": "Dictator",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 14"
+    },
+    "rank.orc.15": {
+      "category": "score_rank",
+      "en": "War Chief",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 15"
+    },
+    "rank.orc.16": {
+      "category": "score_rank",
+      "en": "Demigod",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 16"
+    },
+    "rank.orc.17": {
+      "category": "score_rank",
+      "en": "God",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 17"
+    },
+    "rank.orc.18": {
+      "category": "score_rank",
+      "en": "Designer",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Orc campaign/endscreen rank 18"
+    },
+    "mission.name.human.01": {
+      "category": "mission_name",
+      "en": "WESTFALL",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 01 title"
+    },
+    "mission.name.human.02": {
+      "category": "mission_name",
+      "en": "GRAND HAMLET",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 02 title"
+    },
+    "mission.name.human.03": {
+      "category": "mission_name",
+      "en": "KYROSS",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 03 title"
+    },
+    "mission.name.human.04": {
+      "category": "mission_name",
+      "en": "THE DEADMINES",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 04 title"
+    },
+    "mission.name.human.05": {
+      "category": "mission_name",
+      "en": "ELWYNN FOREST",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 05 title"
+    },
+    "mission.name.human.06": {
+      "category": "mission_name",
+      "en": "NORTHSHIRE ABBEY",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 06 title"
+    },
+    "mission.name.human.07": {
+      "category": "mission_name",
+      "en": "SUNNYGLADE",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 07 title"
+    },
+    "mission.name.human.08": {
+      "category": "mission_name",
+      "en": "MEDIVH",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 08 title"
+    },
+    "mission.name.human.09": {
+      "category": "mission_name",
+      "en": "BLACK MORASS",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 09 title"
+    },
+    "mission.name.human.10": {
+      "category": "mission_name",
+      "en": "TEMPLE OF DAMNED",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 10 title"
+    },
+    "mission.name.human.11": {
+      "category": "mission_name",
+      "en": "ROCKARD & STONARD",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 11 title"
+    },
+    "mission.name.human.12": {
+      "category": "mission_name",
+      "en": "BLACKROCK SPIRE",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Human mission 12 title"
+    },
+    "mission.name.orc.01": {
+      "category": "mission_name",
+      "en": "SWAMP OF SORROWS",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 01 title"
+    },
+    "mission.name.orc.02": {
+      "category": "mission_name",
+      "en": "THE BORDERLANDS",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 02 title"
+    },
+    "mission.name.orc.03": {
+      "category": "mission_name",
+      "en": "GRAND HAMLET",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 03 title"
+    },
+    "mission.name.orc.04": {
+      "category": "mission_name",
+      "en": "THE DEADMINES",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 04 title"
+    },
+    "mission.name.orc.05": {
+      "category": "mission_name",
+      "en": "REDRIDGE MTS",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 05 title"
+    },
+    "mission.name.orc.06": {
+      "category": "mission_name",
+      "en": "SUNNYGLADE",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 06 title"
+    },
+    "mission.name.orc.07": {
+      "category": "mission_name",
+      "en": "BLACK MORASS",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 07 title"
+    },
+    "mission.name.orc.08": {
+      "category": "mission_name",
+      "en": "NORTHSHIRE ABBEY",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 08 title"
+    },
+    "mission.name.orc.09": {
+      "category": "mission_name",
+      "en": "NORTHERN ELWYNN",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 09 title"
+    },
+    "mission.name.orc.10": {
+      "category": "mission_name",
+      "en": "HUMAN HEARTLAND",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 10 title"
+    },
+    "mission.name.orc.11": {
+      "category": "mission_name",
+      "en": "GOLDSHIRE/MOONBRK",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 11 title"
+    },
+    "mission.name.orc.12": {
+      "category": "mission_name",
+      "en": "STORMWIND KEEP",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Orc mission 12 title"
+    },
+    "briefing.human.01": {
+      "category": "briefing",
+      "en": "As a test of your abilities, the King has appointed you as Regent over a small parcel of land.  Since we must keep our armies in the field well supplied, you are to build the town into a farming center of no less than 6 farms.  Construction of a barracks for defense is also advised, as our scouts have reported Orc patrols in the area. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 01 briefing text"
+    },
+    "briefing.orc.01": {
+      "category": "briefing",
+      "en": "Blackhand has assigned you to an outpost in the Swamps of Sorrow.  Your task is simple enough that even the War Chief feels that you are capable of it.  Construct at least 6 farms, so that we may keep our troops well fed and ready to do battle.  Only a fool would leave his treasures unguarded, so you must also build a barracks for the defense of these farms. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 01 briefing text"
+    },
+    "obj.human.01": {
+      "category": "objectives_hud",
+      "en": "build:\n 6 farms\n 1 barracks",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 01"
+    },
+    "obj.orc.01": {
+      "category": "objectives_hud",
+      "en": "build:\n 6 farms\n 1 barracks",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 01"
+    },
+    "obj.summary.human.01": {
+      "category": "objectives_screen",
+      "en": "BUILD: 6 FARMS 1 BARRACKS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 01"
+    },
+    "obj.summary.orc.01": {
+      "category": "objectives_screen",
+      "en": "BUILD: 6 FARMS 1 BARRACKS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 01"
+    },
+    "briefing.human.02": {
+      "category": "briefing",
+      "en": "The Orcs around Grand Hamlet are becoming increasingly brazen in their attacks, and our spies inform us that they are amassing a large army to march against the town.  The King is sending you, along with a small detachment of troops, to rally the people and defend the town against all opposition. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 02 briefing text"
+    },
+    "briefing.orc.02": {
+      "category": "briefing",
+      "en": "Like the stinging of a wasp, the attacks from the humans grow more and more bothersome.  You have been assigned to a small outpost on the Borderlands of the Swamps of Sorrow.  You are to defend our lands from the incursions of these ravenous dogs by crushing any opposition that you encounter. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 02 briefing text"
+    },
+    "obj.human.02": {
+      "category": "objectives_hud",
+      "en": "defend\ntown and\ndestroy\norcs",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 02"
+    },
+    "obj.orc.02": {
+      "category": "objectives_hud",
+      "en": "crush all\nopposition",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 02"
+    },
+    "obj.summary.human.02": {
+      "category": "objectives_screen",
+      "en": "DEFEND TOWN AND DESTROY ORCS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 02"
+    },
+    "obj.summary.orc.02": {
+      "category": "objectives_screen",
+      "en": "CRUSH ALL OPPOSITION",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 02"
+    },
+    "briefing.human.03": {
+      "category": "briefing",
+      "en": "With Blackhand's raiding parties routed, now is the time for us to secure a lasting peace in the area around Grand Hamlet.  You must seek out the Orcish outpost of Kyross that lies deep within the Swamps of Sorrow, and destroy it. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 03 briefing text"
+    },
+    "briefing.orc.03": {
+      "category": "briefing",
+      "en": "The Humans are growing strong in Grand Hamlet.  An outpost will be placed under your dictatorship to use as you see fit.  You must then prepare and lead a force to destroy Grand Hamlet and all that dwell there.  Blackhand will brook no survivors - these Humans must be taught a hard lesson in the ways of humility. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 03 briefing text"
+    },
+    "obj.human.03": {
+      "category": "objectives_hud",
+      "en": "destroy\noutpost",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 03"
+    },
+    "obj.orc.03": {
+      "category": "objectives_hud",
+      "en": "demolish\ngrand\nhamlet",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 03"
+    },
+    "obj.summary.human.03": {
+      "category": "objectives_screen",
+      "en": "DESTROY OUTPOST",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 03"
+    },
+    "obj.summary.orc.03": {
+      "category": "objectives_screen",
+      "en": "DEMOLISH GRAND HAMLET",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 03"
+    },
+    "briefing.human.04": {
+      "category": "briefing",
+      "en": "It has been some twenty months since Sir Lothar, one of the crown's greatest heroes, led an expedition into the Dead Mines to search for the Lost Tome of Divinity.  They were never heard from again.  However, the great knight has recently appeared to the Abbot of Northshire in a vision - battered and pleading for assistance.  King Llane has ordered you to lead a detachment of warriors and healers into the mines in an attempt to find Sir Lothar, heal him, and bring him and any other survivors back alive. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 04 briefing text"
+    },
+    "briefing.orc.04": {
+      "category": "briefing",
+      "en": "You are wakened from your nights sleep by a runner from the War Chief.  Blackhand's daughter Griselda has run off with the outlaw Turok's band of Ogres.  Our wolfriders have tracked them to the dungeons hidden beneath the Dead Mines.  Find Turok's band of rebellious pigs and kill them all --- including Griselda.  She must not disobey the commands of her father... ever again. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 04 briefing text"
+    },
+    "obj.human.04": {
+      "category": "objectives_hud",
+      "en": "find lothar\nheal him\nbring them\nout",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 04"
+    },
+    "obj.orc.04": {
+      "category": "objectives_hud",
+      "en": "kill\ngriselda\nand her\nminions",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 04"
+    },
+    "obj.summary.human.04": {
+      "category": "objectives_screen",
+      "en": "FIND LOTHAR HEAL HIM BRING THEM OUT",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 04"
+    },
+    "obj.summary.orc.04": {
+      "category": "objectives_screen",
+      "en": "KILL GRISELDA AND HER MINIONS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 04"
+    },
+    "briefing.human.05": {
+      "category": "briefing",
+      "en": "The Forest of Elwynn is a strategic key to securing the Borderlands.  An outpost near the southeast edge of the forest will serve as your stronghold.  The King has assigned one of his knights to aid you, so that your task of ridding the area of Blackhand's dark minions may be more readily completed. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 05 briefing text"
+    },
+    "briefing.orc.05": {
+      "category": "briefing",
+      "en": "On your return from the dungeon, you receive word from advance scouts that the recently established outpost near the Red Ridge Mountains is under siege.  A group of raiders have been dispatched to assist you in taking back the outpost and crushing the Human opposition.  Your secondary objective is to seek out and completely destroy their encampment, putting an end to this threat for good. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 05 briefing text"
+    },
+    "obj.human.05": {
+      "category": "objectives_hud",
+      "en": "destroy\norcs",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 05"
+    },
+    "obj.orc.05": {
+      "category": "objectives_hud",
+      "en": "save the\noutpost\nslay all\nhumans",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 05"
+    },
+    "obj.summary.human.05": {
+      "category": "objectives_screen",
+      "en": "DESTROY ORCS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 05"
+    },
+    "obj.summary.orc.05": {
+      "category": "objectives_screen",
+      "en": "SAVE THE OUTPOST SLAY ALL HUMANS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 05"
+    },
+    "briefing.human.06": {
+      "category": "briefing",
+      "en": "The monks of Northshire Abbey are under siege by a band of warriors that have been convinced by enemy agents to fight against the crown.  You will be given a complement of knights to lead to the Abbey, which is already under attack.  Ride hard and fast, as you must prevent its destruction.  When you have secured the Abbey and beaten back these treacherous curs, you must then move to destroy the enemy at their source.",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 06 briefing text"
+    },
+    "briefing.orc.06": {
+      "category": "briefing",
+      "en": "The Humans of Sunnyglade have become fat and lazy with their prosperity.  The town is like a ripe plum waiting to be plucked.  You will march upon their weak Human armies and smash them to pieces.  Somewhere in the town is a tower that you must keep intact so that we may study how their magiks are created.  Fail me, and I will have your head on a pike at the gates of Black Rock Spire.",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 06 briefing text"
+    },
+    "obj.human.06": {
+      "category": "objectives_hud",
+      "en": "save the\nabbey and\ndestroy the\ntraitors",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 06"
+    },
+    "obj.orc.06": {
+      "category": "objectives_hud",
+      "en": "raze\nsunnyglade\nsave tower",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 06"
+    },
+    "obj.summary.human.06": {
+      "category": "objectives_screen",
+      "en": "SAVE THE ABBEY AND DESTROY THE TRAITORS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 06"
+    },
+    "obj.summary.orc.06": {
+      "category": "objectives_screen",
+      "en": "RAZE SUNNYGLADE SAVE TOWER",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 06"
+    },
+    "briefing.human.07": {
+      "category": "briefing",
+      "en": "A raiding party has completely overrun the village of Sunnyglade.  Our scouts report that the survivors have been taken to a hidden Orcish compound to serve as slaves.  You must take a detachment of warriors and rescue the group of peasants that are imprisoned somewhere in the Orc camp.  Our intelligence confirms that all of the prisoners are together, and that you must destroy the enclosure to open a path for their escape.  The rebuilding of Sunnyglade is also of the utmost importance, as you will need their assistance in destroying the Orcish slavers. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 07 briefing text"
+    },
+    "briefing.orc.07": {
+      "category": "briefing",
+      "en": "The time has come for you to seize control of the Orcish hordes for yourself.  Blackhand has become foolish in the deployment of his personal troops, and has left an opening that you can now exploit.  A key outpost in the Black Morass is the core of Blackhand's supply lines - not only to his foremost battle groups, but to his castle at Black Rock Spire, as well.  The complete destruction of this outpost will disrupt his power base long enough for you to secure his overthrow. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 07 briefing text"
+    },
+    "obj.human.07": {
+      "category": "objectives_hud",
+      "en": "rescue\npeasants\ndemolish\norcs",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 07"
+    },
+    "obj.orc.07": {
+      "category": "objectives_hud",
+      "en": "kill\nblackhand's\ntroops",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 07"
+    },
+    "obj.summary.human.07": {
+      "category": "objectives_screen",
+      "en": "RESCUE PEASANTS DEMOLISH ORCS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 07"
+    },
+    "obj.summary.orc.07": {
+      "category": "objectives_screen",
+      "en": "KILL BLACKHAND'S TROOPS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 07"
+    },
+    "briefing.human.08": {
+      "category": "briefing",
+      "en": "A new crisis has arisen that threatens to end the lives of all who would serve the King.  The evil warlock Medivh has begun draining the soul of the land itself to increase his dark powers.  You must take a party into his tower and destroy him before he summons enough energies to devastate all who would oppose him.  Beware his mastery of the black arts, for legend speaks of his ability to command the daemons of Hell. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 08 briefing text"
+    },
+    "briefing.orc.08": {
+      "category": "briefing",
+      "en": "The destruction of Blackhand's outpost has left him in a weak position.  The Shadow Council, sensing your rise in power, orders the assassination of Blackhand and elevates you to the position of War Chief.  A wolfrider brings you news that our best spy, the half-orc Garona, has been discovered by the Humans of Northshire Abbey and imprisoned there.  She has valuable information concerning new and powerful magiks that would aid you in the destruction of your counterpart - King Llane.  Trusting no one to complete this vital mission in time, you must find her, and then completely destroy the Abbey to protect her secrets. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 08 briefing text"
+    },
+    "obj.human.08": {
+      "category": "objectives_hud",
+      "en": "slay\nmedivh\nand all\nminions",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 08"
+    },
+    "obj.orc.08": {
+      "category": "objectives_hud",
+      "en": "save\ngarona\ndestroy\nthe abbey",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 08"
+    },
+    "obj.summary.human.08": {
+      "category": "objectives_screen",
+      "en": "SLAY MEDIVH AND ALL MINIONS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 08"
+    },
+    "obj.summary.orc.08": {
+      "category": "objectives_screen",
+      "en": "SAVE GARONA DESTROY THE ABBEY",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 08"
+    },
+    "briefing.human.09": {
+      "category": "briefing",
+      "en": "The time has come to take the battle into Blackhand's own domain.  King Llane has ordered a full assault upon the Orcs, demanding that this plague that spreads across the kingdom be eradicated.  To the east of the Borderlands lies the Black Morass where the Orcish hordes make their encampments.  You are to lead an army into this foul region and destroy every trace of their dark presence. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 09 briefing text"
+    },
+    "briefing.orc.09": {
+      "category": "briefing",
+      "en": "With your new found magiks, the time is ripe to burn the Human occupation from our lands.  There are two Human outposts to the south that pose the greatest threat to our security.  Reports from scouts near these towns show that the key to your success in this confrontation is to hold back the Human forces at their bridges while you strengthen your attack force.  The glories of combat will be yours as you personally lead the armies that will reclaim your homelands.",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 09 briefing text"
+    },
+    "obj.human.09": {
+      "category": "objectives_hud",
+      "en": "destroy all\ntraces of\nthe orcs",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 09"
+    },
+    "obj.orc.09": {
+      "category": "objectives_hud",
+      "en": "crush the\ntwo human\noutposts",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 09"
+    },
+    "obj.summary.human.09": {
+      "category": "objectives_screen",
+      "en": "DESTROY ALL TRACES OF THE ORCS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 09"
+    },
+    "obj.summary.orc.09": {
+      "category": "objectives_screen",
+      "en": "CRUSH THE TWO HUMAN OUTPOSTS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 09"
+    },
+    "briefing.human.10": {
+      "category": "briefing",
+      "en": "Runners have arrived and informed you of grave news.  King Llane lies dead this day, assassinated by the treacherous Garona, at Stormwind Keep.  His last command was that you should assume the mantle of War Leader, and end this battle that has drained the land of its resources, and now its king.  Scouts report that deep within the Black Morass lies one of Blackhand's darkest seats of power --- the Temple of the Damned.  No peasants dare approach the vile temple, and only the bravest of your soldiers have agreed to accompany you on this mission.  You must strike boldly and without err, for there will be no reinforcements. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 10 briefing text"
+    },
+    "briefing.orc.10": {
+      "category": "briefing",
+      "en": "You have tasted victory, and the craving for more is upon you.  It is clear that one decisive blow to the Humans will make the total and complete domination of this race a simple matter.  Your spies have gathered intelligence that points to an encampment near the center of the Human lands where their knights and soldiers are sent to train.  Although they will not be expecting an attack, they should prove a good fight.  The destruction of this site would greatly weaken their forces, and etch your position as War Chief in stone.  None shall survive! ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 10 briefing text"
+    },
+    "obj.human.10": {
+      "category": "objectives_hud",
+      "en": "destroy\ntemple\nraze town\nkill orcs",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 10"
+    },
+    "obj.orc.10": {
+      "category": "objectives_hud",
+      "en": "destroy the\nhuman camp",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 10"
+    },
+    "obj.summary.human.10": {
+      "category": "objectives_screen",
+      "en": "DESTROY TEMPLE RAZE TOWN KILL ORCS",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 10"
+    },
+    "obj.summary.orc.10": {
+      "category": "objectives_screen",
+      "en": "DESTROY THE HUMAN CAMP",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 10"
+    },
+    "briefing.human.11": {
+      "category": "briefing",
+      "en": "Here beats the diseased and malevolent heart of Blackhand's plagued lands.  The sister towns of Rockard and Stonard are all that stand between the forces of the kingdom and Blackhand's stronghold - Black Rock Spire.  After conferring with your warchiefs, the path to victory lays clear.  You must destroy Rockard and Stonard, thereby cutting off all lines of support and supplies, so that the final offensive can be made upon Black Rock Spire. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 11 briefing text"
+    },
+    "briefing.orc.11": {
+      "category": "briefing",
+      "en": "The final march to King Llane's home, Stormwind Keep, is at hand.  Only two pathetic settlements stand in the way of the awesome juggernaut your cruel leadership has created.  The Humans have proved to be amusing opposition, but the hour of doom has come for them.  The complete and utter demolition of the twin cities Goldshire and Moonbrook will sever the lifeline between the King and his people, making him a figurehead waiting to be lopped off. ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 11 briefing text"
+    },
+    "obj.human.11": {
+      "category": "objectives_hud",
+      "en": "destroy\nrockard\n\ndestroy\nstonard",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 11"
+    },
+    "obj.orc.11": {
+      "category": "objectives_hud",
+      "en": "raze\nmoonbrook\n\nraze\ngoldshire",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 11"
+    },
+    "obj.summary.human.11": {
+      "category": "objectives_screen",
+      "en": "DESTROY ROCKARD DESTROY STONARD",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 11"
+    },
+    "obj.summary.orc.11": {
+      "category": "objectives_screen",
+      "en": "RAZE MOONBROOK RAZE GOLDSHIRE",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 11"
+    },
+    "briefing.human.12": {
+      "category": "briefing",
+      "en": "Black Rock Spire stands before us!  The skies above the reeking swamp fill with the gathering thunderheads that spell doom for the loser in this final confrontation.  Tension hangs like a heavy cloak on your shoulders as your troops prepare for the battle ahead.  Above the din and chaos that swirls about the battlefield stands the Castle of Blackhand, its gaze sweeping down upon the battlefield where the destiny of the land will be decided.  Destroy the stronghold and those who would seek to defend it, and Azeroth will be freed from Blackhand's poisoned grip forever! ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Human mission 12 briefing text"
+    },
+    "briefing.orc.12": {
+      "category": "briefing",
+      "en": "Stormwind Keep is ours to take!  The Orcish hordes gather like buzzards to carrion, as the moment of destiny is close at hand.  A low growl fills the air as your wolfriders whip their savage mounts into a frenzy.  The earth shakes as catapults are loaded and moved into position.  The fires of the burning rubble about you dance in your eyes as you gaze upon the pristine, white towers of Castle Stormwind.  White that will soon be washed with the red of King Llane's blood.  With his fall, all of Azeroth will be yours! ",
+      "translation": "",
+      "max_chars": 700,
+      "placeholders": [],
+      "notes": "Orc mission 12 briefing text"
+    },
+    "obj.human.12": {
+      "category": "objectives_hud",
+      "en": "destroy\nblack rock\nspire and\nall orcs!",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Human mission 12"
+    },
+    "obj.orc.12": {
+      "category": "objectives_hud",
+      "en": "destroy\nstormwind\nkeep and\nall humans!",
+      "translation": "",
+      "max_chars": 64,
+      "placeholders": [
+        "\\n (line breaks)"
+      ],
+      "notes": "F8 score panel objective text for Orc mission 12"
+    },
+    "obj.summary.human.12": {
+      "category": "objectives_screen",
+      "en": "DESTROY BLACK ROCK SPIRE AND ALL ORCS!",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Human mission 12"
+    },
+    "obj.summary.orc.12": {
+      "category": "objectives_screen",
+      "en": "DESTROY STORMWIND KEEP AND ALL HUMANS!",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [],
+      "notes": "Post-cutscene objective summary for Orc mission 12"
+    },
+    "ui.terrain.forest_upper": {
+      "category": "ui_objectives",
+      "en": "FOREST",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Terrain label Forest (uppercase)"
+    },
+    "ui.terrain.swamp_upper": {
+      "category": "ui_objectives",
+      "en": "SWAMP",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Terrain label Swamp (uppercase)"
+    },
+    "ui.terrain.dungeon_upper": {
+      "category": "ui_objectives",
+      "en": "DUNGEON",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Terrain label Dungeon (uppercase)"
+    },
+    "ui.obj.title": {
+      "category": "ui_objectives",
+      "en": "@1MISSION OBJECTIVES@2",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Objectives screen header"
+    },
+    "ui.obj.goal_destroy": {
+      "category": "ui_objectives",
+      "en": "GOAL: DESTROY ALL ENEMIES",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [],
+      "notes": "Generic objectives summary"
+    },
+    "ui.obj.goal_build": {
+      "category": "ui_objectives",
+      "en": "@1GOAL: BUILD 2 TOWN HALLS & 6+ FOOD@2",
+      "translation": "",
+      "max_chars": 42,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Mission 1 objectives summary"
+    },
+    "ui.obj.goal_leave1": {
+      "category": "ui_objectives",
+      "en": "@1GOAL: DESTROY ARMY, LEAVE 1 BLDG@2",
+      "translation": "",
+      "max_chars": 42,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Sunnyglade objectives summary"
+    },
+    "ui.obj.goal_rescue": {
+      "category": "ui_objectives",
+      "en": "@1GOAL: RESCUE & REACH EXIT@2",
+      "translation": "",
+      "max_chars": 42,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Rescue objectives summary"
+    },
+    "ui.obj.goal_all": {
+      "category": "ui_objectives",
+      "en": "@1GOAL: DESTROY ALL ENEMIES@2",
+      "translation": "",
+      "max_chars": 42,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Elimination objectives summary"
+    },
+    "ui.obj.terrain_fmt": {
+      "category": "ui_objectives",
+      "en": "TERRAIN: %s   GOLD: %u   LUMBER: %u",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [
+        "%s (terrain)",
+        "%u (gold)",
+        "%u (lumber)"
+      ],
+      "notes": "Objectives terrain & starting resources"
+    },
+    "ui.obj.forces_fmt": {
+      "category": "ui_objectives",
+      "en": "FORCES: %d UNITS, %d BLDG   MINES: %d",
+      "translation": "",
+      "max_chars": 48,
+      "placeholders": [
+        "%d (units)",
+        "%d (buildings)",
+        "%d (mines)"
+      ],
+      "notes": "Objectives starting forces line"
+    },
+    "ui.obj.ingame_hint": {
+      "category": "ui_objectives",
+      "en": "INGAME: F8 GOALS   F1 HELP",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [],
+      "notes": "Objectives footer key hint"
+    },
+    "ui.obj.start_mission": {
+      "category": "ui_objectives",
+      "en": "@1S@2tart Mission",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Objectives Start Mission button",
+      "hotkey": "S"
+    },
+    "ui.obj.back": {
+      "category": "ui_objectives",
+      "en": "@1B@2ack",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Styled Back button",
+      "hotkey": "B"
+    },
+    "ui.end.next_mission": {
+      "category": "ui_endscreen",
+      "en": "CLICK OR ENTER: NEXT MISSION",
+      "translation": "",
+      "max_chars": 40,
+      "placeholders": [],
+      "notes": "EndScreen next mission hint"
+    },
+    "ui.end.continue": {
+      "category": "ui_endscreen",
+      "en": "CLICK OR ENTER: CONTINUE",
+      "translation": "",
+      "max_chars": 34,
+      "placeholders": [],
+      "notes": "EndScreen continue hint"
+    },
+    "ui.common.ok": {
+      "category": "ui_common",
+      "en": "@1O@2k",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Styled Ok button",
+      "hotkey": "O"
+    },
+    "ui.race.orc": {
+      "category": "ui_common",
+      "en": "Orc",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Race label Orc"
+    },
+    "ui.race.human": {
+      "category": "ui_common",
+      "en": "Human",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Race label Human"
+    },
+    "ui.custom.title": {
+      "category": "ui_custom",
+      "en": "Customize Your Game",
+      "translation": "",
+      "max_chars": 26,
+      "placeholders": [],
+      "notes": "Custom Game title"
+    },
+    "ui.custom.summary_fmt": {
+      "category": "ui_custom",
+      "en": "YOU: %s   ENEMY: %s   ARMY: %d",
+      "translation": "",
+      "max_chars": 40,
+      "placeholders": [
+        "%s (your race)",
+        "%s (enemy race)",
+        "%d (army count)"
+      ],
+      "notes": "Custom Game top summary"
+    },
+    "ui.custom.set_race": {
+      "category": "ui_custom",
+      "en": "Set @1R@2ace",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Custom Game -> Set Race",
+      "hotkey": "R"
+    },
+    "ui.custom.set_army": {
+      "category": "ui_custom",
+      "en": "Set @1A@2rmy",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Custom Game -> Set Army",
+      "hotkey": "A"
+    },
+    "ui.custom.set_map": {
+      "category": "ui_custom",
+      "en": "Set @1M@2ap",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Custom Game -> Set Map",
+      "hotkey": "M"
+    },
+    "ui.custom.map_ai_fmt": {
+      "category": "ui_custom",
+      "en": "MAP: %s   AI: %s",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [
+        "%s (map name)",
+        "%s (AI difficulty)"
+      ],
+      "notes": "Custom Game bottom summary"
+    },
+    "ui.custom.race_title": {
+      "category": "ui_custom",
+      "en": "Set Player Races",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Custom Race menu title"
+    },
+    "ui.custom.your_race": {
+      "category": "ui_custom",
+      "en": "@1Y@2our Race:",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Custom Race your race label",
+      "hotkey": "Y"
+    },
+    "ui.custom.enemy_race": {
+      "category": "ui_custom",
+      "en": "@1E@2nemy Race:",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Custom Race enemy race label",
+      "hotkey": "E"
+    },
+    "ui.custom.difficulty": {
+      "category": "ui_custom",
+      "en": "@1D@2ifficulty:",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Custom Race difficulty label",
+      "hotkey": "D"
+    },
+    "ui.custom.army_set": {
+      "category": "ui_custom",
+      "en": "Set",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Custom Army top word 1"
+    },
+    "ui.custom.army_word": {
+      "category": "ui_custom",
+      "en": "Army",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Custom Army top word 2"
+    },
+    "ui.custom.off": {
+      "category": "ui_custom",
+      "en": "Off",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Custom Army Off value"
+    },
+    "ui.custom.total_fmt": {
+      "category": "ui_custom",
+      "en": "Total: %d",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [
+        "%d (total units)"
+      ],
+      "notes": "Custom Army total count"
+    },
+    "ui.custom.total_zero": {
+      "category": "ui_custom",
+      "en": "@1TOTAL IS ZERO!@2",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Custom Army zero warning"
+    },
+    "ui.custom.map_title": {
+      "category": "ui_custom",
+      "en": "Set Map",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Custom Map menu title"
+    },
+    "ui.custom.map_random_town": {
+      "category": "ui_custom",
+      "en": "Random Town",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Random Town map label"
+    },
+    "ui.custom.map_random_map": {
+      "category": "ui_custom",
+      "en": "Random Map",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Random Map label"
+    },
+    "ui.custom.map_forest": {
+      "category": "ui_custom",
+      "en": "Forest",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Forest map category"
+    },
+    "ui.custom.map_swamp": {
+      "category": "ui_custom",
+      "en": "Swamp",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Swamp map category"
+    },
+    "ui.custom.map_dungeon": {
+      "category": "ui_custom",
+      "en": "Dungeon",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Dungeon map category"
+    },
+    "ui.custom.cat_forest": {
+      "category": "ui_custom",
+      "en": "@1F@2orest",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Map category Forest",
+      "hotkey": "F"
+    },
+    "ui.custom.cat_swamp": {
+      "category": "ui_custom",
+      "en": "@1S@2wamp",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Map category Swamp",
+      "hotkey": "S"
+    },
+    "ui.custom.cat_dungeon": {
+      "category": "ui_custom",
+      "en": "@1D@2ungeon",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Map category Dungeon",
+      "hotkey": "D"
+    },
+    "ui.custom.cat_random": {
+      "category": "ui_custom",
+      "en": "@1R@2andom",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Map category Random",
+      "hotkey": "R"
+    },
+    "ui.custom.cat_forest_act": {
+      "category": "ui_custom",
+      "en": "@1Forest@2",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Active map category Forest"
+    },
+    "ui.custom.cat_swamp_act": {
+      "category": "ui_custom",
+      "en": "@1Swamp@2",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Active map category Swamp"
+    },
+    "ui.custom.cat_dungeon_act": {
+      "category": "ui_custom",
+      "en": "@1Dungeon@2",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Active map category Dungeon"
+    },
+    "ui.custom.cat_random_act": {
+      "category": "ui_custom",
+      "en": "@1Random@2",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Active map category Random"
+    },
+    "ui.custom.army_human_0": {
+      "category": "ui_custom",
+      "en": "Peasants",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 0 Human"
+    },
+    "ui.custom.army_human_1": {
+      "category": "ui_custom",
+      "en": "Footmen",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 1 Human"
+    },
+    "ui.custom.army_human_2": {
+      "category": "ui_custom",
+      "en": "Archers",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 2 Human"
+    },
+    "ui.custom.army_human_3": {
+      "category": "ui_custom",
+      "en": "Knights",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 3 Human"
+    },
+    "ui.custom.army_human_4": {
+      "category": "ui_custom",
+      "en": "Catapults",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 4 Human"
+    },
+    "ui.custom.army_human_5": {
+      "category": "ui_custom",
+      "en": "Clerics",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 5 Human"
+    },
+    "ui.custom.army_human_6": {
+      "category": "ui_custom",
+      "en": "Conjurers",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 6 Human"
+    },
+    "ui.custom.army_orc_0": {
+      "category": "ui_custom",
+      "en": "Peons",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 0 Orc"
+    },
+    "ui.custom.army_orc_1": {
+      "category": "ui_custom",
+      "en": "Grunts",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 1 Orc"
+    },
+    "ui.custom.army_orc_2": {
+      "category": "ui_custom",
+      "en": "Spearmen",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 2 Orc"
+    },
+    "ui.custom.army_orc_3": {
+      "category": "ui_custom",
+      "en": "Raiders",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 3 Orc"
+    },
+    "ui.custom.army_orc_4": {
+      "category": "ui_custom",
+      "en": "Catapults",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 4 Orc"
+    },
+    "ui.custom.army_orc_5": {
+      "category": "ui_custom",
+      "en": "Necrolytes",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 5 Orc"
+    },
+    "ui.custom.army_orc_6": {
+      "category": "ui_custom",
+      "en": "Warlocks",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Custom Army row 6 Orc"
+    },
+    "ui.mp_lobby.host_active": {
+      "category": "ui_mp_lobby",
+      "en": "@1Host Game@2",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Active Host Game toggle",
+      "hotkey": "H"
+    },
+    "ui.mp_lobby.host": {
+      "category": "ui_mp_lobby",
+      "en": "@1H@2ost Game",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Host Game toggle",
+      "hotkey": "H"
+    },
+    "ui.mp_lobby.join_active": {
+      "category": "ui_mp_lobby",
+      "en": "@1Join Game@2",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Active Join Game toggle",
+      "hotkey": "J"
+    },
+    "ui.mp_lobby.join": {
+      "category": "ui_mp_lobby",
+      "en": "@1J@2oin Game",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Join Game toggle",
+      "hotkey": "J"
+    },
+    "ui.mp_lobby.start_host": {
+      "category": "ui_mp_lobby",
+      "en": "@1S@2tart Host",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Start Host button",
+      "hotkey": "S"
+    },
+    "ui.mp_lobby.stop_host": {
+      "category": "ui_mp_lobby",
+      "en": "Stop Host",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Stop Host button"
+    },
+    "ui.mp_lobby.load": {
+      "category": "ui_mp_lobby",
+      "en": "@1L@2oad",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Lobby Load button",
+      "hotkey": "L"
+    },
+    "ui.mp_lobby.connect": {
+      "category": "ui_mp_lobby",
+      "en": "@1C@2onnect",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Lobby Connect button",
+      "hotkey": "C"
+    },
+    "ui.mp_lobby.lan_scan": {
+      "category": "ui_mp_lobby",
+      "en": "@1L@2AN Scan",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Lobby LAN Scan button",
+      "hotkey": "L"
+    },
+    "ui.mp_lobby.connected": {
+      "category": "ui_mp_lobby",
+      "en": "Connected",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Connected status button label"
+    },
+    "ui.mp_lobby.cancel_join": {
+      "category": "ui_mp_lobby",
+      "en": "Cancel Join",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Cancel Join button label"
+    },
+    "ui.mp_lobby.disconnect": {
+      "category": "ui_mp_lobby",
+      "en": "Disconnect",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Disconnect button label"
+    },
+    "ui.coop.title": {
+      "category": "ui_coop",
+      "en": "Co-op Campaign",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Co-op Lobby title"
+    },
+    "ui.coop.host_hdr_fmt": {
+      "category": "ui_coop",
+      "en": "P1(HOST): GREEN   P2(JOIN): CYAN   LAN IP: %s",
+      "translation": "",
+      "max_chars": 54,
+      "placeholders": [
+        "%s (local IP)"
+      ],
+      "notes": "Co-op host header line"
+    },
+    "ui.coop.join_hdr_fmt": {
+      "category": "ui_coop",
+      "en": "P1(HOST): GREEN   P2(JOIN): CYAN   PORT: %u",
+      "translation": "",
+      "max_chars": 54,
+      "placeholders": [
+        "%u (UDP port)"
+      ],
+      "notes": "Co-op join header line"
+    },
+    "ui.coop.campaign_lbl": {
+      "category": "ui_coop",
+      "en": "Campaign:",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Co-op Campaign label"
+    },
+    "ui.coop.ai_lbl": {
+      "category": "ui_coop",
+      "en": "AI:",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Co-op/LAN AI label"
+    },
+    "ui.coop.mission_lbl": {
+      "category": "ui_coop",
+      "en": "Mission:",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Co-op Mission label"
+    },
+    "ui.coop.start_mission": {
+      "category": "ui_coop",
+      "en": "@1S@2tart Mission",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Co-op Start Mission button",
+      "hotkey": "S"
+    },
+    "ui.coop.port_busy_fmt": {
+      "category": "ui_coop",
+      "en": "HOST PORT %u BUSY",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [
+        "%u (port)"
+      ],
+      "notes": "Co-op port busy status"
+    },
+    "ui.coop.hosting_fmt": {
+      "category": "ui_coop",
+      "en": "HOSTING ON %s:%u - WAITING FOR P2",
+      "translation": "",
+      "max_chars": 44,
+      "placeholders": [
+        "%s (IP)",
+        "%u (port)"
+      ],
+      "notes": "Co-op hosting status"
+    },
+    "ui.coop.connecting_fmt": {
+      "category": "ui_coop",
+      "en": "CONNECTING TO %s:%u...",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [
+        "%s (IP)",
+        "%u (port)"
+      ],
+      "notes": "Co-op connecting status"
+    },
+    "ui.coop.found_fmt": {
+      "category": "ui_coop",
+      "en": "FOUND: %s %02u @ %s",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [
+        "%s (race)",
+        "%02u (mission)",
+        "%s (IP)"
+      ],
+      "notes": "Co-op LAN scan offer"
+    },
+    "ui.coop.p2_connected_fmt": {
+      "category": "ui_coop",
+      "en": "P2 CONNECTED (%s) - READY!",
+      "translation": "",
+      "max_chars": 38,
+      "placeholders": [
+        "%s (IP)"
+      ],
+      "notes": "Co-op P2 connected status"
+    },
+    "ui.coop.p2_left_fmt": {
+      "category": "ui_coop",
+      "en": "P2 LEFT - WAITING ON %s:%u",
+      "translation": "",
+      "max_chars": 40,
+      "placeholders": [
+        "%s (IP)",
+        "%u (port)"
+      ],
+      "notes": "Co-op P2 left status"
+    },
+    "ui.coop.connected_wait_fmt": {
+      "category": "ui_coop",
+      "en": "CONNECTED: %s %02u - WAITING FOR HOST",
+      "translation": "",
+      "max_chars": 44,
+      "placeholders": [
+        "%s (race)",
+        "%02u (mission)"
+      ],
+      "notes": "Co-op client connected status"
+    },
+    "ui.coop.victory_next_fmt": {
+      "category": "ui_coop",
+      "en": "VICTORY! NEXT: %02u %s",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [
+        "%02u (mission)",
+        "%s (mission name)"
+      ],
+      "notes": "Co-op victory rematch status"
+    },
+    "ui.coop.defeat_retry_fmt": {
+      "category": "ui_coop",
+      "en": "DEFEAT - RETRY %02u %s",
+      "translation": "",
+      "max_chars": 38,
+      "placeholders": [
+        "%02u (mission)",
+        "%s (mission name)"
+      ],
+      "notes": "Co-op defeat retry status"
+    },
+    "ui.lan.title": {
+      "category": "ui_lan",
+      "en": "LAN Skirmish",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "LAN Skirmish title"
+    },
+    "ui.lan.host_hdr_fmt": {
+      "category": "ui_lan",
+      "en": "IP: %s  MAP: %s  %s",
+      "translation": "",
+      "max_chars": 56,
+      "placeholders": [
+        "%s (IP)",
+        "%s (map)",
+        "%s (status)"
+      ],
+      "notes": "LAN host header line"
+    },
+    "ui.lan.join_hdr_fmt": {
+      "category": "ui_lan",
+      "en": "LAN PORT: %u   %s",
+      "translation": "",
+      "max_chars": 46,
+      "placeholders": [
+        "%u (port)",
+        "%s (status)"
+      ],
+      "notes": "LAN join header line"
+    },
+    "ui.lan.team_btn_fmt": {
+      "category": "ui_lan",
+      "en": "Team %u",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [
+        "%u (1 or 2)"
+      ],
+      "notes": "LAN team toggle button"
+    },
+    "ui.lan.set_army_fmt": {
+      "category": "ui_lan",
+      "en": "Set @1A@2rmy (%d)",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)",
+        "%d (count)"
+      ],
+      "notes": "LAN Set Army button",
+      "hotkey": "A"
+    },
+    "ui.lan.start_match": {
+      "category": "ui_lan",
+      "en": "@1S@2tart Match",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "LAN Start Match button",
+      "hotkey": "S"
+    },
+    "ui.lan.vs_ai": {
+      "category": "ui_lan",
+      "en": "vs AI",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "LAN vs AI button"
+    },
+    "ui.lan.race_fmt": {
+      "category": "ui_lan",
+      "en": "@1R@2ace: %s",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)",
+        "%s (Orc/Human)"
+      ],
+      "notes": "LAN P2 race toggle",
+      "hotkey": "R"
+    },
+    "ui.lan.team_hdr_fmt": {
+      "category": "ui_lan",
+      "en": "@1T@2eam: %u",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)",
+        "%u (1 or 2)"
+      ],
+      "notes": "LAN P2 team toggle",
+      "hotkey": "T"
+    },
+    "ui.lan.p1_summary_fmt": {
+      "category": "ui_lan",
+      "en": "P1(HOST): %s (T%u)   MAP: %s",
+      "translation": "",
+      "max_chars": 44,
+      "placeholders": [
+        "%s (race)",
+        "%u (team)",
+        "%s (map)"
+      ],
+      "notes": "LAN P2 P1/map summary"
+    },
+    "ui.lan.ai_summary_fmt": {
+      "category": "ui_lan",
+      "en": "AI: %s  |  %s  |  %s  |  ARMY: %d",
+      "translation": "",
+      "max_chars": 52,
+      "placeholders": [
+        "%s (AI1)",
+        "%s (AI2)",
+        "%s (diff)",
+        "%d (army)"
+      ],
+      "notes": "LAN P2 AI/army summary"
+    },
+    "ui.lan.port_busy_fmt": {
+      "category": "ui_lan",
+      "en": "PORT %u BUSY",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [
+        "%u (port)"
+      ],
+      "notes": "LAN port busy status"
+    },
+    "ui.lan.connecting_fmt": {
+      "category": "ui_lan",
+      "en": "CONNECTING %s:%u",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [
+        "%s (IP)",
+        "%u (port)"
+      ],
+      "notes": "LAN connecting status"
+    },
+    "ui.lan.found_fmt": {
+      "category": "ui_lan",
+      "en": "FOUND: %s @ %s",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [
+        "%s (map)",
+        "%s (IP)"
+      ],
+      "notes": "LAN scan offer"
+    },
+    "ui.net.ready_to_host": {
+      "category": "ui_net",
+      "en": "READY TO HOST",
+      "translation": "",
+      "max_chars": 26,
+      "placeholders": [],
+      "notes": "Lobby status ready to host"
+    },
+    "ui.net.ready_to_join": {
+      "category": "ui_net",
+      "en": "READY TO JOIN",
+      "translation": "",
+      "max_chars": 26,
+      "placeholders": [],
+      "notes": "Lobby status ready to join"
+    },
+    "ui.net.type_ip": {
+      "category": "ui_net",
+      "en": "TYPE HOST IP OR CLICK LAN SCAN",
+      "translation": "",
+      "max_chars": 38,
+      "placeholders": [],
+      "notes": "Lobby scan prompt"
+    },
+    "ui.net.socket_init_failed": {
+      "category": "ui_net",
+      "en": "SOCKET INIT FAILED",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Co-op socket error"
+    },
+    "ui.net.socket_error": {
+      "category": "ui_net",
+      "en": "SOCKET ERROR",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "LAN socket error"
+    },
+    "ui.net.scanning_lan": {
+      "category": "ui_net",
+      "en": "SCANNING LAN...",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "LAN scan running"
+    },
+    "ui.net.scan_unavail": {
+      "category": "ui_net",
+      "en": "LAN SCAN UNAVAILABLE",
+      "translation": "",
+      "max_chars": 30,
+      "placeholders": [],
+      "notes": "LAN scan unavailable"
+    },
+    "ui.net.waiting_p2": {
+      "category": "ui_net",
+      "en": "WAITING FOR P2",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [],
+      "notes": "Waiting for P2"
+    },
+    "ui.net.p2_connected": {
+      "category": "ui_net",
+      "en": "P2 CONNECTED!",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "P2 connected"
+    },
+    "ui.net.connected_wait": {
+      "category": "ui_net",
+      "en": "CONNECTED - WAITING FOR HOST",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [],
+      "notes": "Client waiting for host"
+    },
+    "ui.net.host_closed": {
+      "category": "ui_net",
+      "en": "HOST CLOSED LOBBY",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [],
+      "notes": "Host closed lobby"
+    },
+    "ui.net.hosting_stopped": {
+      "category": "ui_net",
+      "en": "HOSTING STOPPED",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Hosting stopped"
+    },
+    "ui.net.disconnected": {
+      "category": "ui_net",
+      "en": "DISCONNECTED",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Client disconnected"
+    },
+    "ui.net.victory_rematch": {
+      "category": "ui_net",
+      "en": "VICTORY! READY FOR REMATCH",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [],
+      "notes": "LAN victory rematch status"
+    },
+    "ui.net.defeat_rematch": {
+      "category": "ui_net",
+      "en": "DEFEAT! READY FOR REMATCH",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [],
+      "notes": "LAN defeat rematch status"
+    },
+    "ui.net.victory_short": {
+      "category": "ui_net",
+      "en": "VICTORY!",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "LAN victory short status"
+    },
+    "ui.net.defeat_short": {
+      "category": "ui_net",
+      "en": "DEFEAT!",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "LAN defeat short status"
+    },
+    "ui.save.title_upper": {
+      "category": "ui_save",
+      "en": "SAVE GAME",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Ingame Save Game header"
+    },
+    "ui.load.title_upper": {
+      "category": "ui_save",
+      "en": "LOAD GAME",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Ingame Load Game header"
+    },
+    "ui.save.title": {
+      "category": "ui_save",
+      "en": "Save Game",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Main Menu Save Game header"
+    },
+    "ui.load.title": {
+      "category": "ui_save",
+      "en": "Load Game",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Main Menu Load Game header"
+    },
+    "ui.save.select_slot": {
+      "category": "ui_save",
+      "en": "SELECT A SAVE SLOT",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Save/Load slot selection prompt"
+    },
+    "ui.save.empty": {
+      "category": "ui_save",
+      "en": "[EMPTY]",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Empty save slot label"
+    },
+    "ui.save.empty_slot": {
+      "category": "ui_save",
+      "en": "EMPTY SLOT",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Empty slot notice"
+    },
+    "ui.save.no_peer": {
+      "category": "ui_save",
+      "en": "NO PEER CONNECTED",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "No peer connected notice"
+    },
+    "ui.save.syncing": {
+      "category": "ui_save",
+      "en": "SYNCING PEER...",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Syncing peer notice"
+    },
+    "ui.save.load_failed": {
+      "category": "ui_save",
+      "en": "LOAD FAILED",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [],
+      "notes": "Load failed notice"
+    },
+    "ui.save.save_failed": {
+      "category": "ui_save",
+      "en": "SAVE FAILED",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [],
+      "notes": "Save failed notice"
+    },
+    "ui.save.sync_timeout": {
+      "category": "ui_save",
+      "en": "SYNC TIMED OUT",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Sync timed out notice"
+    },
+    "ui.save.peer_disc": {
+      "category": "ui_save",
+      "en": "PEER DISCONNECTED",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Peer disconnected notice"
+    },
+    "ui.audio.vol_0": {
+      "category": "ui_options",
+      "en": "MASTER",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Audio slider 0 label"
+    },
+    "ui.audio.vol_1": {
+      "category": "ui_options",
+      "en": "MUSIC",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Audio slider 1 label"
+    },
+    "ui.audio.vol_2": {
+      "category": "ui_options",
+      "en": "SOUNDS",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Audio slider 2 label"
+    },
+    "ui.audio.vol_3": {
+      "category": "ui_options",
+      "en": "VOICE",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Audio slider 3 label"
+    },
+    "ui.audio.hint": {
+      "category": "ui_options",
+      "en": "DRAG / RMB / ARROWS",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Ingame audio slider hint"
+    },
+    "ui.keys.row_0": {
+      "category": "ui_options",
+      "en": "MOVE",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Keybindings row 0"
+    },
+    "ui.keys.row_1": {
+      "category": "ui_options",
+      "en": "SELECT",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Keybindings row 1"
+    },
+    "ui.keys.row_2": {
+      "category": "ui_options",
+      "en": "ATTACK",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Keybindings row 2"
+    },
+    "ui.keys.row_3": {
+      "category": "ui_options",
+      "en": "BUILD",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Keybindings row 3"
+    },
+    "ui.options.game_short_fmt": {
+      "category": "ui_options",
+      "en": "GAME: %s",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "%s (NEW or CLASSIC)"
+      ],
+      "notes": "Ingame gameplay mode toggle",
+      "hotkey": "G"
+    },
+    "ui.options.diff_short_fmt": {
+      "category": "ui_options",
+      "en": "DIFF: %s",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "%s (AI difficulty)"
+      ],
+      "notes": "Ingame difficulty toggle",
+      "hotkey": "D"
+    },
+    "ui.options.speed_fmt": {
+      "category": "ui_options",
+      "en": "SPEED: %s",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [
+        "%s (speed value)"
+      ],
+      "notes": "Ingame speed label"
     }
   }
 }

@@ -1,5 +1,7 @@
 #include "war_score.h"
 
+#include "war_loc.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -207,14 +209,17 @@ const char *war_score_rank_for(const WarScore *score, int orc,
                                uint8_t local_owner)
 {
     int i = 0;
+    char key[32];
+    const char *fallback;
 
-    if (!score || local_owner >= 4) {
-        return (orc ? rank_names_orc : rank_names_human)[0];
+    if (score && local_owner < 4) {
+        while (i < 18 && score->player[local_owner] > rank_thresholds[i]) {
+            i++;
+        }
     }
-    while (i < 18 && score->player[local_owner] > rank_thresholds[i]) {
-        i++;
-    }
-    return (orc ? rank_names_orc : rank_names_human)[i];
+    fallback = (orc ? rank_names_orc : rank_names_human)[i];
+    snprintf(key, sizeof(key), "rank.%s.%d", orc ? "orc" : "human", i);
+    return war_loc_get(key, fallback);
 }
 
 const char *war_score_rank(const WarScore *score, int orc)

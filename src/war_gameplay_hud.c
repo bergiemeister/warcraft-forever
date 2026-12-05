@@ -48,39 +48,47 @@ static void unit_name(uint8_t type, int building, char *out, size_t size)
         "WATER ELEM", "DAEMON", "SKELETON", "BRIGAND",
         "SPIDER", "OGRE", "SLIME", "DAEMON"
     };
+    const char *fallback = NULL;
+    char key[32];
 
     if (type < sizeof(unit_names) / sizeof(unit_names[0])) {
-        snprintf(out, size, "%s", unit_names[type]);
+        fallback = unit_names[type];
     } else if (type == 0x32) {
-        snprintf(out, size, "GOLD MINE");
+        fallback = "GOLD MINE";
     } else if (type == 0x20 || type == 0x21) {
-        snprintf(out, size, "FARM");
+        fallback = "FARM";
     } else if (type == 0x22 || type == 0x23) {
-        snprintf(out, size, "BARRACKS");
+        fallback = "BARRACKS";
     } else if (type == 0x24) {
-        snprintf(out, size, "CHURCH");
+        fallback = "CHURCH";
     } else if (type == 0x25) {
-        snprintf(out, size, "TEMPLE");
+        fallback = "TEMPLE";
     } else if (type == 0x26 || type == 0x27) {
-        snprintf(out, size, "TOWER");
+        fallback = "TOWER";
     } else if (type == 0x28 || type == 0x29) {
-        snprintf(out, size, "TOWN HALL");
+        fallback = "TOWN HALL";
     } else if (type == 0x2a || type == 0x2b) {
-        snprintf(out, size, "LUMBER MILL");
+        fallback = "LUMBER MILL";
     } else if (type == 0x2c) {
-        snprintf(out, size, "STABLE");
+        fallback = "STABLE";
     } else if (type == 0x2d) {
-        snprintf(out, size, "KENNEL");
+        fallback = "KENNEL";
     } else if (type == 0x2e || type == 0x2f) {
-        snprintf(out, size, "BLACKSMITH");
+        fallback = "BLACKSMITH";
     } else if (type == 0x30) {
-        snprintf(out, size, "STORMWIND KEEP");
+        fallback = "STORMWIND KEEP";
     } else if (type == 0x31) {
-        snprintf(out, size, "BLACKROCK SPIRE");
+        fallback = "BLACKROCK SPIRE";
     } else if (type == 0x33) {
-        snprintf(out, size, "CORPSE");
+        fallback = "CORPSE";
+    }
+    if (fallback) {
+        snprintf(key, sizeof(key), "unit.name.%02x", (unsigned)type);
+        snprintf(out, size, "%s", war_loc_get(key, fallback));
     } else {
-        snprintf(out, size, "%s %02X", building ? "BUILDING" : "UNIT",
+        snprintf(out, size, "%s %02X",
+                 building ? war_loc_get("unit.generic.building", "BUILDING")
+                          : war_loc_get("unit.generic.unit", "UNIT"),
                  (unsigned)type);
     }
 }
@@ -299,15 +307,18 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
             if (war_sim_is_building(unit) && unit->train_queued) {
                 const char *trained =
                     unit->train_type == 0
-                        ? "footman"
+                        ? war_loc_get("hud.train_unit.footman", "footman")
                         : (unit->train_type == 1
-                               ? "grunt"
+                               ? war_loc_get("hud.train_unit.grunt", "grunt")
                                : (unit->train_type == WAR_SIM_WORKER_TYPE
-                                      ? "peasant"
+                                      ? war_loc_get("hud.train_unit.peasant",
+                                                    "peasant")
                                       : (unit->train_type ==
                                                  WAR_SIM_WORKER_TYPE_ALT
-                                             ? "peon"
-                                             : "unit")));
+                                             ? war_loc_get("hud.train_unit.peon",
+                                                           "peon")
+                                             : war_loc_get("hud.train_unit.unit",
+                                                           "unit"))));
 
                 snprintf(out, size,
                          war_loc_get("hud.status.training_fmt",
@@ -397,45 +408,50 @@ static void draw_bottom_status_bar(SDL_Renderer *renderer,
 static const char *unit_faction_name(const WarSession *session,
                                      const WarSimUnit *unit)
 {
+    const char *human = war_loc_get("hud.faction.human", "HUMAN");
+    const char *orc = war_loc_get("hud.faction.orc", "ORC");
+    const char *monster = war_loc_get("hud.faction.monster", "MONSTER");
+    const char *neutral = war_loc_get("hud.info.neutral", "NEUTRAL");
+
     if (!unit) {
-        return "NEUTRAL";
+        return neutral;
     }
     if (unit->owner == 4 || unit->type == WAR_SIM_GOLD_MINE_TYPE ||
         unit->type == WAR_SIM_CORPSE_TYPE) {
-        return "NEUTRAL";
+        return neutral;
     }
     if (unit->type < 0x0eu) {
-        return (unit->type & 1u) ? "ORC" : "HUMAN";
+        return (unit->type & 1u) ? orc : human;
     }
     if (unit->type >= 0x0eu && unit->type <= 0x10u) {
-        return "HUMAN";
+        return human;
     }
     if (unit->type == 0x11u || unit->type == 0x12u) {
-        return "ORC";
+        return orc;
     }
     if (unit->type == 0x18u) {
-        return "HUMAN";
+        return human;
     }
     if (unit->type == 0x19u || unit->type == 0x1au) {
-        return "ORC";
+        return orc;
     }
     if (unit->type >= 0x13u && unit->type <= 0x1fu) {
-        return "MONSTER";
+        return monster;
     }
     if (unit->type >= 0x20u && unit->type <= 0x31u) {
-        return (unit->type & 1u) ? "ORC" : "HUMAN";
+        return (unit->type & 1u) ? orc : human;
     }
     if (session) {
         if (session->sim.lan_mode && unit->owner < 4 &&
             session->lan_active[unit->owner]) {
-            return session->lan_races[unit->owner] ? "ORC" : "HUMAN";
+            return session->lan_races[unit->owner] ? orc : human;
         }
         if (unit->owner == 0) {
-            return session->player_race ? "ORC" : "HUMAN";
+            return session->player_race ? orc : human;
         }
-        return session->enemy_race ? "ORC" : "HUMAN";
+        return session->enemy_race ? orc : human;
     }
-    return "NEUTRAL";
+    return neutral;
 }
 
 int war_gameplay_hud_unit_info(const WarSession *session,
@@ -482,17 +498,21 @@ int war_gameplay_hud_unit_info(const WarSession *session,
                      short_tags[unit->owner],
                      (unsigned)session->sim.team[unit->owner] + 1u);
             if (unit->owner == viewer) {
-                snprintf(out->badge_sub, sizeof(out->badge_sub), "YOU");
+                snprintf(out->badge_sub, sizeof(out->badge_sub), "%s",
+                         war_loc_get("hud.badge.you", "YOU"));
                 out->badge_highlight = 1;
             } else if (ally) {
-                snprintf(out->badge_sub, sizeof(out->badge_sub), "ALLY");
+                snprintf(out->badge_sub, sizeof(out->badge_sub), "%s",
+                         war_loc_get("hud.badge.ally", "ALLY"));
                 out->badge_highlight = 1;
             } else {
-                snprintf(out->badge_sub, sizeof(out->badge_sub), "ENEMY");
+                snprintf(out->badge_sub, sizeof(out->badge_sub), "%s",
+                         war_loc_get("hud.badge.enemy", "ENEMY"));
                 out->badge_highlight = 0;
             }
         } else {
-            snprintf(out->badge_top, sizeof(out->badge_top), "NEUT");
+            snprintf(out->badge_top, sizeof(out->badge_top), "%s",
+                     war_loc_get("hud.badge.neut", "NEUT"));
         }
 
         if (!controllable) {
@@ -501,7 +521,9 @@ int war_gameplay_hud_unit_info(const WarSession *session,
                      war_loc_get("hud.info.race_fmt", "RACE: %s"), faction);
             if (unit->owner < 4) {
                 snprintf(out->owner_line, sizeof(out->owner_line), "%s (%s)",
-                         full_tags[unit->owner], ally ? "ALLY" : "ENEMY");
+                         full_tags[unit->owner],
+                         ally ? war_loc_get("hud.badge.ally", "ALLY")
+                              : war_loc_get("hud.badge.enemy", "ENEMY"));
                 if (is_ai) {
                     snprintf(out->detail_line, sizeof(out->detail_line),
                              war_loc_get("hud.info.ai_fmt", "AI: %s"),
@@ -530,11 +552,13 @@ int war_gameplay_hud_unit_info(const WarSession *session,
             snprintf(out->badge_sub, sizeof(out->badge_sub), "P1+P2");
             out->badge_highlight = 1;
         } else if (unit->owner == 4) {
-            snprintf(out->badge_top, sizeof(out->badge_top), "NEUT");
+            snprintf(out->badge_top, sizeof(out->badge_top), "%s",
+                     war_loc_get("hud.badge.neut", "NEUT"));
         } else {
             snprintf(out->badge_top, sizeof(out->badge_top), "%s",
-                     is_ai ? "AI" : "CPU");
-            snprintf(out->badge_sub, sizeof(out->badge_sub), "ENEMY");
+                     is_ai ? war_loc_get("hud.badge.ai", "AI") : "CPU");
+            snprintf(out->badge_sub, sizeof(out->badge_sub), "%s",
+                     war_loc_get("hud.badge.enemy", "ENEMY"));
             out->badge_highlight = 0;
         }
 
@@ -563,14 +587,17 @@ int war_gameplay_hud_unit_info(const WarSession *session,
         out->show_player_badge = 1;
         if (unit->owner == 0) {
             snprintf(out->badge_top, sizeof(out->badge_top), "P1");
-            snprintf(out->badge_sub, sizeof(out->badge_sub), "YOU");
+            snprintf(out->badge_sub, sizeof(out->badge_sub), "%s",
+                     war_loc_get("hud.badge.you", "YOU"));
             out->badge_highlight = 1;
         } else if (unit->owner == 4) {
-            snprintf(out->badge_top, sizeof(out->badge_top), "NEUT");
+            snprintf(out->badge_top, sizeof(out->badge_top), "%s",
+                     war_loc_get("hud.badge.neut", "NEUT"));
         } else {
             snprintf(out->badge_top, sizeof(out->badge_top), "%s",
-                     is_ai ? "AI" : "CPU");
-            snprintf(out->badge_sub, sizeof(out->badge_sub), "ENEMY");
+                     is_ai ? war_loc_get("hud.badge.ai", "AI") : "CPU");
+            snprintf(out->badge_sub, sizeof(out->badge_sub), "%s",
+                     war_loc_get("hud.badge.enemy", "ENEMY"));
             out->badge_highlight = 0;
         }
 
@@ -583,7 +610,8 @@ int war_gameplay_hud_unit_info(const WarSession *session,
                          war_loc_get("hud.info.neutral", "NEUTRAL"));
             } else if (unit->owner == 1) {
                 snprintf(out->owner_line, sizeof(out->owner_line), "%s",
-                         is_ai ? "P2 (AI)" : "P2 (CPU)");
+                         is_ai ? war_loc_get("hud.info.p2_ai", "P2 (AI)")
+                               : war_loc_get("hud.info.p2_cpu", "P2 (CPU)"));
                 if (is_ai) {
                     snprintf(out->detail_line, sizeof(out->detail_line),
                              war_loc_get("hud.info.ai_fmt", "AI: %s"),

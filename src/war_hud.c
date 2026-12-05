@@ -1,6 +1,7 @@
 #include "war_hud.h"
 
 #include "war_font.h"
+#include "war_loc.h"
 
 #include <stdio.h>
 
@@ -439,20 +440,26 @@ static void draw_score_page(SDL_Renderer *renderer, const WarHud *hud,
             }
         }
         snprintf(text, sizeof(text),
-                 "active\n men: \t%d\n bldg:\t%d\ndead\n men: \t%d\n bldg:\t%d\nkilled\n men: \t%d\n bldg:\t%d",
+                 war_loc_get(
+                     "hud.score.page1_fmt",
+                     "active\n men: \t%d\n bldg:\t%d\ndead\n men: \t%d\n bldg:\t%d\nkilled\n men: \t%d\n bldg:\t%d"),
                  active_men, active_bld, (int)sim->dead_men[viewer],
                  (int)sim->dead_buildings[viewer], killed_men, killed_bld);
     } else if (score->page == 2) {
         snprintf(text, sizeof(text),
-                 "gold\n harvested\n %lu\n\nlumber\n harvested\n %lu",
+                 war_loc_get(
+                     "hud.score.page2_fmt",
+                     "gold\n harvested\n %lu\n\nlumber\n harvested\n %lu"),
                  (unsigned long)sim->harvested_gold[viewer],
                  (unsigned long)sim->harvested_lumber[viewer]);
     } else {
         const char *rank = war_score_rank_for(score, hud->race, viewer);
+        const char *obj = war_loc_translate_en(hud->objectives_text);
 
-        snprintf(text, sizeof(text), "score:\n %u\n%s\n\n%s",
+        snprintf(text, sizeof(text),
+                 war_loc_get("hud.score.page3_fmt", "score:\n %u\n%s\n\n%s"),
                  (unsigned)score->player[viewer], rank ? rank : "",
-                 hud->objectives_text);
+                 obj ? obj : "");
     }
     war_draw_score_text_ui_multiline(renderer, text, 6 * HUD_SCALE,
                                      6 * HUD_SCALE, HUD_SCALE, 1, 8, palette,

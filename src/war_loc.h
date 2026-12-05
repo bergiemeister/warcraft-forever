@@ -34,6 +34,7 @@ void war_loc_shutdown(void);
 const char *war_loc_current_language(void);
 size_t war_loc_entry_count(void);
 const char *war_loc_get(const char *key, const char *fallback);
+const char *war_loc_translate_en(const char *en_text);
 const WarLocEntry *war_loc_find(const char *key);
 
 #endif

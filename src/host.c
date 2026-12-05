@@ -892,11 +892,17 @@ static const char *const orc_mission_names[MAX_CAMPAIGN_MISSIONS] = {
 static const char *campaign_mission_name(unsigned int race,
                                          unsigned int mission)
 {
+    char key[32];
+    const char *fallback;
+
     if (mission == 0 || mission > MAX_CAMPAIGN_MISSIONS) {
         return "";
     }
-    return race ? orc_mission_names[mission - 1]
-                : human_mission_names[mission - 1];
+    fallback = race ? orc_mission_names[mission - 1]
+                    : human_mission_names[mission - 1];
+    snprintf(key, sizeof(key), "mission.name.%s.%02u",
+             race ? "orc" : "human", mission);
+    return war_loc_get(key, fallback);
 }
 
 static void build_mission_dialog(WarDialog *dialog, unsigned int race)
@@ -958,7 +964,8 @@ static void build_mission_dialog(WarDialog *dialog, unsigned int race)
         item->y = 112;
         item->result = 0;
         item->code = MISSION_BACK_CODE;
-        item->text = add_dialog_string(data, &used, "BACK");
+        item->text = add_dialog_string(data, &used,
+                                       war_loc_get("ui.common.back", "BACK"));
         item->id = item->code;
         item->hotkey = 'B';
         item->w = 80;
@@ -1236,7 +1243,8 @@ static void build_resolution_dialog(void)
         return;
     }
     option_reset_dialog(&resolution_dialog, data, 1024);
-    option_add_text(&resolution_dialog, data, &used, 160, 12, "RESOLUTION");
+    option_add_text(&resolution_dialog, data, &used, 160, 12,
+                    war_loc_get("ui.options.resolution", "RESOLUTION"));
     for (i = 0; i < OPTION_SIZE_COUNT && i < 8; i++) {
         int column = i < 4 ? 0 : 1;
         int row = i < 4 ? i : i - 4;
@@ -1251,7 +1259,8 @@ static void build_resolution_dialog(void)
                                112);
     }
     option_add_styled_item(&resolution_dialog, data, &used, 133, 104,
-                           OPTION_BACK_CODE, 'B', "BACK", 54);
+                           OPTION_BACK_CODE, 'B',
+                           war_loc_get("ui.common.back", "BACK"), 54);
     resolution_dialog.size = used;
     resolution_ready = 1;
     fprintf(stderr, "resolution menu: selected=%dx%d items=%d\n",
@@ -1272,20 +1281,24 @@ static void build_audio_dialog(void)
         return;
     }
     option_reset_dialog(&audio_dialog, data, 1024);
-    option_add_text(&audio_dialog, data, &used, 160, 12, "AUDIO");
+    option_add_text(&audio_dialog, data, &used, 160, 12,
+                    war_loc_get("ui.options.audio", "AUDIO"));
     for (i = 0; i < 4; i++) {
         int y = 26 + i * 18;
+        char vkey[32];
 
+        snprintf(vkey, sizeof(vkey), "ui.audio.vol_%d", i);
         option_add_item(&audio_dialog, data, &used, 110, y,
                         OPTION_VOLUME_BASE + (uint16_t)i, '1' + i,
                         "", 100);
         option_add_text_type(&audio_dialog, data, &used, 46, y,
-                             option_volume_names[i], 1);
+                             war_loc_get(vkey, option_volume_names[i]), 1);
         snprintf(text, sizeof(text), "%3d", option_volumes[i]);
         option_add_text_type(&audio_dialog, data, &used, 220, y, text, 1);
     }
     option_add_styled_item(&audio_dialog, data, &used, 133, 104,
-                           OPTION_BACK_CODE, 'B', "BACK", 54);
+                           OPTION_BACK_CODE, 'B',
+                           war_loc_get("ui.common.back", "BACK"), 54);
     audio_dialog.size = used;
     audio_ready = 1;
     fprintf(stderr, "audio menu: master=%d music=%d sounds=%d voice=%d items=%d\n",
@@ -1417,9 +1430,12 @@ static void build_keys_dialog(void)
     option_add_text(&keys_dialog, data, &used, 160, 12,
                     war_loc_get("ui.options.keybindings", "KEYBINDINGS"));
     for (i = 0; i < 4; i++) {
+        char kkey[32];
+
+        snprintf(kkey, sizeof(kkey), "ui.keys.row_%d", i);
         option_add_styled_item(&keys_dialog, data, &used, 44, 24 + i * 18,
                                OPTION_KEYS_ROW_CODE + (uint16_t)i, '1' + i,
-                               option_key_rows[i], 112);
+                               war_loc_get(kkey, option_key_rows[i]), 112);
         option_add_text(&keys_dialog, data, &used, 176, 27 + i * 18,
                         war_loc_get("ui.options.not_assigned", "NOT ASSIGNED"));
     }
@@ -1531,7 +1547,8 @@ static void build_game_resolution_dialog(void)
         return;
     }
     option_reset_dialog(&game_resolution_dialog, data, 1024);
-    option_add_text(&game_resolution_dialog, data, &used, 76, 7, "RESOLUTION");
+    option_add_text(&game_resolution_dialog, data, &used, 76, 7,
+                    war_loc_get("ui.options.resolution", "RESOLUTION"));
     for (i = 0; i < OPTION_SIZE_COUNT && i < 8; i++) {
         int column = i < 4 ? 0 : 1;
         int row = i < 4 ? i : i - 4;
@@ -1545,7 +1562,8 @@ static void build_game_resolution_dialog(void)
             .text_scale = 125;
     }
     option_add_game_item(&game_resolution_dialog, data, &used, 49, 113,
-                         OPTION_BACK_CODE, 'B', "BACK", 54);
+                         OPTION_BACK_CODE, 'B',
+                         war_loc_get("ui.common.back", "BACK"), 54);
     game_resolution_dialog.size = used;
     prepare_game_options_dialog(&game_resolution_dialog);
     game_resolution_ready = 1;
@@ -1567,22 +1585,26 @@ static void build_game_audio_dialog(void)
         return;
     }
     option_reset_dialog(&game_audio_dialog, data, 1024);
-    option_add_text(&game_audio_dialog, data, &used, 76, 7, "AUDIO");
+    option_add_text(&game_audio_dialog, data, &used, 76, 7,
+                    war_loc_get("ui.options.audio", "AUDIO"));
     option_add_text(&game_audio_dialog, data, &used, 76, 23,
-                    "DRAG / RMB / ARROWS");
+                    war_loc_get("ui.audio.hint", "DRAG / RMB / ARROWS"));
     for (i = 0; i < 4; i++) {
         int y = 37 + i * 18;
+        char vkey[32];
 
+        snprintf(vkey, sizeof(vkey), "ui.audio.vol_%d", i);
         option_add_item(&game_audio_dialog, data, &used, 50, y,
                         OPTION_VOLUME_BASE + (uint16_t)i, '1' + i, "", 52);
         option_add_text_type(&game_audio_dialog, data, &used, 10, y,
-                             option_volume_names[i], 1);
+                             war_loc_get(vkey, option_volume_names[i]), 1);
         snprintf(text, sizeof(text), "%3d", option_volumes[i]);
         option_add_text_type(&game_audio_dialog, data, &used, 116, y,
                              text, 1);
     }
     option_add_game_item(&game_audio_dialog, data, &used, 49, 113,
-                         OPTION_BACK_CODE, 'B', "BACK", 54);
+                         OPTION_BACK_CODE, 'B',
+                         war_loc_get("ui.common.back", "BACK"), 54);
     game_audio_dialog.size = used;
     prepare_game_options_dialog(&game_audio_dialog);
     game_audio_ready = 1;
@@ -1637,12 +1659,14 @@ static void build_game_gameplay_options_dialog(void)
     }
     option_reset_dialog(&game_gameplay_options_dialog, data, 1024);
     option_add_text(&game_gameplay_options_dialog, data, &used, 76, 7,
-                    "GAMEPLAY");
-    snprintf(text, sizeof(text), "GAME: %s",
+                    war_loc_get("ui.options.gameplay", "GAMEPLAY"));
+    snprintf(text, sizeof(text),
+             war_loc_get("ui.options.game_short_fmt", "GAME: %s"),
              option_gameplay_new ? "NEW" : "CLASSIC");
     option_add_game_item(&game_gameplay_options_dialog, data, &used, 20, 20,
                          OPTION_GAMEPLAY_MODE_CODE, 'G', text, 112);
-    snprintf(text, sizeof(text), "DIFF: %s",
+    snprintf(text, sizeof(text),
+             war_loc_get("ui.options.diff_short_fmt", "DIFF: %s"),
              war_ai_difficulty_name((uint8_t)option_difficulty));
     option_add_game_item(&game_gameplay_options_dialog, data, &used, 20, 37,
                          OPTION_DIFFICULTY_CODE, 'D', text, 112);
@@ -1650,13 +1674,15 @@ static void build_game_gameplay_options_dialog(void)
     option_add_game_item(&game_gameplay_options_dialog, data, &used, 20, 54,
                          OPTION_POP_LIMIT_CODE, 'P', text, 112);
     format_speed_label(option_speed, speed_buf, sizeof(speed_buf));
-    snprintf(text, sizeof(text), "SPEED: %s", speed_buf);
+    snprintf(text, sizeof(text),
+             war_loc_get("ui.options.speed_fmt", "SPEED: %s"), speed_buf);
     option_add_text_type(&game_gameplay_options_dialog, data, &used, 76, 73,
                          text, 5);
     option_add_item(&game_gameplay_options_dialog, data, &used, 20, 86,
                     OPTION_SPEED_CODE, 'S', "", 112);
     option_add_game_item(&game_gameplay_options_dialog, data, &used, 49, 113,
-                         OPTION_BACK_CODE, 'B', "BACK", 54);
+                         OPTION_BACK_CODE, 'B',
+                         war_loc_get("ui.common.back", "BACK"), 54);
     game_gameplay_options_dialog.size = used;
     prepare_game_options_dialog(&game_gameplay_options_dialog);
     game_gameplay_options_ready = 1;
@@ -1716,10 +1742,13 @@ static void build_game_keys_dialog(void)
     option_add_text(&game_keys_dialog, data, &used, 76, 23,
                     war_loc_get("ui.options.not_assigned", "NOT ASSIGNED"));
     for (i = 0; i < 4; i++) {
+        char kkey[32];
+
+        snprintf(kkey, sizeof(kkey), "ui.keys.row_%d", i);
         option_add_game_item(&game_keys_dialog, data, &used, 21,
                              28 + i * 17,
                              OPTION_KEYS_ROW_CODE + (uint16_t)i, '1' + i,
-                             option_key_rows[i], 112);
+                             war_loc_get(kkey, option_key_rows[i]), 112);
     }
     option_add_game_item(&game_keys_dialog, data, &used, 49, 113,
                          OPTION_BACK_CODE, 'B',
@@ -2916,6 +2945,17 @@ static int start_campaign_briefing(const char *data_dir,
         briefing_text[i] = '\0';
     }
     free(text);
+    {
+        char bkey[32];
+        const char *loc_brief;
+
+        snprintf(bkey, sizeof(bkey), "briefing.%s.%02u",
+                 orc ? "orc" : "human", level + 1u);
+        loc_brief = war_loc_get(bkey, briefing_text);
+        if (loc_brief && loc_brief != briefing_text && loc_brief[0]) {
+            snprintf(briefing_text, sizeof(briefing_text), "%s", loc_brief);
+        }
+    }
 
     backdrop_id = orc ? 0x1a8u : 0x1a7u;
     if (!war_bitmap_load(&briefing_backdrop, war, war_size, backdrop_id)) {
@@ -3014,8 +3054,9 @@ static int build_mission_objectives_dialog(const unsigned char *war,
     int own_bld = 0;
     int mines = 0;
     WarScenarioUnits units;
-    const char *terrain_name = "FOREST";
-    const char *goal_summary = "GOAL: DESTROY ALL ENEMIES";
+    const char *terrain_name = war_loc_get("ui.terrain.forest_upper", "FOREST");
+    const char *goal_summary = war_loc_get("ui.obj.goal_destroy",
+                                           "GOAL: DESTROY ALL ENEMIES");
     char title[64];
     char obj_joined[160];
     char line[128];
@@ -3046,18 +3087,22 @@ static int build_mission_objectives_dialog(const unsigned char *war,
         tileset = host_rd16(scen_data + 0xd6);
     }
     if (tileset == 0xc3u) {
-        terrain_name = "SWAMP";
+        terrain_name = war_loc_get("ui.terrain.swamp_upper", "SWAMP");
     } else if (tileset == 0xc6u) {
-        terrain_name = "DUNGEON";
+        terrain_name = war_loc_get("ui.terrain.dungeon_upper", "DUNGEON");
     }
     if (objectives & 0x01u) {
-        goal_summary = "@1GOAL: BUILD 2 TOWN HALLS & 6+ FOOD@2";
+        goal_summary = war_loc_get("ui.obj.goal_build",
+                                   "@1GOAL: BUILD 2 TOWN HALLS & 6+ FOOD@2");
     } else if (objectives & 0x10u) {
-        goal_summary = "@1GOAL: DESTROY ARMY, LEAVE 1 BLDG@2";
+        goal_summary = war_loc_get("ui.obj.goal_leave1",
+                                   "@1GOAL: DESTROY ARMY, LEAVE 1 BLDG@2");
     } else if (objectives & 0x04u) {
-        goal_summary = "@1GOAL: RESCUE & REACH EXIT@2";
+        goal_summary = war_loc_get("ui.obj.goal_rescue",
+                                   "@1GOAL: RESCUE & REACH EXIT@2");
     } else {
-        goal_summary = "@1GOAL: DESTROY ALL ENEMIES@2";
+        goal_summary = war_loc_get("ui.obj.goal_all",
+                                   "@1GOAL: DESTROY ALL ENEMIES@2");
     }
 
     memset(&units, 0, sizeof(units));
@@ -3079,17 +3124,20 @@ static int build_mission_objectives_dialog(const unsigned char *war,
 
     option_reset_dialog(&mission_objectives_dialog, buf, 2048);
     snprintf(title, sizeof(title), "@1%s %02u: %s@2",
-             race ? "ORC" : "HUMAN", level,
-             campaign_mission_name(race, level));
+             race ? war_loc_get("hud.faction.orc", "ORC")
+                  : war_loc_get("hud.faction.human", "HUMAN"),
+             level, campaign_mission_name(race, level));
     option_add_text(&mission_objectives_dialog, buf, &used, 160, -48, title);
     option_add_text(&mission_objectives_dialog, buf, &used, 160, 10,
-                    "@1MISSION OBJECTIVES@2");
+                    war_loc_get("ui.obj.title", "@1MISSION OBJECTIVES@2"));
 
     {
         uint16_t obj_off = host_rd16(scen_data + 0x94);
         size_t pos = obj_off;
         size_t out = 0;
         int need_space = 0;
+        char okey[32];
+        const char *loc_obj = NULL;
 
         while (obj_off > 0 && pos < scen_size && scen_data[pos] != '\0' &&
                out + 2 < sizeof(obj_joined)) {
@@ -3110,27 +3158,38 @@ static int build_mission_objectives_dialog(const unsigned char *war,
             }
         }
         obj_joined[out] = '\0';
-        if (obj_joined[0] != '\0') {
+        snprintf(okey, sizeof(okey), "obj.summary.%s.%02u",
+                 race ? "orc" : "human", level);
+        loc_obj = war_loc_get(okey, obj_joined);
+        if (loc_obj && loc_obj[0] != '\0') {
             option_add_text_type(&mission_objectives_dialog, buf, &used, 160,
-                                 26, obj_joined, 5);
+                                 26, loc_obj, 5);
         }
     }
     option_add_text_type(&mission_objectives_dialog, buf, &used, 160, 38,
                          goal_summary, 5);
 
-    snprintf(line, sizeof(line), "TERRAIN: %s   GOLD: %u   LUMBER: %u",
+    snprintf(line, sizeof(line),
+             war_loc_get("ui.obj.terrain_fmt",
+                         "TERRAIN: %s   GOLD: %u   LUMBER: %u"),
              terrain_name, (unsigned)gold, (unsigned)lumber);
     option_add_text_type(&mission_objectives_dialog, buf, &used, 160, 56,
                          line, 5);
-    snprintf(line, sizeof(line), "FORCES: %d UNITS, %d BLDG   MINES: %d",
+    snprintf(line, sizeof(line),
+             war_loc_get("ui.obj.forces_fmt",
+                         "FORCES: %d UNITS, %d BLDG   MINES: %d"),
              own_units, own_bld, mines);
     option_add_text_type(&mission_objectives_dialog, buf, &used, 160, 68,
                          line, 5);
     option_add_text_type(&mission_objectives_dialog, buf, &used, 160, 84,
-                         "INGAME: F8 GOALS   F1 HELP", 5);
+                         war_loc_get("ui.obj.ingame_hint",
+                                     "INGAME: F8 GOALS   F1 HELP"),
+                         5);
 
     option_add_item(&mission_objectives_dialog, buf, &used, 40, 104,
-                    MISSION_OBJ_START_CODE, 'S', "@1S@2tart Mission", 112);
+                    MISSION_OBJ_START_CODE, 'S',
+                    war_loc_get("ui.obj.start_mission", "@1S@2tart Mission"),
+                    112);
     if (mission_objectives_dialog.count >= 1) {
         WarDialogItem *it = &mission_objectives_dialog.items[0];
         it->art = 0xf1u;
@@ -3140,7 +3199,8 @@ static int build_mission_objectives_dialog(const unsigned char *war,
         it->text_scale = 0;
     }
     option_add_item(&mission_objectives_dialog, buf, &used, 168, 104,
-                    MISSION_OBJ_BACK_CODE, 'B', "@1B@2ack", 112);
+                    MISSION_OBJ_BACK_CODE, 'B',
+                    war_loc_get("ui.obj.back", "@1B@2ack"), 112);
     if (mission_objectives_dialog.count >= 2) {
         WarDialogItem *it = &mission_objectives_dialog.items[1];
         it->art = 0xf1u;
@@ -3182,19 +3242,32 @@ static void custom_add_art_button(WarDialog *dialog, unsigned char *data,
 static const char *custom_map_entry_name(uint8_t group, uint8_t index,
                                          char *buf, size_t cap)
 {
+    static const char *const random_keys[5] = {
+        "ui.custom.map_random_town", "ui.custom.map_random_map",
+        "ui.custom.map_forest", "ui.custom.map_swamp",
+        "ui.custom.map_dungeon"
+    };
     static const char *const random_names[5] = {
         "Random Town", "Random Map", "Forest", "Swamp", "Dungeon"
     };
 
     if (group == 0) {
-        snprintf(buf, cap, "Forest %u", (unsigned)(index % 7u) + 1u);
+        snprintf(buf, cap, "%s %u",
+                 war_loc_get("ui.custom.map_forest", "Forest"),
+                 (unsigned)(index % 7u) + 1u);
     } else if (group == 1) {
-        snprintf(buf, cap, "Swamp %u", (unsigned)(index % 7u) + 1u);
+        snprintf(buf, cap, "%s %u",
+                 war_loc_get("ui.custom.map_swamp", "Swamp"),
+                 (unsigned)(index % 7u) + 1u);
     } else if (group == 2) {
-        snprintf(buf, cap, "Dungeon %u", (unsigned)(index % 7u) + 1u);
+        snprintf(buf, cap, "%s %u",
+                 war_loc_get("ui.custom.map_dungeon", "Dungeon"),
+                 (unsigned)(index % 7u) + 1u);
     } else {
+        uint8_t ri = index < 5u ? index : 0u;
+
         snprintf(buf, cap, "%s",
-                 random_names[index < 5u ? index : 0u]);
+                 war_loc_get(random_keys[ri], random_names[ri]));
     }
     return buf;
 }
@@ -3233,36 +3306,49 @@ static void build_custom_game_dialog(void)
     custom_config.difficulty = (uint8_t)option_difficulty;
     option_reset_dialog(&custom_game_dialog, data, 1024);
     option_add_text(&custom_game_dialog, data, &used, 160, 10,
-                    "Customize Your Game");
-    snprintf(line1, sizeof(line1), "YOU: %s   ENEMY: %s   ARMY: %d",
-             custom_config.player_race ? "ORC" : "HUMAN",
-             custom_config.enemy_race ? "ORC" : "HUMAN",
+                    war_loc_get("ui.custom.title", "Customize Your Game"));
+    snprintf(line1, sizeof(line1),
+             war_loc_get("ui.custom.summary_fmt",
+                         "YOU: %s   ENEMY: %s   ARMY: %d"),
+             custom_config.player_race
+                 ? war_loc_get("hud.faction.orc", "ORC")
+                 : war_loc_get("hud.faction.human", "HUMAN"),
+             custom_config.enemy_race
+                 ? war_loc_get("hud.faction.orc", "ORC")
+                 : war_loc_get("hud.faction.human", "HUMAN"),
              custom_army_total(custom_config.army));
     option_add_text_type(&custom_game_dialog, data, &used, 160, 23, line1, 5);
 
     custom_add_art_button(&custom_game_dialog, data, &used, 104, 34,
-                          CUSTOM_GAME_RACE_CODE, 'R', "Set @1R@2ace", 112,
-                          0xf1u, 0xf2u);
+                          CUSTOM_GAME_RACE_CODE, 'R',
+                          war_loc_get("ui.custom.set_race", "Set @1R@2ace"),
+                          112, 0xf1u, 0xf2u);
     custom_add_art_button(&custom_game_dialog, data, &used, 104, 52,
-                          CUSTOM_GAME_ARMY_CODE, 'A', "Set @1A@2rmy", 112,
-                          0xf1u, 0xf2u);
+                          CUSTOM_GAME_ARMY_CODE, 'A',
+                          war_loc_get("ui.custom.set_army", "Set @1A@2rmy"),
+                          112, 0xf1u, 0xf2u);
     custom_add_art_button(&custom_game_dialog, data, &used, 104, 70,
-                          CUSTOM_GAME_MAP_CODE, 'M', "Set @1M@2ap", 112,
-                          0xf1u, 0xf2u);
+                          CUSTOM_GAME_MAP_CODE, 'M',
+                          war_loc_get("ui.custom.set_map", "Set @1M@2ap"),
+                          112, 0xf1u, 0xf2u);
 
     custom_map_entry_name(custom_config.map_group, custom_config.map_index,
                           map_name, sizeof(map_name));
     for (size_t k = 0; map_name[k]; k++) {
         map_name[k] = (char)toupper((unsigned char)map_name[k]);
     }
-    snprintf(line2, sizeof(line2), "MAP: %s   AI: %s",
+    snprintf(line2, sizeof(line2),
+             war_loc_get("ui.custom.map_ai_fmt", "MAP: %s   AI: %s"),
              map_name, war_ai_difficulty_name(custom_config.difficulty));
     option_add_text_type(&custom_game_dialog, data, &used, 160, 90, line2, 5);
 
     custom_add_art_button(&custom_game_dialog, data, &used, 85, 103,
-                          CUSTOM_OK_CODE, 'O', "@1O@2k", 54, 0xf3u, 0xf4u);
+                          CUSTOM_OK_CODE, 'O',
+                          war_loc_get("ui.common.ok", "@1O@2k"), 54,
+                          0xf3u, 0xf4u);
     custom_add_art_button(&custom_game_dialog, data, &used, 178, 103,
-                          CUSTOM_CANCEL_CODE, 'C', "@1C@2ancel", 54,
+                          CUSTOM_CANCEL_CODE, 'C',
+                          war_loc_get("ui.common.cancel", "@1C@2ancel"), 54,
                           0xf3u, 0xf4u);
     custom_game_dialog.size = used;
     custom_game_ready = 1;
@@ -3288,25 +3374,32 @@ static void build_custom_race_dialog(void)
     }
     option_reset_dialog(&custom_race_dialog, data, 1024);
     option_add_text(&custom_race_dialog, data, &used, 160, 10,
-                    "Set Player Races");
+                    war_loc_get("ui.custom.race_title", "Set Player Races"));
     option_add_text_type(&custom_race_dialog, data, &used, 138, 39,
-                         "@1Y@2our Race:", 2);
+                         war_loc_get("ui.custom.your_race", "@1Y@2our Race:"),
+                         2);
     option_add_text_type(&custom_race_dialog, data, &used, 138, 58,
-                         "@1E@2nemy Race:", 2);
+                         war_loc_get("ui.custom.enemy_race", "@1E@2nemy Race:"),
+                         2);
     option_add_text_type(&custom_race_dialog, data, &used, 138, 77,
-                         "@1D@2ifficulty:", 2);
+                         war_loc_get("ui.custom.difficulty", "@1D@2ifficulty:"),
+                         2);
 
     custom_add_art_button(&custom_race_dialog, data, &used, 143, 35,
                           CUSTOM_RACE_PLAYER_PREV, 0, "", 15, 0xf6u, 0xf7u);
     option_add_text(&custom_race_dialog, data, &used, 188, 39,
-                    custom_temp_player_race ? "Orc" : "Human");
+                    custom_temp_player_race
+                        ? war_loc_get("ui.race.orc", "Orc")
+                        : war_loc_get("ui.race.human", "Human"));
     custom_add_art_button(&custom_race_dialog, data, &used, 218, 35,
                           CUSTOM_RACE_PLAYER_NEXT, 'Y', "", 15, 0xf8u, 0xf9u);
 
     custom_add_art_button(&custom_race_dialog, data, &used, 143, 54,
                           CUSTOM_RACE_ENEMY_PREV, 0, "", 15, 0xf6u, 0xf7u);
     option_add_text(&custom_race_dialog, data, &used, 188, 58,
-                    custom_temp_enemy_race ? "Orc" : "Human");
+                    custom_temp_enemy_race
+                        ? war_loc_get("ui.race.orc", "Orc")
+                        : war_loc_get("ui.race.human", "Human"));
     custom_add_art_button(&custom_race_dialog, data, &used, 218, 54,
                           CUSTOM_RACE_ENEMY_NEXT, 'E', "", 15, 0xf8u, 0xf9u);
 
@@ -3318,9 +3411,12 @@ static void build_custom_race_dialog(void)
                           CUSTOM_RACE_DIFF_NEXT, 'D', "", 15, 0xf8u, 0xf9u);
 
     custom_add_art_button(&custom_race_dialog, data, &used, 85, 103,
-                          CUSTOM_OK_CODE, 'O', "@1O@2k", 54, 0xf3u, 0xf4u);
+                          CUSTOM_OK_CODE, 'O',
+                          war_loc_get("ui.common.ok", "@1O@2k"), 54,
+                          0xf3u, 0xf4u);
     custom_add_art_button(&custom_race_dialog, data, &used, 178, 103,
-                          CUSTOM_CANCEL_CODE, 'C', "@1C@2ancel", 54,
+                          CUSTOM_CANCEL_CODE, 'C',
+                          war_loc_get("ui.common.cancel", "@1C@2ancel"), 54,
                           0xf3u, 0xf4u);
     custom_race_dialog.size = used;
     custom_race_ready = 1;
@@ -3351,20 +3447,30 @@ static void build_custom_army_dialog(void)
         return;
     }
     option_reset_dialog(&custom_army_dialog, data, 1536);
-    option_add_text(&custom_army_dialog, data, &used, 210, 20, "Set");
-    option_add_text(&custom_army_dialog, data, &used, 210, 30, "Army");
+    option_add_text(&custom_army_dialog, data, &used, 210, 20,
+                    war_loc_get("ui.custom.army_set", "Set"));
+    option_add_text(&custom_army_dialog, data, &used, 210, 30,
+                    war_loc_get("ui.custom.army_word", "Army"));
 
     for (row = 0; row < 7; row++) {
         int y = 7 + row * 17;
         uint8_t val = custom_temp_army[row];
+        char akey[32];
 
+        snprintf(akey, sizeof(akey), "ui.custom.army_%s_%d",
+                 (custom_sub_for_lan ? lan_config.race[0]
+                                     : custom_config.player_race)
+                     ? "orc"
+                     : "human",
+                 row);
         option_add_text_type(&custom_army_dialog, data, &used, 122, y + 4,
-                             labels[row], 2);
+                             war_loc_get(akey, labels[row]), 2);
         custom_add_art_button(&custom_army_dialog, data, &used, 126, y,
                               (uint16_t)(CUSTOM_ARMY_DEC_BASE + row), 0, "",
                               15, 0xf6u, 0xf7u);
         if (val == 0) {
-            snprintf(text, sizeof(text), "Off");
+            snprintf(text, sizeof(text), "%s",
+                     war_loc_get("ui.custom.off", "Off"));
         } else {
             snprintf(text, sizeof(text), "%u", (unsigned)(val - 1u));
         }
@@ -3375,16 +3481,22 @@ static void build_custom_army_dialog(void)
     }
 
     custom_add_art_button(&custom_army_dialog, data, &used, 183, 48,
-                          CUSTOM_OK_CODE, 'O', "@1O@2k", 54, 0xf3u, 0xf4u);
-    custom_add_art_button(&custom_army_dialog, data, &used, 183, 68,
-                          CUSTOM_CANCEL_CODE, 'C', "@1C@2ancel", 54,
+                          CUSTOM_OK_CODE, 'O',
+                          war_loc_get("ui.common.ok", "@1O@2k"), 54,
                           0xf3u, 0xf4u);
-    snprintf(text, sizeof(text), "Total: %d",
+    custom_add_art_button(&custom_army_dialog, data, &used, 183, 68,
+                          CUSTOM_CANCEL_CODE, 'C',
+                          war_loc_get("ui.common.cancel", "@1C@2ancel"), 54,
+                          0xf3u, 0xf4u);
+    snprintf(text, sizeof(text),
+             war_loc_get("ui.custom.total_fmt", "Total: %d"),
              custom_army_total(custom_temp_army));
     option_add_text(&custom_army_dialog, data, &used, 210, 92, text);
     if (custom_army_zero_warn) {
         option_add_text_type(&custom_army_dialog, data, &used, 210, 108,
-                             "@1TOTAL IS ZERO!@2", 5);
+                             war_loc_get("ui.custom.total_zero",
+                                         "@1TOTAL IS ZERO!@2"),
+                             5);
     }
     custom_army_dialog.size = used;
     custom_army_ready = 1;
@@ -3392,13 +3504,21 @@ static void build_custom_army_dialog(void)
 
 static void build_custom_map_dialog(void)
 {
+    static const char *const cat_keys[4] = {
+        "ui.custom.cat_forest", "ui.custom.cat_swamp",
+        "ui.custom.cat_dungeon", "ui.custom.cat_random"
+    };
+    static const char *const cat_act_keys[4] = {
+        "ui.custom.cat_forest_act", "ui.custom.cat_swamp_act",
+        "ui.custom.cat_dungeon_act", "ui.custom.cat_random_act"
+    };
     static const char *const cat_labels[4] = {
         "@1F@2orest", "@1S@2wamp", "@1D@2ungeon", "@1R@2andom"
     };
     static const char *const cat_active_labels[4] = {
         "@1Forest@2", "@1Swamp@2", "@1Dungeon@2", "@1Random@2"
     };
-    static const int cat_keys[4] = {'F', 'S', 'D', 'R'};
+    static const int cat_keys_hk[4] = {'F', 'S', 'D', 'R'};
     unsigned char *data = (unsigned char *)malloc(1024);
     size_t used = 0;
     int i;
@@ -3409,20 +3529,26 @@ static void build_custom_map_dialog(void)
         return;
     }
     option_reset_dialog(&custom_map_dialog, data, 1024);
-    option_add_text(&custom_map_dialog, data, &used, 160, 10, "Set Map");
+    option_add_text(&custom_map_dialog, data, &used, 160, 10,
+                    war_loc_get("ui.custom.map_title", "Set Map"));
     for (i = 0; i < 4; i++) {
         int active = (int)custom_temp_map_group == i;
 
         custom_add_art_button(&custom_map_dialog, data, &used, 85, 24 + i * 20,
                               (uint16_t)(CUSTOM_MAP_CAT_BASE + i),
-                              cat_keys[i],
-                              active ? cat_active_labels[i] : cat_labels[i],
+                              cat_keys_hk[i],
+                              active ? war_loc_get(cat_act_keys[i],
+                                                   cat_active_labels[i])
+                                     : war_loc_get(cat_keys[i], cat_labels[i]),
                               54, 0xf3u, 0xf4u);
     }
     custom_add_art_button(&custom_map_dialog, data, &used, 85, 103,
-                          CUSTOM_OK_CODE, 'O', "@1O@2k", 54, 0xf3u, 0xf4u);
+                          CUSTOM_OK_CODE, 'O',
+                          war_loc_get("ui.common.ok", "@1O@2k"), 54,
+                          0xf3u, 0xf4u);
     custom_add_art_button(&custom_map_dialog, data, &used, 178, 103,
-                          CUSTOM_CANCEL_CODE, 'C', "@1C@2ancel", 54,
+                          CUSTOM_CANCEL_CODE, 'C',
+                          war_loc_get("ui.common.cancel", "@1C@2ancel"), 54,
                           0xf3u, 0xf4u);
     custom_map_dialog.size = used;
     custom_map_ready = 1;
@@ -3641,39 +3767,51 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
         return;
     }
     option_reset_dialog(dialog, data, 1280);
-    option_add_text(dialog, data, &used, 160, 10, "Co-op Campaign");
+    option_add_text(dialog, data, &used, 160, 10,
+                    war_loc_get("ui.coop.title", "Co-op Campaign"));
     if (coop_role == COOP_ROLE_HOST) {
         snprintf(line, sizeof(line),
-                 "P1(HOST): GREEN   P2(JOIN): CYAN   LAN IP: %s",
+                 war_loc_get("ui.coop.host_hdr_fmt",
+                             "P1(HOST): GREEN   P2(JOIN): CYAN   LAN IP: %s"),
                  coop_local_ip);
     } else {
         snprintf(line, sizeof(line),
-                 "P1(HOST): GREEN   P2(JOIN): CYAN   PORT: %u",
+                 war_loc_get("ui.coop.join_hdr_fmt",
+                             "P1(HOST): GREEN   P2(JOIN): CYAN   PORT: %u"),
                  coop_port_from_env());
     }
     option_add_text_type(dialog, data, &used, 160, 22, line, 5);
 
     custom_add_art_button(dialog, data, &used, 40, 33, COOP_CODE_ROLE_HOST, 'H',
-                          coop_role == COOP_ROLE_HOST ? "@1Host Game@2"
-                                                      : "@1H@2ost Game",
+                          coop_role == COOP_ROLE_HOST
+                              ? war_loc_get("ui.mp_lobby.host_active",
+                                            "@1Host Game@2")
+                              : war_loc_get("ui.mp_lobby.host", "@1H@2ost Game"),
                           112, 0xf1u, 0xf2u);
     custom_add_art_button(dialog, data, &used, 168, 33, COOP_CODE_ROLE_JOIN, 'J',
-                          coop_role == COOP_ROLE_JOIN ? "@1Join Game@2"
-                                                      : "@1J@2oin Game",
+                          coop_role == COOP_ROLE_JOIN
+                              ? war_loc_get("ui.mp_lobby.join_active",
+                                            "@1Join Game@2")
+                              : war_loc_get("ui.mp_lobby.join", "@1J@2oin Game"),
                           112, 0xf1u, 0xf2u);
 
     if (coop_role == COOP_ROLE_HOST) {
-        const char *primary_label = "@1S@2tart Host";
+        const char *primary_label =
+            war_loc_get("ui.mp_lobby.start_host", "@1S@2tart Host");
 
-        option_add_text_type(dialog, data, &used, 80, 56, "Campaign:", 2);
+        option_add_text_type(dialog, data, &used, 80, 56,
+                             war_loc_get("ui.coop.campaign_lbl", "Campaign:"),
+                             2);
         custom_add_art_button(dialog, data, &used, 84, 52, COOP_CODE_RACE_PREV,
                               0, "", 15, 0xf6u, 0xf7u);
         option_add_text(dialog, data, &used, 124, 56,
-                        coop_race ? "Orc" : "Human");
+                        coop_race ? war_loc_get("ui.race.orc", "Orc")
+                                  : war_loc_get("ui.race.human", "Human"));
         custom_add_art_button(dialog, data, &used, 150, 52, COOP_CODE_RACE_NEXT,
                               'R', "", 15, 0xf8u, 0xf9u);
 
-        option_add_text_type(dialog, data, &used, 204, 56, "AI:", 2);
+        option_add_text_type(dialog, data, &used, 204, 56,
+                             war_loc_get("ui.coop.ai_lbl", "AI:"), 2);
         custom_add_art_button(dialog, data, &used, 208, 52, COOP_CODE_DIFF_PREV,
                               0, "", 15, 0xf6u, 0xf7u);
         option_add_text(dialog, data, &used, 250, 56,
@@ -3681,7 +3819,8 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
         custom_add_art_button(dialog, data, &used, 278, 52, COOP_CODE_DIFF_NEXT,
                               'D', "", 15, 0xf8u, 0xf9u);
 
-        option_add_text_type(dialog, data, &used, 80, 75, "Mission:", 2);
+        option_add_text_type(dialog, data, &used, 80, 75,
+                             war_loc_get("ui.coop.mission_lbl", "Mission:"), 2);
         custom_add_art_button(dialog, data, &used, 84, 71,
                               COOP_CODE_MISSION_PREV, 0, "", 15, 0xf6u, 0xf7u);
         snprintf(line, sizeof(line), "%02u %s", coop_mission,
@@ -3691,31 +3830,39 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
                               COOP_CODE_MISSION_NEXT, 'M', "", 15, 0xf8u,
                               0xf9u);
 
-        option_add_text_type(dialog, data, &used, 160, 92, coop_status_text, 5);
+        option_add_text_type(dialog, data, &used, 160, 92,
+                             war_loc_translate_en(coop_status_text), 5);
         if (coop_hosting) {
-            primary_label = coop_peer_connected ? "@1S@2tart Mission"
-                                                : "Stop Host";
+            primary_label = coop_peer_connected
+                                ? war_loc_get("ui.coop.start_mission",
+                                              "@1S@2tart Mission")
+                                : war_loc_get("ui.mp_lobby.stop_host",
+                                              "Stop Host");
         }
         if (coop_hosting && coop_peer_connected) {
             custom_add_art_button(dialog, data, &used, 38, 104,
                                   COOP_CODE_PRIMARY, 'S', primary_label, 112,
                                   0xf1u, 0xf2u);
             custom_add_art_button(dialog, data, &used, 156, 104,
-                                  COOP_CODE_LOAD, 'L', "@1L@2oad", 54, 0xf3u,
-                                  0xf4u);
+                                  COOP_CODE_LOAD, 'L',
+                                  war_loc_get("ui.mp_lobby.load", "@1L@2oad"),
+                                  54, 0xf3u, 0xf4u);
             custom_add_art_button(dialog, data, &used, 242, 104,
-                                  COOP_CODE_BACK, 'B', "@1B@2ack", 54, 0xf3u,
-                                  0xf4u);
+                                  COOP_CODE_BACK, 'B',
+                                  war_loc_get("ui.obj.back", "@1B@2ack"),
+                                  54, 0xf3u, 0xf4u);
         } else {
             custom_add_art_button(dialog, data, &used, 40, 104,
                                   COOP_CODE_PRIMARY, 'S', primary_label, 112,
                                   0xf1u, 0xf2u);
             custom_add_art_button(dialog, data, &used, 168, 104,
-                                  COOP_CODE_BACK, 'B', "@1B@2ack", 112, 0xf1u,
-                                  0xf2u);
+                                  COOP_CODE_BACK, 'B',
+                                  war_loc_get("ui.obj.back", "@1B@2ack"),
+                                  112, 0xf1u, 0xf2u);
         }
     } else {
-        const char *join_label = "@1C@2onnect";
+        const char *join_label =
+            war_loc_get("ui.mp_lobby.connect", "@1C@2onnect");
 
         option_add_text_type(dialog, data, &used, 68, 58, "IP:", 2);
         snprintf(line, sizeof(line), "%s%s", coop_join_ip,
@@ -3723,16 +3870,25 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
         custom_add_art_button(dialog, data, &used, 74, 54, COOP_CODE_IP_EDIT, 0,
                               line, 112, 0xf1u, 0xf2u);
         custom_add_art_button(dialog, data, &used, 194, 54, COOP_CODE_SCAN_LAN,
-                              'L', "@1L@2AN Scan", 112, 0xf1u, 0xf2u);
-        option_add_text_type(dialog, data, &used, 160, 75, coop_scan_text, 5);
-        option_add_text_type(dialog, data, &used, 160, 90, coop_status_text, 5);
+                              'L',
+                              war_loc_get("ui.mp_lobby.lan_scan",
+                                          "@1L@2AN Scan"),
+                              112, 0xf1u, 0xf2u);
+        option_add_text_type(dialog, data, &used, 160, 75,
+                             war_loc_translate_en(coop_scan_text), 5);
+        option_add_text_type(dialog, data, &used, 160, 90,
+                             war_loc_translate_en(coop_status_text), 5);
         if (coop_joining) {
-            join_label = coop_peer_connected ? "Connected" : "Cancel Join";
+            join_label = coop_peer_connected
+                             ? war_loc_get("ui.mp_lobby.connected", "Connected")
+                             : war_loc_get("ui.mp_lobby.cancel_join",
+                                           "Cancel Join");
         }
         custom_add_art_button(dialog, data, &used, 40, 104, COOP_CODE_PRIMARY,
                               'C', join_label, 112, 0xf1u, 0xf2u);
         custom_add_art_button(dialog, data, &used, 168, 104, COOP_CODE_BACK, 'B',
-                              "@1B@2ack", 112, 0xf1u, 0xf2u);
+                              war_loc_get("ui.obj.back", "@1B@2ack"), 112,
+                              0xf1u, 0xf2u);
     }
     dialog->size = used;
     if (ready) {
@@ -3817,7 +3973,8 @@ static void coop_begin_host(WarNet *net, int *net_ready, WarDialog *lobby,
     *net_ready = war_net_init(net, WAR_NET_MODE_HOST, NULL, port, port);
     if (!*net_ready) {
         snprintf(coop_status_text, sizeof(coop_status_text),
-                 "HOST PORT %u BUSY", port);
+                 war_loc_get("ui.coop.port_busy_fmt", "HOST PORT %u BUSY"),
+                 port);
         build_coop_lobby_dialog(lobby, lobby_ready);
         return;
     }
@@ -3826,7 +3983,9 @@ static void coop_begin_host(WarNet *net, int *net_ready, WarDialog *lobby,
     coop_hosting = 1;
     coop_peer_connected = 0;
     snprintf(coop_status_text, sizeof(coop_status_text),
-             "HOSTING ON %s:%u - WAITING FOR P2", coop_local_ip, port);
+             war_loc_get("ui.coop.hosting_fmt",
+                         "HOSTING ON %s:%u - WAITING FOR P2"),
+             coop_local_ip, port);
     build_coop_lobby_dialog(lobby, lobby_ready);
     fprintf(stderr, "co-op host listening on %s:%u\n", coop_local_ip, port);
 }
@@ -3854,7 +4013,8 @@ static void coop_begin_join(WarNet *net, int *net_ready, WarDialog *lobby,
     coop_peer_connected = 0;
     coop_last_beacon_ms = 0;
     snprintf(coop_status_text, sizeof(coop_status_text),
-             "CONNECTING TO %s:%u...", coop_join_ip, port);
+             war_loc_get("ui.coop.connecting_fmt", "CONNECTING TO %s:%u..."),
+             coop_join_ip, port);
     build_coop_lobby_dialog(lobby, lobby_ready);
     fprintf(stderr, "co-op client connecting to %s:%u\n", coop_join_ip, port);
 }
@@ -4019,45 +4179,62 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
         map_name[k] = (char)toupper((unsigned char)map_name[k]);
     }
     option_reset_dialog(dialog, data, 1536);
-    option_add_text(dialog, data, &used, 160, 10, "LAN Skirmish");
+    option_add_text(dialog, data, &used, 160, 10,
+                    war_loc_get("ui.lan.title", "LAN Skirmish"));
     if (lan_role == COOP_ROLE_HOST) {
-        snprintf(line, sizeof(line), "IP: %s  MAP: %s  %s",
-                 coop_local_ip, map_name, lan_status_text);
+        snprintf(line, sizeof(line),
+                 war_loc_get("ui.lan.host_hdr_fmt", "IP: %s  MAP: %s  %s"),
+                 coop_local_ip, map_name, war_loc_translate_en(lan_status_text));
     } else {
-        snprintf(line, sizeof(line), "LAN PORT: %u   %s",
-                 lan_port_from_env(), lan_status_text);
+        snprintf(line, sizeof(line),
+                 war_loc_get("ui.lan.join_hdr_fmt", "LAN PORT: %u   %s"),
+                 lan_port_from_env(), war_loc_translate_en(lan_status_text));
     }
     option_add_text_type(dialog, data, &used, 160, 21, line, 5);
 
     custom_add_art_button(dialog, data, &used, 40, 31, LAN_CODE_ROLE_HOST, 'H',
-                          lan_role == COOP_ROLE_HOST ? "@1Host Game@2"
-                                                     : "@1H@2ost Game",
+                          lan_role == COOP_ROLE_HOST
+                              ? war_loc_get("ui.mp_lobby.host_active",
+                                            "@1Host Game@2")
+                              : war_loc_get("ui.mp_lobby.host", "@1H@2ost Game"),
                           112, 0xf1u, 0xf2u);
     custom_add_art_button(dialog, data, &used, 168, 31, LAN_CODE_ROLE_JOIN, 'J',
-                          lan_role == COOP_ROLE_JOIN ? "@1Join Game@2"
-                                                     : "@1J@2oin Game",
+                          lan_role == COOP_ROLE_JOIN
+                              ? war_loc_get("ui.mp_lobby.join_active",
+                                            "@1Join Game@2")
+                              : war_loc_get("ui.mp_lobby.join", "@1J@2oin Game"),
                           112, 0xf1u, 0xf2u);
 
     if (lan_role == COOP_ROLE_HOST) {
-        const char *primary_label = "@1S@2tart Host";
+        const char *primary_label =
+            war_loc_get("ui.mp_lobby.start_host", "@1S@2tart Host");
 
         option_add_text_type(dialog, data, &used, 18, 52, "P1:", 1);
         custom_add_art_button(dialog, data, &used, 38, 49, LAN_CODE_P1_RACE, 0,
-                              lan_config.race[0] ? "Orc" : "Human", 54,
-                              0xf3u, 0xf4u);
-        snprintf(b1, sizeof(b1), "Team %u", (unsigned)lan_config.team[0] + 1u);
+                              lan_config.race[0]
+                                  ? war_loc_get("ui.race.orc", "Orc")
+                                  : war_loc_get("ui.race.human", "Human"),
+                              54, 0xf3u, 0xf4u);
+        snprintf(b1, sizeof(b1),
+                 war_loc_get("ui.lan.team_btn_fmt", "Team %u"),
+                 (unsigned)lan_config.team[0] + 1u);
         custom_add_art_button(dialog, data, &used, 96, 49, LAN_CODE_P1_TEAM, 0,
                               b1, 54, 0xf3u, 0xf4u);
 
         option_add_text_type(dialog, data, &used, 162, 52, "P2:", 1);
         custom_add_art_button(dialog, data, &used, 184, 49, LAN_CODE_P2_RACE, 0,
-                              lan_config.race[1] ? "Orc" : "Human", 54,
-                              0xf3u, 0xf4u);
-        snprintf(b2, sizeof(b2), "Team %u", (unsigned)lan_config.team[1] + 1u);
+                              lan_config.race[1]
+                                  ? war_loc_get("ui.race.orc", "Orc")
+                                  : war_loc_get("ui.race.human", "Human"),
+                              54, 0xf3u, 0xf4u);
+        snprintf(b2, sizeof(b2),
+                 war_loc_get("ui.lan.team_btn_fmt", "Team %u"),
+                 (unsigned)lan_config.team[1] + 1u);
         custom_add_art_button(dialog, data, &used, 242, 49, LAN_CODE_P2_TEAM, 0,
                               b2, 54, 0xf3u, 0xf4u);
 
-        option_add_text_type(dialog, data, &used, 18, 70, "AI:", 1);
+        option_add_text_type(dialog, data, &used, 18, 70,
+                             war_loc_get("ui.coop.ai_lbl", "AI:"), 1);
         lan_ai_slot_label(2, &lan_config, b1, sizeof(b1));
         custom_add_art_button(dialog, data, &used, 38, 67, LAN_CODE_AI1_CYCLE,
                               0, b1, 54, 0xf3u, 0xf4u);
@@ -4065,66 +4242,91 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
         custom_add_art_button(dialog, data, &used, 96, 67, LAN_CODE_AI2_CYCLE,
                               0, b2, 54, 0xf3u, 0xf4u);
 
-        snprintf(line, sizeof(line), "AI: %s",
+        snprintf(line, sizeof(line),
+                 war_loc_get("hud.info.ai_fmt", "AI: %s"),
                  war_ai_difficulty_name(lan_config.difficulty));
         custom_add_art_button(dialog, data, &used, 184, 67, LAN_CODE_DIFF_CYCLE,
                               'D', line, 112, 0xf1u, 0xf2u);
 
-        snprintf(line, sizeof(line), "Set @1A@2rmy (%d)",
+        snprintf(line, sizeof(line),
+                 war_loc_get("ui.lan.set_army_fmt", "Set @1A@2rmy (%d)"),
                  custom_army_total(lan_config.army));
         custom_add_art_button(dialog, data, &used, 38, 86, LAN_CODE_ARMY, 'A',
                               line, 112, 0xf1u, 0xf2u);
         custom_add_art_button(dialog, data, &used, 184, 86, LAN_CODE_MAP, 'M',
-                              "Set @1M@2ap", 112, 0xf1u, 0xf2u);
+                              war_loc_get("ui.custom.set_map", "Set @1M@2ap"),
+                              112, 0xf1u, 0xf2u);
 
         if (lan_hosting) {
-            primary_label = lan_peer_connected ? "@1S@2tart Match"
-                                               : "Stop Host";
+            primary_label = lan_peer_connected
+                                ? war_loc_get("ui.lan.start_match",
+                                              "@1S@2tart Match")
+                                : war_loc_get("ui.mp_lobby.stop_host",
+                                              "Stop Host");
         }
         custom_add_art_button(dialog, data, &used, 38, 105, LAN_CODE_PRIMARY,
                               'S', primary_label, 112, 0xf1u, 0xf2u);
         if (!lan_hosting && (lan_config.active[2] || lan_config.active[3])) {
             custom_add_art_button(dialog, data, &used, 156, 105, LAN_CODE_SOLO,
-                                  'V', "vs AI", 54, 0xf3u, 0xf4u);
+                                  'V', war_loc_get("ui.lan.vs_ai", "vs AI"),
+                                  54, 0xf3u, 0xf4u);
             custom_add_art_button(dialog, data, &used, 242, 105, LAN_CODE_BACK,
-                                  'B', "@1B@2ack", 54, 0xf3u, 0xf4u);
+                                  'B', war_loc_get("ui.obj.back", "@1B@2ack"),
+                                  54, 0xf3u, 0xf4u);
         } else if (lan_hosting && lan_peer_connected) {
             custom_add_art_button(dialog, data, &used, 156, 105, LAN_CODE_LOAD,
-                                  'L', "@1L@2oad", 54, 0xf3u, 0xf4u);
+                                  'L',
+                                  war_loc_get("ui.mp_lobby.load", "@1L@2oad"),
+                                  54, 0xf3u, 0xf4u);
             custom_add_art_button(dialog, data, &used, 242, 105, LAN_CODE_BACK,
-                                  'B', "@1B@2ack", 54, 0xf3u, 0xf4u);
+                                  'B', war_loc_get("ui.obj.back", "@1B@2ack"),
+                                  54, 0xf3u, 0xf4u);
         } else {
             custom_add_art_button(dialog, data, &used, 184, 105, LAN_CODE_BACK,
-                                  'B', "@1B@2ack", 112, 0xf1u, 0xf2u);
+                                  'B', war_loc_get("ui.obj.back", "@1B@2ack"),
+                                  112, 0xf1u, 0xf2u);
         }
     } else if (lan_peer_connected) {
-        snprintf(line, sizeof(line), "@1R@2ace: %s",
-                 lan_config.race[1] ? "Orc" : "Human");
+        snprintf(line, sizeof(line),
+                 war_loc_get("ui.lan.race_fmt", "@1R@2ace: %s"),
+                 lan_config.race[1] ? war_loc_get("ui.race.orc", "Orc")
+                                    : war_loc_get("ui.race.human", "Human"));
         custom_add_art_button(dialog, data, &used, 38, 50, LAN_CODE_P2_RACE, 'R',
                               line, 112, 0xf1u, 0xf2u);
-        snprintf(line, sizeof(line), "@1T@2eam: %u",
+        snprintf(line, sizeof(line),
+                 war_loc_get("ui.lan.team_hdr_fmt", "@1T@2eam: %u"),
                  (unsigned)lan_config.team[1] + 1u);
         custom_add_art_button(dialog, data, &used, 174, 50, LAN_CODE_P2_TEAM,
                               'T', line, 112, 0xf1u, 0xf2u);
 
-        snprintf(line, sizeof(line), "P1(HOST): %s (T%u)   MAP: %s",
-                 lan_config.race[0] ? "ORC" : "HUMAN",
+        snprintf(line, sizeof(line),
+                 war_loc_get("ui.lan.p1_summary_fmt",
+                             "P1(HOST): %s (T%u)   MAP: %s"),
+                 lan_config.race[0] ? war_loc_get("hud.faction.orc", "ORC")
+                                    : war_loc_get("hud.faction.human", "HUMAN"),
                  (unsigned)lan_config.team[0] + 1u, map_name);
         option_add_text_type(dialog, data, &used, 160, 74, line, 5);
 
         lan_ai_slot_label(2, &lan_config, b1, sizeof(b1));
         lan_ai_slot_label(3, &lan_config, b2, sizeof(b2));
-        snprintf(line, sizeof(line), "AI: %s  |  %s  |  %s  |  ARMY: %d",
+        snprintf(line, sizeof(line),
+                 war_loc_get("ui.lan.ai_summary_fmt",
+                             "AI: %s  |  %s  |  %s  |  ARMY: %d"),
                  b1, b2, war_ai_difficulty_name(lan_config.difficulty),
                  custom_army_total(lan_config.army));
         option_add_text_type(dialog, data, &used, 160, 88, line, 5);
 
         custom_add_art_button(dialog, data, &used, 40, 105, LAN_CODE_PRIMARY,
-                              'C', "Disconnect", 112, 0xf1u, 0xf2u);
+                              'C',
+                              war_loc_get("ui.mp_lobby.disconnect",
+                                          "Disconnect"),
+                              112, 0xf1u, 0xf2u);
         custom_add_art_button(dialog, data, &used, 168, 105, LAN_CODE_BACK,
-                              'B', "@1B@2ack", 112, 0xf1u, 0xf2u);
+                              'B', war_loc_get("ui.obj.back", "@1B@2ack"),
+                              112, 0xf1u, 0xf2u);
     } else {
-        const char *join_label = "@1C@2onnect";
+        const char *join_label =
+            war_loc_get("ui.mp_lobby.connect", "@1C@2onnect");
 
         option_add_text_type(dialog, data, &used, 68, 56, "IP:", 2);
         snprintf(line, sizeof(line), "%s%s", lan_join_ip,
@@ -4132,8 +4334,11 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
         custom_add_art_button(dialog, data, &used, 74, 52, LAN_CODE_IP_EDIT, 0,
                               line, 112, 0xf1u, 0xf2u);
         custom_add_art_button(dialog, data, &used, 194, 52, LAN_CODE_SCAN, 'L',
-                              "@1L@2AN Scan", 112, 0xf1u, 0xf2u);
-        option_add_text_type(dialog, data, &used, 160, 74, lan_scan_text, 5);
+                              war_loc_get("ui.mp_lobby.lan_scan",
+                                          "@1L@2AN Scan"),
+                              112, 0xf1u, 0xf2u);
+        option_add_text_type(dialog, data, &used, 160, 74,
+                             war_loc_translate_en(lan_scan_text), 5);
 
         lan_ai_slot_label(2, &lan_config, b1, sizeof(b1));
         lan_ai_slot_label(3, &lan_config, b2, sizeof(b2));
@@ -4147,12 +4352,13 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
         option_add_text_type(dialog, data, &used, 160, 88, line, 5);
 
         if (lan_joining) {
-            join_label = "Cancel Join";
+            join_label = war_loc_get("ui.mp_lobby.cancel_join", "Cancel Join");
         }
         custom_add_art_button(dialog, data, &used, 40, 105, LAN_CODE_PRIMARY,
                               'C', join_label, 112, 0xf1u, 0xf2u);
         custom_add_art_button(dialog, data, &used, 168, 105, LAN_CODE_BACK,
-                              'B', "@1B@2ack", 112, 0xf1u, 0xf2u);
+                              'B', war_loc_get("ui.obj.back", "@1B@2ack"),
+                              112, 0xf1u, 0xf2u);
     }
     dialog->size = used;
     if (ready) {
@@ -4231,8 +4437,8 @@ static void lan_begin_host(WarNet *net, int *net_ready, WarDialog *dlg,
     lan_role = COOP_ROLE_HOST;
     *net_ready = war_net_init(net, WAR_NET_MODE_HOST, NULL, port, port);
     if (!*net_ready) {
-        snprintf(lan_status_text, sizeof(lan_status_text), "PORT %u BUSY",
-                 port);
+        snprintf(lan_status_text, sizeof(lan_status_text),
+                 war_loc_get("ui.lan.port_busy_fmt", "PORT %u BUSY"), port);
         build_lan_lobby_dialog(dlg, ready);
         return;
     }
@@ -4266,7 +4472,8 @@ static void lan_begin_join(WarNet *net, int *net_ready, WarDialog *dlg,
     lan_joining = 1;
     lan_peer_connected = 0;
     lan_last_beacon_ms = 0;
-    snprintf(lan_status_text, sizeof(lan_status_text), "CONNECTING %s:%u",
+    snprintf(lan_status_text, sizeof(lan_status_text),
+             war_loc_get("ui.lan.connecting_fmt", "CONNECTING %s:%u"),
              lan_join_ip, port);
     build_lan_lobby_dialog(dlg, ready);
     fprintf(stderr, "lan client connecting to %s:%u\n", lan_join_ip, port);
@@ -4342,7 +4549,8 @@ static void pump_lan_lobby(WarSession *session, int *session_active,
                 custom_map_entry_name(buf[2], buf[3], mname, sizeof(mname));
                 snprintf(lan_join_ip, sizeof(lan_join_ip), "%s", from_ip);
                 snprintf(lan_scan_text, sizeof(lan_scan_text),
-                         "FOUND: %s @ %s", mname, from_ip);
+                         war_loc_get("ui.lan.found_fmt", "FOUND: %s @ %s"),
+                         mname, from_ip);
                 changed = 1;
             }
         }
@@ -5111,8 +5319,11 @@ static void pump_coop_lobby(WarSession *session, int *session_active,
 
                 snprintf(coop_join_ip, sizeof(coop_join_ip), "%s", from_ip);
                 snprintf(coop_scan_text, sizeof(coop_scan_text),
-                         "FOUND: %s %02u @ %s", r ? "ORC" : "HUMAN", m,
-                         from_ip);
+                         war_loc_get("ui.coop.found_fmt",
+                                     "FOUND: %s %02u @ %s"),
+                         r ? war_loc_get("hud.faction.orc", "ORC")
+                           : war_loc_get("hud.faction.human", "HUMAN"),
+                         m, from_ip);
                 changed = 1;
             }
         }
@@ -5139,7 +5350,9 @@ static void pump_coop_lobby(WarSession *session, int *session_active,
                     coop_match_id);
                 if (!was_connected) {
                     snprintf(coop_status_text, sizeof(coop_status_text),
-                             "P2 CONNECTED (%s) - READY!", from_ip);
+                             war_loc_get("ui.coop.p2_connected_fmt",
+                                         "P2 CONNECTED (%s) - READY!"),
+                             from_ip);
                     changed = 1;
                 }
                 if (net_mode_from_env() == WAR_NET_MODE_HOST &&
@@ -5180,8 +5393,9 @@ static void pump_coop_lobby(WarSession *session, int *session_active,
                 coop_peer_connected = 0;
                 net->peer_len = 0;
                 snprintf(coop_status_text, sizeof(coop_status_text),
-                         "P2 LEFT - WAITING ON %s:%u", coop_local_ip,
-                         coop_port_from_env());
+                         war_loc_get("ui.coop.p2_left_fmt",
+                                     "P2 LEFT - WAITING ON %s:%u"),
+                         coop_local_ip, coop_port_from_env());
                 changed = 1;
             }
         }
@@ -5200,8 +5414,11 @@ static void pump_coop_lobby(WarSession *session, int *session_active,
                 coop_mission = buf[3] ? buf[3] : 1u;
                 coop_difficulty = buf[10];
                 snprintf(coop_status_text, sizeof(coop_status_text),
-                         "CONNECTED: %s %02u - WAITING FOR HOST",
-                         coop_race ? "ORC" : "HUMAN", coop_mission);
+                         war_loc_get("ui.coop.connected_wait_fmt",
+                                     "CONNECTED: %s %02u - WAITING FOR HOST"),
+                         coop_race ? war_loc_get("hud.faction.orc", "ORC")
+                                   : war_loc_get("hud.faction.human", "HUMAN"),
+                         coop_mission);
                 changed = 1;
             } else if (size >= 16 && buf[0] == COOP_NET_PKT_START) {
                 uint32_t mid = coop_rd32(buf + 12);
@@ -5766,8 +5983,11 @@ static void pump_mp_transfer_non_gameplay(WarSession *session, int *session_acti
             coop_mission = buffer[3] ? buffer[3] : 1u;
             coop_difficulty = buffer[10];
             snprintf(coop_status_text, sizeof(coop_status_text),
-                     "CONNECTED: %s %02u - WAITING FOR HOST",
-                     coop_race ? "ORC" : "HUMAN", coop_mission);
+                     war_loc_get("ui.coop.connected_wait_fmt",
+                                 "CONNECTED: %s %02u - WAITING FOR HOST"),
+                     coop_race ? war_loc_get("hud.faction.orc", "ORC")
+                               : war_loc_get("hud.faction.human", "HUMAN"),
+                     coop_mission);
             coop_lobby_dirty = 1;
         } else if (net->mode == WAR_NET_MODE_CLIENT && size >= 16 &&
                    buffer[0] == COOP_NET_PKT_START) {
@@ -5864,8 +6084,9 @@ static void pump_mp_transfer_non_gameplay(WarSession *session, int *session_acti
                 if (coop_hosting) {
                     net->peer_len = 0;
                     snprintf(coop_status_text, sizeof(coop_status_text),
-                             "P2 LEFT - WAITING ON %s:%u", coop_local_ip,
-                             coop_port_from_env());
+                             war_loc_get("ui.coop.p2_left_fmt",
+                                         "P2 LEFT - WAITING ON %s:%u"),
+                             coop_local_ip, coop_port_from_env());
                 } else {
                     coop_joining = 0;
                     snprintf(coop_status_text, sizeof(coop_status_text),
@@ -5923,9 +6144,12 @@ static void build_slot_dialog(WarDialog *dialog, int *ready, int is_save,
     option_reset_dialog(dialog, data, 1536);
     if (in_game) {
         option_add_text(dialog, data, &used, 76, 6,
-                        (notice && *notice) ? notice
-                                            : (is_save ? "SAVE GAME"
-                                                       : "LOAD GAME"));
+                        (notice && *notice)
+                            ? war_loc_translate_en(notice)
+                            : (is_save ? war_loc_get("ui.save.title_upper",
+                                                     "SAVE GAME")
+                                       : war_loc_get("ui.load.title_upper",
+                                                     "LOAD GAME")));
         for (i = 0; i < WAR_SLOT_COUNT; i++) {
             char path[1024];
             char name[32];
@@ -5936,7 +6160,8 @@ static void build_slot_dialog(WarDialog *dialog, int *ready, int is_save,
             if (ok) {
                 snprintf(label, sizeof(label), "%d. %.16s", i + 1, name);
             } else {
-                snprintf(label, sizeof(label), "%d. [EMPTY]", i + 1);
+                snprintf(label, sizeof(label), "%d. %s", i + 1,
+                         war_loc_get("ui.save.empty", "[EMPTY]"));
             }
             option_add_game_item(dialog, data, &used, 20, 17 + i * 13,
                                  (uint16_t)(SAVE_SLOT_CODE_BASE + i),
@@ -5946,15 +6171,18 @@ static void build_slot_dialog(WarDialog *dialog, int *ready, int is_save,
             }
         }
         option_add_game_item(dialog, data, &used, 49, 113, OPTION_BACK_CODE,
-                             'B', "BACK", 54);
+                             'B', war_loc_get("ui.common.back", "BACK"), 54);
         dialog->size = used;
         prepare_game_dialog(dialog);
     } else {
         option_add_text(dialog, data, &used, 160, 10,
-                        is_save ? "Save Game" : "Load Game");
+                        is_save ? war_loc_get("ui.save.title", "Save Game")
+                                : war_loc_get("ui.load.title", "Load Game"));
         option_add_text_type(dialog, data, &used, 160, 22,
-                             (notice && *notice) ? notice
-                                                 : "SELECT A SAVE SLOT",
+                             (notice && *notice)
+                                 ? war_loc_translate_en(notice)
+                                 : war_loc_get("ui.save.select_slot",
+                                               "SELECT A SAVE SLOT"),
                              5);
         for (i = 0; i < WAR_SLOT_COUNT; i++) {
             char path[1024];
@@ -5970,7 +6198,8 @@ static void build_slot_dialog(WarDialog *dialog, int *ready, int is_save,
             if (ok) {
                 snprintf(label, sizeof(label), "%d. %.17s", i + 1, name);
             } else {
-                snprintf(label, sizeof(label), "%d. [EMPTY]", i + 1);
+                snprintf(label, sizeof(label), "%d. %s", i + 1,
+                         war_loc_get("ui.save.empty", "[EMPTY]"));
             }
             custom_add_art_button(dialog, data, &used, bx, by,
                                   (uint16_t)(SAVE_SLOT_CODE_BASE + i),
@@ -5980,7 +6209,8 @@ static void build_slot_dialog(WarDialog *dialog, int *ready, int is_save,
             }
         }
         custom_add_art_button(dialog, data, &used, 133, 105, OPTION_BACK_CODE,
-                              'B', "@1B@2ack", 54, 0xf3u, 0xf4u);
+                              'B', war_loc_get("ui.obj.back", "@1B@2ack"), 54,
+                              0xf3u, 0xf4u);
         dialog->size = used;
     }
     if (ready) {
@@ -6297,8 +6527,12 @@ static int load_mission_victory_dialog(const unsigned char *war, size_t war_size
                                        unsigned int race)
 {
     unsigned int id = 0x1d4u + (race ? 1u : 0u);
-    static const char next_lbl[] = "@1N@2ext Mission";
-    static const char play_lbl[] = "@1C@2ontinue";
+    const char *next_lbl =
+        war_loc_get("ui.victory.next_mission", "@1N@2ext Mission");
+    const char *play_lbl =
+        war_loc_get("ui.victory.continue", "@1C@2ontinue");
+    size_t next_len = strlen(next_lbl) + 1u;
+    size_t play_len = strlen(play_lbl) + 1u;
 
     war_dialog_free(&mission_victory_dialog);
     if (!war_dialog_load(war, war_size, id, &mission_victory_dialog)) {
@@ -6308,16 +6542,16 @@ static int load_mission_victory_dialog(const unsigned char *war, size_t war_size
     }
     if (campaign_state.active && !campaign_state.complete &&
         mission_victory_dialog.count >= 2) {
-        size_t extra = sizeof(next_lbl) + sizeof(play_lbl);
+        size_t extra = next_len + play_len;
         unsigned char *buf = (unsigned char *)realloc(
             mission_victory_dialog.data, mission_victory_dialog.size + extra);
 
         if (buf) {
             size_t off_next = mission_victory_dialog.size;
-            size_t off_play = off_next + sizeof(next_lbl);
+            size_t off_play = off_next + next_len;
 
-            memcpy(buf + off_next, next_lbl, sizeof(next_lbl));
-            memcpy(buf + off_play, play_lbl, sizeof(play_lbl));
+            memcpy(buf + off_next, next_lbl, next_len);
+            memcpy(buf + off_play, play_lbl, play_len);
             mission_victory_dialog.data = buf;
             mission_victory_dialog.size += extra;
 
@@ -6719,8 +6953,10 @@ static void draw_end_screen(SDL_Renderer *renderer)
         {
             const char *hint = (campaign_state.pending && !campaign_state.complete &&
                                 last_mission_result == WAR_MISSION_VICTORY)
-                                   ? "CLICK OR ENTER: NEXT MISSION"
-                                   : "CLICK OR ENTER: CONTINUE";
+                                   ? war_loc_get("ui.end.next_mission",
+                                                 "CLICK OR ENTER: NEXT MISSION")
+                                   : war_loc_get("ui.end.continue",
+                                                 "CLICK OR ENTER: CONTINUE");
             int hw = war_font_text_width(hint, UI_SCALE);
 
             war_draw_text_ui(renderer, hint, (320 - hw / 2), 374, UI_SCALE, pal,
@@ -6792,8 +7028,10 @@ static void finish_end_screen(WarSession *session, int *session_active,
         if (seat == 0) {
             snprintf(coop_status_text, sizeof(coop_status_text),
                      result == WAR_MISSION_VICTORY
-                         ? "VICTORY! NEXT: %02u %s"
-                         : "DEFEAT - RETRY %02u %s",
+                         ? war_loc_get("ui.coop.victory_next_fmt",
+                                       "VICTORY! NEXT: %02u %s")
+                         : war_loc_get("ui.coop.defeat_retry_fmt",
+                                       "DEFEAT - RETRY %02u %s"),
                      coop_mission,
                      campaign_mission_name(coop_race, coop_mission));
         } else {

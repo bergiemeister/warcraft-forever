@@ -1075,3 +1075,23 @@ const char *war_loc_get(const char *key, const char *fallback)
     }
     return fallback ? fallback : "";
 }
+
+const char *war_loc_translate_en(const char *en_text)
+{
+    size_t i;
+
+    if (!g_loc_ready || !en_text || !en_text[0]) {
+        return en_text ? en_text : "";
+    }
+    for (i = 0; i < g_active.count; i++) {
+        const WarLocEntry *e = &g_active.entries[i];
+
+        if (e->en && e->en[0] != '\0' && strcmp(e->en, en_text) == 0) {
+            if (e->translation && e->translation[0] != '\0') {
+                return e->translation;
+            }
+            return en_text;
+        }
+    }
+    return en_text;
+}
