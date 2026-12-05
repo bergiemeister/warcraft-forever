@@ -2,6 +2,7 @@
 
 #include "war_commands.h"
 #include "war_fog.h"
+#include "war_font.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -370,6 +371,23 @@ static void draw_selection(SDL_Renderer *renderer,
 
         SDL_RenderDrawRect(renderer, &inner);
     }
+    if (unit->selected && gameplay->gameplay_new) {
+        int grp = war_controls_unit_group(
+            &gameplay->controls, (uint16_t)(unit - session->sim.units));
+
+        if (grp >= 1 && grp <= 4) {
+            char gbuf[4];
+            SDL_Rect bg = {outline.x + 2, outline.y + 2, 14, 14};
+
+            SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
+            SDL_RenderFillRect(renderer, &bg);
+            SDL_SetRenderDrawColor(renderer, 224, 192, 88, 255);
+            SDL_RenderDrawRect(renderer, &bg);
+            snprintf(gbuf, sizeof(gbuf), "%d", grp);
+            war_draw_score_text_ui(renderer, gbuf, bg.x + 2, bg.y + 1,
+                                   VIEW_TILE_SCALE, session->palette, 1);
+        }
+    }
 }
 
 
@@ -630,6 +648,47 @@ void war_gameplay_units_render(SDL_Renderer *renderer,
             SDL_RenderDrawRect(renderer, &bounds);
         }
         draw_selection(renderer, gameplay, unit);
+        if (gameplay->gameplay_new && unit->type == WAR_SIM_GOLD_MINE_TYPE) {
+            int assigned = 0;
+            int optimal = 0;
+
+            if (war_sim_mine_worker_stats(&session->sim, order[i],
+                                          session->fog_owner, &assigned,
+                                          &optimal)) {
+                char mbuf[16];
+                int tw;
+                int bx;
+                int by;
+                SDL_Rect pill;
+                int over = (optimal > 0 && assigned > optimal);
+
+                if (optimal > 0) {
+                    snprintf(mbuf, sizeof(mbuf), "%d/%d", assigned, optimal);
+                } else {
+                    snprintf(mbuf, sizeof(mbuf), "%d/-", assigned);
+                }
+                tw = war_font_score_text_width(mbuf, VIEW_TILE_SCALE);
+                bx = bounds.x + bounds.w / 2 - tw / 2;
+                by = bounds.y - 16;
+                if (by < VIEW_ORIGIN_Y + 2) {
+                    by = bounds.y + 2;
+                }
+                pill.x = bx - 4;
+                pill.y = by - 2;
+                pill.w = tw + 8;
+                pill.h = 16;
+                SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
+                SDL_RenderFillRect(renderer, &pill);
+                if (over) {
+                    SDL_SetRenderDrawColor(renderer, 240, 72, 64, 255);
+                } else {
+                    SDL_SetRenderDrawColor(renderer, 224, 192, 88, 255);
+                }
+                SDL_RenderDrawRect(renderer, &pill);
+                war_draw_score_text_ui(renderer, mbuf, bx, by, VIEW_TILE_SCALE,
+                                       session->palette, over ? 1 : 0);
+            }
+        }
     }
     for (i = 0; i < WAR_SIM_MAX_HAZARDS; i++) {
         const WarSimHazard *hz = &session->sim.hazards[i];

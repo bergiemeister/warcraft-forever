@@ -52,6 +52,26 @@ void war_controls_init(WarControls *controls, const WarControlRules *rules)
     memset(controls, 0, sizeof(*controls));
     controls->rules = rules ? rules : &classic_rules;
     controls->cursor_shape = WAR_CONTROL_CURSOR_NORMAL;
+    controls->gameplay_new = 1;
+}
+
+int war_controls_unit_group(const WarControls *controls, uint16_t unit_index)
+{
+    int slot;
+    int i;
+
+    if (!controls || !controls->gameplay_new ||
+        !controls->rules || !controls->rules->allow_control_groups) {
+        return 0;
+    }
+    for (slot = 0; slot < WAR_CONTROL_GROUP_COUNT; slot++) {
+        for (i = 0; i < controls->group_counts[slot] && i < 4; i++) {
+            if (controls->groups[slot][i] == unit_index) {
+                return slot + 1;
+            }
+        }
+    }
+    return 0;
 }
 
 int war_controls_target_active(const WarControls *controls)
@@ -422,7 +442,7 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
         return 0;
     }
     session = gameplay->session;
-    queued = (controls->rules &&
+    queued = (controls->gameplay_new && controls->rules &&
               controls->rules->additive_modifier == WAR_CONTROL_ADD_SHIFT &&
               shift_held)
                  ? 1
@@ -565,7 +585,8 @@ int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
         }
         return 0;
     }
-    if (controls->rules && controls->rules->allow_control_groups) {
+    if (controls->gameplay_new && controls->rules &&
+        controls->rules->allow_control_groups) {
         int slot = group_index(key);
 
         if (slot >= 0) {

@@ -376,6 +376,23 @@ static void draw_bottom_status_bar(SDL_Renderer *renderer,
     }
 }
 
+static void draw_group_badge(SDL_Renderer *renderer, const uint8_t *palette,
+                             int x, int y, int grp)
+{
+    char buf[4];
+    SDL_Rect bg = {x, y, 14, 14};
+
+    if (grp < 1 || grp > 4) {
+        return;
+    }
+    SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
+    SDL_RenderFillRect(renderer, &bg);
+    SDL_SetRenderDrawColor(renderer, 224, 192, 88, 255);
+    SDL_RenderDrawRect(renderer, &bg);
+    snprintf(buf, sizeof(buf), "%d", grp);
+    war_draw_score_text_ui(renderer, buf, x + 2, y + 1, HUD_SCALE, palette, 1);
+}
+
 static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
 {
     const WarSession *session;
@@ -420,9 +437,18 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
         unit_name(unit->type, war_sim_is_building(unit), name, sizeof(name));
         if (unit->type < 52 &&
             unit_face[unit->type] < session->command_icons.frame_count) {
+            int grp;
+
             war_grp_draw(renderer, &session->command_icons, unit_face[unit->type],
                          STATUS_X + 6 * HUD_SCALE, STATUS_Y + 4 * HUD_SCALE,
                          session->palette, 0, HUD_SCALE);
+            grp = war_controls_unit_group(&gameplay->controls,
+                                          session->sim.selected[0]);
+            if (grp > 0) {
+                draw_group_badge(renderer, session->palette,
+                                 STATUS_X + 27 * HUD_SCALE,
+                                 STATUS_Y + 4 * HUD_SCALE, grp);
+            }
         }
         war_draw_text(renderer, name, STATUS_X + 6 * HUD_SCALE,
                       STATUS_Y + 0x1a * HUD_SCALE, TEXT_SCALE);
@@ -562,11 +588,21 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
 
             if (slot_unit->type < 52 &&
                 unit_face[slot_unit->type] < session->command_icons.frame_count) {
+                int grp;
+
                 war_grp_draw(renderer, &session->command_icons,
                              unit_face[slot_unit->type],
                              STATUS_X + icon_x[slot] * HUD_SCALE,
                              STATUS_Y + icon_y[slot] * HUD_SCALE,
                              session->palette, 0, HUD_SCALE);
+                grp = war_controls_unit_group(&gameplay->controls,
+                                              session->sim.selected[slot]);
+                if (grp > 0) {
+                    draw_group_badge(renderer, session->palette,
+                                     STATUS_X + (icon_x[slot] + 1) * HUD_SCALE,
+                                     STATUS_Y + (icon_y[slot] + 1) * HUD_SCALE,
+                                     grp);
+                }
             }
             max_hp = war_sim_unit_max_hp(slot_unit->type);
             hp = slot_unit->hp;

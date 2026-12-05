@@ -1,6 +1,7 @@
 #include "war_gameplay.h"
 
 #include "war_commands.h"
+#include "war_font.h"
 #include "war_gameplay_hud.h"
 #include "war_gameplay_selection.h"
 #include "war_gameplay_units.h"
@@ -16,18 +17,35 @@ void war_gameplay_init(WarGameplay *gameplay, WarSession *session)
     }
     memset(gameplay, 0, sizeof(*gameplay));
     gameplay->session = session;
+    gameplay->gameplay_new = 1;
     war_controls_init(&gameplay->controls, war_controls_classic_rules());
 }
 
 void war_gameplay_set_controls(WarGameplay *gameplay, int use_new_controls)
 {
+    int gp_new;
+
     if (!gameplay) {
         return;
     }
+    gp_new = gameplay->gameplay_new;
     memset(&gameplay->drag, 0, sizeof(gameplay->drag));
     war_controls_init(&gameplay->controls,
                       use_new_controls ? war_controls_new_rules()
                                        : war_controls_classic_rules());
+    gameplay->controls.gameplay_new = gp_new ? 1 : 0;
+}
+
+void war_gameplay_set_gameplay_mode(WarGameplay *gameplay, int gameplay_new)
+{
+    if (!gameplay) {
+        return;
+    }
+    gameplay->gameplay_new = gameplay_new ? 1 : 0;
+    gameplay->controls.gameplay_new = gameplay->gameplay_new ? 1 : 0;
+    if (!gameplay->gameplay_new) {
+        gameplay->paused = 0;
+    }
 }
 
 void war_gameplay_enter(WarGameplay *gameplay, WarSession *session,
@@ -38,6 +56,7 @@ void war_gameplay_enter(WarGameplay *gameplay, WarSession *session,
     }
     memset(gameplay, 0, sizeof(*gameplay));
     gameplay->session = session;
+    gameplay->gameplay_new = 1;
     war_gameplay_set_controls(gameplay, use_new_controls);
     if (session) {
         gameplay->scroll_x = session->scroll_x;
@@ -217,4 +236,18 @@ void war_gameplay_render(SDL_Renderer *renderer, const WarGameplay *gameplay)
     war_gameplay_units_render_place_box(renderer, gameplay);
     war_session_render_hud(renderer, gameplay->session);
     war_gameplay_hud_render(renderer, gameplay);
+    if (gameplay->paused) {
+        const char *label = "PAUSED";
+        int tw = war_font_text_width(label, 2);
+        int cx = WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W / 2;
+        int cy = WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H / 2;
+        SDL_Rect box = {cx - tw / 2 - 16, cy - 16, tw + 32, 32};
+
+        SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
+        SDL_RenderFillRect(renderer, &box);
+        SDL_SetRenderDrawColor(renderer, 224, 192, 88, 255);
+        SDL_RenderDrawRect(renderer, &box);
+        war_draw_text_ui(renderer, label, cx - tw / 2, cy - 8, 2,
+                         gameplay->session->palette, 1);
+    }
 }

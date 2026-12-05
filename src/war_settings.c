@@ -28,6 +28,7 @@ void war_settings_defaults(WarSettings *settings)
     memset(settings, 0, sizeof(*settings));
     settings->speed = WAR_SIM_SPEED_DEFAULT;
     settings->controls_new = 1;
+    settings->gameplay_new = 1;
     settings->difficulty = WAR_AI_CLASSIC;
     settings->pop_limit = 100;
     settings->volumes[0] = 80;
@@ -68,6 +69,8 @@ int war_settings_load(WarSettings *settings, const char *path)
             settings->speed = clamp_int(val, WAR_SIM_SPEED_MIN, WAR_SIM_SPEED_MAX);
         } else if (strcmp(line, "controls_new") == 0) {
             settings->controls_new = val ? 1 : 0;
+        } else if (strcmp(line, "gameplay_new") == 0) {
+            settings->gameplay_new = val ? 1 : 0;
         } else if (strcmp(line, "difficulty") == 0) {
             settings->difficulty = clamp_int(val, WAR_AI_CLASSIC, WAR_AI_HARD);
         } else if (strcmp(line, "pop_limit") == 0) {
@@ -81,7 +84,7 @@ int war_settings_load(WarSettings *settings, const char *path)
         } else if (strcmp(line, "vol_voice") == 0) {
             settings->volumes[3] = clamp_int(val, 0, 100);
         } else if (strcmp(line, "language") == 0) {
-            settings->language = clamp_int(val, 0, 4);
+            settings->language = clamp_int(val, 0, 1);
         } else if (strcmp(line, "graphics_mode") == 0) {
             settings->graphics_mode = clamp_int(val, 0, 2);
         } else if (strcmp(line, "graphics_size") == 0) {
@@ -134,6 +137,7 @@ int war_settings_save(const WarSettings *settings, const char *path)
     fprintf(fp, "speed=%d\n",
             clamp_int(settings->speed, WAR_SIM_SPEED_MIN, WAR_SIM_SPEED_MAX));
     fprintf(fp, "controls_new=%d\n", settings->controls_new ? 1 : 0);
+    fprintf(fp, "gameplay_new=%d\n", settings->gameplay_new ? 1 : 0);
     fprintf(fp, "difficulty=%d\n",
             clamp_int(settings->difficulty, WAR_AI_CLASSIC, WAR_AI_HARD));
     fprintf(fp, "pop_limit=%d\n",
@@ -142,7 +146,7 @@ int war_settings_save(const WarSettings *settings, const char *path)
     fprintf(fp, "vol_music=%d\n", clamp_int(settings->volumes[1], 0, 100));
     fprintf(fp, "vol_sounds=%d\n", clamp_int(settings->volumes[2], 0, 100));
     fprintf(fp, "vol_voice=%d\n", clamp_int(settings->volumes[3], 0, 100));
-    fprintf(fp, "language=%d\n", clamp_int(settings->language, 0, 4));
+    fprintf(fp, "language=%d\n", clamp_int(settings->language, 0, 1));
     fprintf(fp, "graphics_mode=%d\n", clamp_int(settings->graphics_mode, 0, 2));
     fprintf(fp, "graphics_size=%d\n", clamp_int(settings->graphics_size, 0, 6));
     fclose(fp);

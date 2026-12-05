@@ -583,6 +583,70 @@ int war_sim_player_food(const WarSim *sim, uint8_t owner)
     return food;
 }
 
+static void nearest_footprint_tile(const WarSimUnit *target, int from_x,
+                                   int from_y, int *out_x, int *out_y);
+static int tile_distance_chebyshev(int x0, int y0, int x1, int y1);
+
+int war_sim_mine_worker_stats(const WarSim *sim, int mine_index, uint8_t owner,
+                              int *out_assigned, int *out_optimal)
+{
+    const WarSimUnit *mine;
+    uint16_t mine_ref;
+    int assigned = 0;
+    int best_dist = 0x7fffffff;
+    int ex;
+    int ey;
+    int i;
+
+    if (out_assigned) {
+        *out_assigned = 0;
+    }
+    if (out_optimal) {
+        *out_optimal = 0;
+    }
+    if (!sim || mine_index < 0 || mine_index >= sim->count) {
+        return 0;
+    }
+    mine = &sim->units[mine_index];
+    if (!mine->active || !is_gold_mine(mine)) {
+        return 0;
+    }
+    mine_ref = (uint16_t)(mine_index + 1);
+    ex = mine->tx + 1;
+    ey = mine->ty + 2;
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *u = &sim->units[i];
+
+        if (!u->active) {
+            continue;
+        }
+        if (u->owner == owner && is_gold_worker(u) &&
+            (u->order == WAR_ORDER_HARVEST || u->order == WAR_ORDER_RETURN) &&
+            (u->harvest_flags & WAR_HARVEST_GOLD) != 0 &&
+            u->target_ref == mine_ref) {
+            assigned++;
+        }
+        if (u->owner == owner && !u->under_construction && is_gold_depot(u)) {
+            int cx;
+            int cy;
+            int d;
+
+            nearest_footprint_tile(u, ex, ey, &cx, &cy);
+            d = tile_distance_chebyshev(ex, ey, cx, cy);
+            if (d < best_dist) {
+                best_dist = d;
+            }
+        }
+    }
+    if (out_assigned) {
+        *out_assigned = assigned;
+    }
+    if (out_optimal) {
+        *out_optimal = best_dist == 0x7fffffff ? 0 : (best_dist + 1);
+    }
+    return 1;
+}
+
 int war_sim_player_used_food(const WarSim *sim, uint8_t owner)
 {
     int used = 0;
@@ -1575,19 +1639,6 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         unit->order = WAR_ORDER_RETURN;
         return;
     }
-    if (unit->work_ticks > 0) {
-        mine = find_gold_mine_ref(sim, unit->target_ref);
-        if (!mine) {
-            mine = find_gold_mine(sim, unit->dest_x, unit->dest_y);
-        }
-        if (mine) {
-            face_toward(unit, (int32_t)(mine->tx + 1) - unit->tx,
-                        (int32_t)(mine->ty + 2) - unit->ty);
-        }
-        unit->work_ticks--;
-        set_work_anim(unit);
-        return;
-    }
     mine = find_gold_mine_ref(sim, unit->target_ref);
     if (!mine) {
         mine = find_gold_mine(sim, unit->dest_x, unit->dest_y);
@@ -1598,8 +1649,46 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         pop_unit_queued_order(sim, unit);
         return;
     }
-    unit->target_ref = (uint16_t)(mine - sim->units + 1);
-    unit->harvest_flags = WAR_HARVEST_GOLD;
+    {
+        uint16_t unit_ref = (uint16_t)(unit - sim->units + 1);
+        uint16_t mine_ref = (uint16_t)(mine - sim->units + 1);
+
+        unit->target_ref = mine_ref;
+        unit->harvest_flags = WAR_HARVEST_GOLD;
+        if (mine->active_miner_ref != 0 &&
+            mine->active_miner_ref != unit_ref) {
+            if (mine->active_miner_ref <= WAR_SIM_MAX_UNITS) {
+                const WarSimUnit *cur =
+                    &sim->units[mine->active_miner_ref - 1];
+
+                if (!cur->active || cur->order != WAR_ORDER_HARVEST ||
+                    (cur->harvest_flags & WAR_HARVEST_GOLD) == 0 ||
+                    cur->carry != 0 || cur->target_ref != mine_ref ||
+                    tile_distance_chebyshev(cur->tx, cur->ty, mine->tx + 1,
+                                            mine->ty + 2) > 2) {
+                    mine->active_miner_ref = 0;
+                }
+            } else {
+                mine->active_miner_ref = 0;
+            }
+        }
+        if (mine->active_miner_ref != 0 &&
+            mine->active_miner_ref != unit_ref) {
+            face_toward(unit, (int32_t)(mine->tx + 1) - unit->tx,
+                        (int32_t)(mine->ty + 2) - unit->ty);
+            unit->frame = 0;
+            return;
+        }
+        mine->active_miner_ref = unit_ref;
+        if (unit->work_ticks > 0) {
+            face_toward(unit, (int32_t)(mine->tx + 1) - unit->tx,
+                        (int32_t)(mine->ty + 2) - unit->ty);
+            unit->work_ticks--;
+            set_work_anim(unit);
+            return;
+        }
+        mine->active_miner_ref = 0;
+    }
     amount = mine->gold < WAR_SIM_GOLD_LOAD ? mine->gold : WAR_SIM_GOLD_LOAD;
     mine->gold -= amount;
     if (mine->gold == 0) {
@@ -2513,6 +2602,9 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
     if (unit->unholy_ticks > 0) {
         unit->unholy_ticks--;
     }
+    if (unit->reveal_ticks > 0) {
+        unit->reveal_ticks--;
+    }
     if (war_sim_is_caster(unit->type) && unit->mana < 255 &&
         (sim->tick % 16u) == 0) {
         unit->mana++;
@@ -2682,6 +2774,7 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
         dist = tile_distance_chebyshev(unit->tx, unit->ty, tx_goal, ty_goal);
         if (dist <= range) {
             face_toward(unit, tx_goal - unit->tx, ty_goal - unit->ty);
+            unit->reveal_ticks = 60u;
             cast_spell_execute(sim, unit, unit->spell_id, (int16_t)tx_goal,
                                (int16_t)ty_goal, unit->target_ref);
             unit->target_ref = 0;
@@ -2759,6 +2852,7 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                 uint8_t cd = unit_attack_cooldown_ticks(unit->type);
 
                 unit->invis_ticks = 0;
+                unit->reveal_ticks = 60u;
                 emit_sound(sim, WAR_SND_ATTACK, unit->type, unit->owner,
                            unit->tx, unit->ty);
                 if (range > 1) {

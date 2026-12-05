@@ -4,6 +4,7 @@
 typedef struct {
     int speed;
     int controls_new;
+    int gameplay_new;
     int difficulty;
     int pop_limit;
     int volumes[4];

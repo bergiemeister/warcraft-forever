@@ -52,7 +52,7 @@
 #define SPEED_SLIDER_X 110
 #define SPEED_SLIDER_Y 76
 #define SPEED_SLIDER_W 80
-#define SPEED_MIN WAR_SIM_SPEED_MIN
+#define SPEED_MIN 5
 #define SPEED_DEFAULT WAR_SIM_SPEED_DEFAULT
 #define SPEED_MAX WAR_SIM_SPEED_MAX
 #define SIM_TICK_HZ_CLASSIC WAR_SIM_TICK_HZ_CLASSIC
@@ -61,6 +61,8 @@
 #define OPTION_CONTROLS_CODE 0x50
 #define OPTION_DIFFICULTY_CODE 0x51
 #define OPTION_POP_LIMIT_CODE 0x52
+#define OPTION_GAMEPLAY_MODE_CODE 0x53
+#define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
 #define WAR_FOREVER_TITLE "Warcraft - Forever v0.1.1"
 #define UI_SCALE 2
@@ -429,6 +431,7 @@ static double sim_tick_accumulator;
 static int sim_clock_ready;
 static int option_language;
 static int option_controls_new = 1;
+static int option_gameplay_new = 1;
 static int option_difficulty = WAR_AI_CLASSIC;
 static int option_pop_limit = 100;
 static const int option_pop_presets[] = {25, 50, 100, 150, 200, 0};
@@ -443,7 +446,7 @@ static const char *const option_volume_names[] = {
     "MASTER", "MUSIC", "SOUNDS", "VOICE"
 };
 static const char *const option_language_names[] = {
-    "ENGLISH", "GERMAN", "FRENCH", "SPANISH", "ITALIAN"
+    "ENGLISH", "GERMAN"
 };
 static const char *const option_key_rows[] = {
     "MOVE", "SELECT", "ATTACK", "BUILD"
@@ -637,6 +640,19 @@ static int resolve_settings_path(char *out, size_t cap)
     return 1;
 }
 
+static int snap_game_speed(int value)
+{
+    int snapped = ((value + 2) / 5) * 5;
+
+    if (snapped < 5) {
+        snapped = 5;
+    }
+    if (snapped > SPEED_MAX) {
+        snapped = SPEED_MAX;
+    }
+    return snapped;
+}
+
 static void save_host_settings(void)
 {
     WarSettings settings;
@@ -647,14 +663,17 @@ static void save_host_settings(void)
         return;
     }
     war_settings_defaults(&settings);
-    settings.speed = option_speed;
+    settings.speed = snap_game_speed(option_speed);
     settings.controls_new = option_controls_new ? 1 : 0;
+    settings.gameplay_new = option_gameplay_new ? 1 : 0;
     settings.difficulty = option_difficulty;
     settings.pop_limit = option_pop_limit;
     for (i = 0; i < 4; i++) {
         settings.volumes[i] = option_volumes[i];
     }
-    settings.language = option_language;
+    settings.language = option_language < 0 || option_language >= OPTION_LANG_COUNT
+                            ? 0
+                            : option_language;
     settings.graphics_mode = option_mode;
     settings.graphics_size = option_size;
     war_settings_save(&settings, path);
@@ -669,18 +688,23 @@ static void load_host_settings(void)
     war_settings_defaults(&settings);
     if (resolve_settings_path(path, sizeof(path)) &&
         war_settings_load(&settings, path)) {
-        fprintf(stderr, "settings loaded: path=%s speed=%d controls=%s diff=%s\n",
+        fprintf(stderr, "settings loaded: path=%s speed=%d controls=%s gameplay=%s diff=%s\n",
                 path, settings.speed, settings.controls_new ? "NEW" : "CLASSIC",
+                settings.gameplay_new ? "NEW" : "CLASSIC",
                 war_ai_difficulty_name((uint8_t)settings.difficulty));
     }
-    option_speed = settings.speed;
+    option_speed = snap_game_speed(settings.speed);
     option_controls_new = settings.controls_new;
+    option_gameplay_new = settings.gameplay_new;
     option_difficulty = settings.difficulty;
     option_pop_limit = settings.pop_limit;
     for (i = 0; i < 4; i++) {
         option_volumes[i] = settings.volumes[i];
     }
-    option_language = settings.language;
+    option_language =
+        (settings.language >= 0 && settings.language < OPTION_LANG_COUNT)
+            ? settings.language
+            : 0;
     option_mode = settings.graphics_mode;
     option_size = settings.graphics_size;
 }
@@ -694,12 +718,7 @@ static void reset_sim_clock(void)
 
 static void set_game_speed(int value)
 {
-    if (value < SPEED_MIN) {
-        value = SPEED_MIN;
-    }
-    if (value > SPEED_MAX) {
-        value = SPEED_MAX;
-    }
+    value = snap_game_speed(value);
     if (value == option_speed) {
         return;
     }
@@ -856,8 +875,6 @@ static void build_mission_dialog(WarDialog *dialog, unsigned int race)
     size_t used = 0;
     unsigned int count = mission_count(race);
     unsigned int mission;
-    uint32_t title;
-    uint32_t hint;
     char text[64];
 
     if (!dialog) {
@@ -879,23 +896,7 @@ static void build_mission_dialog(WarDialog *dialog, unsigned int race)
     dialog->layer = 0;
     dialog->x = 0;
     dialog->y = DIALOG_ORIGIN_Y;
-
-    snprintf(text, sizeof(text), "%s CAMPAIGN - SELECT MISSION",
-             race ? "ORC" : "HUMAN");
-    title = add_dialog_string(data, &used, text);
-    hint = add_dialog_string(data, &used,
-                             mission_unlock_all()
-                                 ? "ALL MISSIONS UNLOCKED (TEST)"
-                                 : "U: UNLOCK ALL MISSIONS (TEST)");
-    dialog->texts[0].type = 0;
-    dialog->texts[0].x = 160;
-    dialog->texts[0].y = -48;
-    dialog->texts[0].text = title;
-    dialog->texts[1].type = 0;
-    dialog->texts[1].x = 160;
-    dialog->texts[1].y = -28;
-    dialog->texts[1].text = hint;
-    dialog->text_count = 2;
+    dialog->text_count = 0;
 
     for (mission = 1; mission <= count && mission <= MAX_CAMPAIGN_MISSIONS;
          mission++) {
@@ -1073,6 +1074,34 @@ static void format_speed_label(int speed, char *buf, size_t cap)
     }
 }
 
+static void option_add_styled_item(WarDialog *dialog, unsigned char *data,
+                                   size_t *used, int x, int y, uint16_t code,
+                                   int hotkey, const char *label, int w)
+{
+    WarDialogItem *item;
+
+    option_add_item(dialog, data, used, x, y, code, hotkey, label, w);
+    if (!dialog || dialog->count == 0) {
+        return;
+    }
+    item = &dialog->items[dialog->count - 1];
+    item->h = 15;
+    item->text_scale = 0;
+    if (w >= 160) {
+        item->art = 0xef;
+        item->art_pressed = 0xf0;
+        item->w = 192;
+    } else if (w >= 90) {
+        item->art = 0xf1;
+        item->art_pressed = 0xf2;
+        item->w = 112;
+    } else {
+        item->art = 0xf3;
+        item->art_pressed = 0xf4;
+        item->w = 54;
+    }
+}
+
 static void build_options_dialog(void)
 {
     unsigned char *data = (unsigned char *)malloc(512);
@@ -1084,19 +1113,19 @@ static void build_options_dialog(void)
         return;
     }
     option_reset_dialog(&options_dialog, data, 512);
-    option_add_text(&options_dialog, data, &used, 160, 6, "OPTIONS");
-    option_add_item(&options_dialog, data, &used, 30, 24,
-                    OPTION_GRAPHICS_CODE, 'G', "GRAPHICS", 120);
-    option_add_item(&options_dialog, data, &used, 170, 24,
-                    OPTION_AUDIO_CODE, 'A', "AUDIO", 120);
-    option_add_item(&options_dialog, data, &used, 30, 48,
-                    OPTION_GAMEPLAY_CODE, 'P', "GAMEPLAY", 120);
-    option_add_item(&options_dialog, data, &used, 170, 48,
-                    OPTION_LANGUAGE_CODE, 'L', "LANGUAGE", 120);
-    option_add_item(&options_dialog, data, &used, 100, 72,
-                    OPTION_MISC_CODE, 'O', "OTHER", 120);
-    option_add_item(&options_dialog, data, &used, 120, 104,
-                    OPTION_BACK_CODE, 'B', "BACK", 80);
+    option_add_text(&options_dialog, data, &used, 160, 12, "OPTIONS");
+    option_add_styled_item(&options_dialog, data, &used, 40, 28,
+                           OPTION_GRAPHICS_CODE, 'G', "GRAPHICS", 112);
+    option_add_styled_item(&options_dialog, data, &used, 168, 28,
+                           OPTION_AUDIO_CODE, 'A', "AUDIO", 112);
+    option_add_styled_item(&options_dialog, data, &used, 40, 48,
+                           OPTION_GAMEPLAY_CODE, 'P', "GAMEPLAY", 112);
+    option_add_styled_item(&options_dialog, data, &used, 168, 48,
+                           OPTION_LANGUAGE_CODE, 'L', "LANGUAGE", 112);
+    option_add_styled_item(&options_dialog, data, &used, 104, 68,
+                           OPTION_MISC_CODE, 'O', "OTHER", 112);
+    option_add_styled_item(&options_dialog, data, &used, 133, 104,
+                           OPTION_BACK_CODE, 'B', "BACK", 54);
     options_dialog.size = used;
     options_ready = 1;
     fprintf(stderr, "options menu: %d items\n", options_dialog.count);
@@ -1114,22 +1143,23 @@ static void build_graphics_dialog(void)
         return;
     }
     option_reset_dialog(&graphics_dialog, data, 1024);
-    option_add_text(&graphics_dialog, data, &used, 160, -48, "GRAPHICS OPTIONS");
+    option_add_text(&graphics_dialog, data, &used, 160, 12, "GRAPHICS");
     snprintf(text, sizeof(text), "%s WINDOWED", option_mark(option_mode == 0));
-    option_add_item(&graphics_dialog, data, &used, 15, 12,
-                    OPTION_MODE_BASE + 0, 'W', text, 120);
+    option_add_styled_item(&graphics_dialog, data, &used, 40, 28,
+                           OPTION_MODE_BASE + 0, 'W', text, 112);
     snprintf(text, sizeof(text), "%s FULLSCREEN", option_mark(option_mode == 1));
-    option_add_item(&graphics_dialog, data, &used, 15, 32,
-                    OPTION_MODE_BASE + 1, 'F', text, 120);
+    option_add_styled_item(&graphics_dialog, data, &used, 40, 48,
+                           OPTION_MODE_BASE + 1, 'F', text, 112);
     snprintf(text, sizeof(text), "%s BORDERLESS", option_mark(option_mode == 2));
-    option_add_item(&graphics_dialog, data, &used, 15, 52,
-                    OPTION_MODE_BASE + 2, 'D', text, 120);
-    snprintf(text, sizeof(text), "RESOLUTION: %d X %d",
+    option_add_styled_item(&graphics_dialog, data, &used, 40, 68,
+                           OPTION_MODE_BASE + 2, 'D', text, 112);
+    snprintf(text, sizeof(text), "%d X %d",
              option_sizes[option_size].w, option_sizes[option_size].h);
-    option_add_item(&graphics_dialog, data, &used, 155, 12,
-                    OPTION_RESOLUTION_CODE, 'R', text, 140);
-    option_add_item(&graphics_dialog, data, &used, 100, OPTION_BACK_Y,
-                    OPTION_BACK_CODE, 'B', "BACK", 80);
+    option_add_text(&graphics_dialog, data, &used, 224, 30, "RESOLUTION");
+    option_add_styled_item(&graphics_dialog, data, &used, 168, 48,
+                           OPTION_RESOLUTION_CODE, 'R', text, 112);
+    option_add_styled_item(&graphics_dialog, data, &used, 133, 104,
+                           OPTION_BACK_CODE, 'B', "BACK", 54);
     graphics_dialog.size = used;
     graphics_ready = 1;
     fprintf(stderr, "graphics menu: mode=%s size=%dx%d items=%d\n",
@@ -1150,21 +1180,22 @@ static void build_resolution_dialog(void)
         return;
     }
     option_reset_dialog(&resolution_dialog, data, 1024);
-    option_add_text(&resolution_dialog, data, &used, 160, -48, "RESOLUTION");
+    option_add_text(&resolution_dialog, data, &used, 160, 12, "RESOLUTION");
     for (i = 0; i < (int)(sizeof(option_sizes) / sizeof(option_sizes[0])); i++) {
         int column = i < 4 ? 0 : 1;
         int row = i < 4 ? i : i - 4;
-        int x = column ? 165 : 20;
-        int y = 8 + row * 20;
+        int x = column ? 168 : 40;
+        int y = 24 + row * 18;
 
-        snprintf(text, sizeof(text), "%d X %d", option_sizes[i].w,
-                 option_sizes[i].h);
-        option_add_item(&resolution_dialog, data, &used, x, y,
-                        OPTION_SIZE_BASE + (uint16_t)i, '1' + i, text,
-                        column ? 130 : 140);
+        snprintf(text, sizeof(text), "%s %dX%d",
+                 option_mark(option_size == i),
+                 option_sizes[i].w, option_sizes[i].h);
+        option_add_styled_item(&resolution_dialog, data, &used, x, y,
+                               OPTION_SIZE_BASE + (uint16_t)i, '1' + i, text,
+                               112);
     }
-    option_add_item(&resolution_dialog, data, &used, 100, OPTION_BACK_Y,
-                    OPTION_BACK_CODE, 'B', "BACK", 80);
+    option_add_styled_item(&resolution_dialog, data, &used, 133, 104,
+                           OPTION_BACK_CODE, 'B', "BACK", 54);
     resolution_dialog.size = used;
     resolution_ready = 1;
     fprintf(stderr, "resolution menu: selected=%dx%d items=%d\n",
@@ -1185,24 +1216,20 @@ static void build_audio_dialog(void)
         return;
     }
     option_reset_dialog(&audio_dialog, data, 1024);
-    option_add_text(&audio_dialog, data, &used, 160, -48, "AUDIO OPTIONS");
-    option_add_text(&audio_dialog, data, &used, 160, -28,
-                    "DRAG: SET / RMB: -10 / ARROWS: +/-");
-    option_add_text(&audio_dialog, data, &used, 160, -8,
-                    "VALUES ARE PLACEHOLDERS (0 - 100)");
+    option_add_text(&audio_dialog, data, &used, 160, 12, "AUDIO");
     for (i = 0; i < 4; i++) {
-        option_add_item(&audio_dialog, data, &used, AUDIO_SLIDER_X,
-                        AUDIO_SLIDER_ROW_Y(i),
+        int y = 26 + i * 18;
+
+        option_add_item(&audio_dialog, data, &used, 110, y,
                         OPTION_VOLUME_BASE + (uint16_t)i, '1' + i,
-                        "", AUDIO_SLIDER_W);
-        option_add_text_type(&audio_dialog, data, &used, 20,
-                             AUDIO_SLIDER_ROW_Y(i), option_volume_names[i], 1);
+                        "", 100);
+        option_add_text_type(&audio_dialog, data, &used, 46, y,
+                             option_volume_names[i], 1);
         snprintf(text, sizeof(text), "%3d", option_volumes[i]);
-        option_add_text_type(&audio_dialog, data, &used, 215,
-                             AUDIO_SLIDER_ROW_Y(i), text, 1);
+        option_add_text_type(&audio_dialog, data, &used, 220, y, text, 1);
     }
-    option_add_item(&audio_dialog, data, &used, 100, OPTION_BACK_Y,
-                    OPTION_BACK_CODE, 'B', "BACK", 80);
+    option_add_styled_item(&audio_dialog, data, &used, 133, 104,
+                           OPTION_BACK_CODE, 'B', "BACK", 54);
     audio_dialog.size = used;
     audio_ready = 1;
     fprintf(stderr, "audio menu: master=%d music=%d sounds=%d voice=%d items=%d\n",
@@ -1223,15 +1250,16 @@ static void build_language_dialog(void)
         return;
     }
     option_reset_dialog(&language_dialog, data, 1024);
-    option_add_text(&language_dialog, data, &used, 160, -48, "LANGUAGE OPTIONS");
-    for (i = 0; i < 5; i++) {
+    option_add_text(&language_dialog, data, &used, 160, 12, "LANGUAGE");
+    for (i = 0; i < OPTION_LANG_COUNT; i++) {
         snprintf(text, sizeof(text), "%s %s",
                  option_mark(option_language == i), option_language_names[i]);
-        option_add_item(&language_dialog, data, &used, 35, 8 + i * 20,
-                        OPTION_LANG_BASE + (uint16_t)i, '1' + i, text, 150);
+        option_add_styled_item(&language_dialog, data, &used, 64, 38 + i * 22,
+                               OPTION_LANG_BASE + (uint16_t)i, '1' + i, text,
+                               192);
     }
-    option_add_item(&language_dialog, data, &used, 100, OPTION_BACK_Y,
-                    OPTION_BACK_CODE, 'B', "BACK", 80);
+    option_add_styled_item(&language_dialog, data, &used, 133, 104,
+                           OPTION_BACK_CODE, 'B', "BACK", 54);
     language_dialog.size = used;
     language_ready = 1;
     fprintf(stderr, "language menu: selected=%s items=%d\n",
@@ -1251,28 +1279,31 @@ static void build_gameplay_options_dialog(void)
         return;
     }
     option_reset_dialog(&gameplay_options_dialog, data, 1024);
-    option_add_text(&gameplay_options_dialog, data, &used, 160, 8,
-                    "GAMEPLAY OPTIONS");
+    option_add_text(&gameplay_options_dialog, data, &used, 160, 12, "GAMEPLAY");
+    snprintf(text, sizeof(text), "GAMEPLAY: %s",
+             option_gameplay_new ? "NEW" : "CLASSIC");
+    option_add_styled_item(&gameplay_options_dialog, data, &used, 64, 27,
+                           OPTION_GAMEPLAY_MODE_CODE, 'G', text, 192);
     snprintf(text, sizeof(text), "DIFFICULTY: %s",
              war_ai_difficulty_name((uint8_t)option_difficulty));
-    option_add_item(&gameplay_options_dialog, data, &used, 85, 24,
-                    OPTION_DIFFICULTY_CODE, 'D', text, 150);
+    option_add_styled_item(&gameplay_options_dialog, data, &used, 64, 45,
+                           OPTION_DIFFICULTY_CODE, 'D', text, 192);
     format_pop_limit_label(option_pop_limit, text, sizeof(text));
-    option_add_item(&gameplay_options_dialog, data, &used, 85, 48,
-                    OPTION_POP_LIMIT_CODE, 'P', text, 150);
-    option_add_text_type(&gameplay_options_dialog, data, &used, 24,
-                         SPEED_SLIDER_Y, "GAME SPEED", 1);
-    option_add_item(&gameplay_options_dialog, data, &used, SPEED_SLIDER_X,
-                    SPEED_SLIDER_Y, OPTION_SPEED_CODE, 'S', "",
-                    SPEED_SLIDER_W);
+    option_add_styled_item(&gameplay_options_dialog, data, &used, 64, 63,
+                           OPTION_POP_LIMIT_CODE, 'P', text, 192);
+    option_add_text_type(&gameplay_options_dialog, data, &used, 64, 85,
+                         "SPEED", 1);
+    option_add_item(&gameplay_options_dialog, data, &used, 114, 85,
+                    OPTION_SPEED_CODE, 'S', "", 84);
     format_speed_label(option_speed, speed_buf, sizeof(speed_buf));
-    option_add_text_type(&gameplay_options_dialog, data, &used, 198,
-                         SPEED_SLIDER_Y, speed_buf, 1);
-    option_add_item(&gameplay_options_dialog, data, &used, 120, 104,
-                    OPTION_BACK_CODE, 'B', "BACK", 80);
+    option_add_text_type(&gameplay_options_dialog, data, &used, 206, 85,
+                         speed_buf, 1);
+    option_add_styled_item(&gameplay_options_dialog, data, &used, 133, 104,
+                           OPTION_BACK_CODE, 'B', "BACK", 54);
     gameplay_options_dialog.size = used;
     gameplay_options_ready = 1;
-    fprintf(stderr, "gameplay menu: diff=%s pop=%d speed=%d items=%d\n",
+    fprintf(stderr, "gameplay menu: mode=%s diff=%s pop=%d speed=%d items=%d\n",
+            option_gameplay_new ? "NEW" : "CLASSIC",
             war_ai_difficulty_name((uint8_t)option_difficulty),
             option_pop_limit, option_speed, gameplay_options_dialog.count);
 }
@@ -1289,15 +1320,15 @@ static void build_misc_dialog(void)
         return;
     }
     option_reset_dialog(&misc_dialog, data, 1024);
-    option_add_text(&misc_dialog, data, &used, 160, 8, "OTHER OPTIONS");
+    option_add_text(&misc_dialog, data, &used, 160, 12, "OTHER");
     snprintf(text, sizeof(text), "CONTROLS: %s",
              option_controls_new ? "NEW" : "CLASSIC");
-    option_add_item(&misc_dialog, data, &used, 85, 32,
-                    OPTION_CONTROLS_CODE, 'C', text, 150);
-    option_add_item(&misc_dialog, data, &used, 85, 58,
-                    OPTION_KEYBINDINGS_CODE, 'K', "KEYBINDINGS", 150);
-    option_add_item(&misc_dialog, data, &used, 120, 104,
-                    OPTION_BACK_CODE, 'B', "BACK", 80);
+    option_add_styled_item(&misc_dialog, data, &used, 64, 38,
+                           OPTION_CONTROLS_CODE, 'C', text, 192);
+    option_add_styled_item(&misc_dialog, data, &used, 64, 60,
+                           OPTION_KEYBINDINGS_CODE, 'K', "KEYBINDINGS", 192);
+    option_add_styled_item(&misc_dialog, data, &used, 133, 104,
+                           OPTION_BACK_CODE, 'B', "BACK", 54);
     misc_dialog.size = used;
     misc_ready = 1;
     fprintf(stderr, "misc menu: controls=%s items=%d\n",
@@ -1316,18 +1347,16 @@ static void build_keys_dialog(void)
         return;
     }
     option_reset_dialog(&keys_dialog, data, 512);
-    option_add_text(&keys_dialog, data, &used, 160, -48, "KEYBINDINGS");
-    option_add_text(&keys_dialog, data, &used, 160, -28,
-                    "KEYBINDING CONFIGURATION (PLACEHOLDER)");
+    option_add_text(&keys_dialog, data, &used, 160, 12, "KEYBINDINGS");
     for (i = 0; i < 4; i++) {
-        option_add_item(&keys_dialog, data, &used, 45, 8 + i * 22,
-                        OPTION_KEYS_ROW_CODE + (uint16_t)i, '1' + i,
-                        option_key_rows[i], 120);
-        option_add_text(&keys_dialog, data, &used, 215, 8 + i * 22,
+        option_add_styled_item(&keys_dialog, data, &used, 44, 24 + i * 18,
+                               OPTION_KEYS_ROW_CODE + (uint16_t)i, '1' + i,
+                               option_key_rows[i], 112);
+        option_add_text(&keys_dialog, data, &used, 176, 27 + i * 18,
                         "NOT ASSIGNED");
     }
-    option_add_item(&keys_dialog, data, &used, 100, OPTION_BACK_Y,
-                    OPTION_BACK_CODE, 'B', "BACK", 80);
+    option_add_styled_item(&keys_dialog, data, &used, 133, 104,
+                           OPTION_BACK_CODE, 'B', "BACK", 54);
     keys_dialog.size = used;
     keys_ready = 1;
     fprintf(stderr, "keybindings menu: %d items\n", keys_dialog.count);
@@ -1487,11 +1516,11 @@ static void build_game_language_dialog(void)
     }
     option_reset_dialog(&game_language_dialog, data, 1024);
     option_add_text(&game_language_dialog, data, &used, 76, 7, "LANGUAGE");
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < OPTION_LANG_COUNT; i++) {
         snprintf(text, sizeof(text), "%s %s",
                  option_mark(option_language == i), option_language_names[i]);
-        option_add_game_item(&game_language_dialog, data, &used, 21,
-                             28 + i * 16,
+        option_add_game_item(&game_language_dialog, data, &used, 20,
+                             36 + i * 22,
                              OPTION_LANG_BASE + (uint16_t)i, '1' + i, text, 112);
     }
     option_add_game_item(&game_language_dialog, data, &used, 49, 113,
@@ -1518,49 +1547,30 @@ static void build_game_gameplay_options_dialog(void)
     option_reset_dialog(&game_gameplay_options_dialog, data, 1024);
     option_add_text(&game_gameplay_options_dialog, data, &used, 76, 7,
                     "GAMEPLAY");
+    snprintf(text, sizeof(text), "GAME: %s",
+             option_gameplay_new ? "NEW" : "CLASSIC");
+    option_add_game_item(&game_gameplay_options_dialog, data, &used, 20, 20,
+                         OPTION_GAMEPLAY_MODE_CODE, 'G', text, 112);
     snprintf(text, sizeof(text), "DIFF: %s",
              war_ai_difficulty_name((uint8_t)option_difficulty));
-    option_add_game_item(&game_gameplay_options_dialog, data, &used, 20, 24,
+    option_add_game_item(&game_gameplay_options_dialog, data, &used, 20, 37,
                          OPTION_DIFFICULTY_CODE, 'D', text, 112);
-    {
-        WarDialogItem *item = &game_gameplay_options_dialog.items[
-            game_gameplay_options_dialog.count - 1];
-
-        item->x = 20;
-        item->y = 24;
-        item->w = 112;
-        item->h = 15;
-        item->art = 0xf1;
-        item->art_pressed = 0xf2;
-        item->text_scale = 0;
-    }
     format_pop_limit_label(option_pop_limit, text, sizeof(text));
-    option_add_game_item(&game_gameplay_options_dialog, data, &used, 20, 43,
+    option_add_game_item(&game_gameplay_options_dialog, data, &used, 20, 54,
                          OPTION_POP_LIMIT_CODE, 'P', text, 112);
-    {
-        WarDialogItem *item = &game_gameplay_options_dialog.items[
-            game_gameplay_options_dialog.count - 1];
-
-        item->x = 20;
-        item->y = 43;
-        item->w = 112;
-        item->h = 15;
-        item->art = 0xf1;
-        item->art_pressed = 0xf2;
-        item->text_scale = 0;
-    }
     format_speed_label(option_speed, speed_buf, sizeof(speed_buf));
     snprintf(text, sizeof(text), "SPEED: %s", speed_buf);
-    option_add_text_type(&game_gameplay_options_dialog, data, &used, 76, 65,
+    option_add_text_type(&game_gameplay_options_dialog, data, &used, 76, 73,
                          text, 5);
-    option_add_item(&game_gameplay_options_dialog, data, &used, 20, 79,
+    option_add_item(&game_gameplay_options_dialog, data, &used, 20, 86,
                     OPTION_SPEED_CODE, 'S', "", 112);
     option_add_game_item(&game_gameplay_options_dialog, data, &used, 49, 113,
                          OPTION_BACK_CODE, 'B', "BACK", 54);
     game_gameplay_options_dialog.size = used;
     prepare_game_options_dialog(&game_gameplay_options_dialog);
     game_gameplay_options_ready = 1;
-    fprintf(stderr, "game gameplay menu: diff=%s pop=%d speed=%d items=%d\n",
+    fprintf(stderr, "game gameplay menu: mode=%s diff=%s pop=%d speed=%d items=%d\n",
+            option_gameplay_new ? "NEW" : "CLASSIC",
             war_ai_difficulty_name((uint8_t)option_difficulty),
             option_pop_limit, option_speed, game_gameplay_options_dialog.count);
 }
@@ -1582,18 +1592,6 @@ static void build_game_misc_dialog(void)
              option_controls_new ? "NEW" : "CLASSIC");
     option_add_game_item(&game_misc_dialog, data, &used, 20, 32,
                          OPTION_CONTROLS_CODE, 'C', text, 112);
-    {
-        WarDialogItem *item = &game_misc_dialog.items[
-            game_misc_dialog.count - 1];
-
-        item->x = 20;
-        item->y = 32;
-        item->w = 112;
-        item->h = 15;
-        item->art = 0xf1;
-        item->art_pressed = 0xf2;
-        item->text_scale = 0;
-    }
     option_add_game_item(&game_misc_dialog, data, &used, 20, 56,
                          OPTION_KEYBINDINGS_CODE, 'K', "KEYBINDINGS", 112);
     option_add_game_item(&game_misc_dialog, data, &used, 49, 113,
@@ -2792,6 +2790,7 @@ static int start_custom_game_session(WarSession *session, int *session_active,
         war_sim_set_difficulty(&session->sim, resolved.difficulty);
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(gameplay, session, option_controls_new);
+        war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
     }
     campaign_state.active = 0;
     campaign_state.complete = 0;
@@ -3073,6 +3072,7 @@ static int start_coop_campaign_session(WarSession *session, int *session_active,
         last_session_had_custom = 0;
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(gameplay, session, option_controls_new);
+        war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
     }
     campaign_state.active = *session_active;
     campaign_state.complete = 0;
@@ -3495,6 +3495,7 @@ static int start_lan_game_session(WarSession *session, int *session_active,
         last_session_had_custom = 0;
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(gameplay, session, option_controls_new);
+        war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
     }
     campaign_state.active = 0;
     campaign_state.complete = 0;
@@ -4075,6 +4076,7 @@ static int start_campaign_session(WarSession *session, int *session_active,
         war_sim_set_difficulty(&session->sim, (uint8_t)option_difficulty);
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(&gameplay, session, option_controls_new);
+        war_gameplay_set_gameplay_mode(&gameplay, option_gameplay_new);
     }
     campaign_state.active = *session_active;
     campaign_state.complete = 0;
@@ -4792,6 +4794,7 @@ static int apply_mp_loaded_blob(const uint8_t *blob, size_t blob_size,
     save_status_notice[0] = '\0';
     war_audio_play_music(war, war_size, 0x11u + (session->id % 6u), 1);
     war_gameplay_enter(gameplay, session, option_controls_new);
+    war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
     if (ui_state) {
         *ui_state = UI_STATE_MAIN;
     }
@@ -5299,6 +5302,7 @@ static int apply_singleplayer_loaded_slot(WarSession *session,
     }
     sync_campaign_state_from_session(session);
     war_gameplay_enter(gameplay, session, option_controls_new);
+    war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
     fprintf(stderr, "slot load ok: path=%s scenario=%04x tick=%u\n",
             path, session->id, session->sim.tick);
     return 1;
@@ -5365,6 +5369,7 @@ static void apply_save_now(WarSession *session, int *session_active,
         ok = *session_active;
         if (ok && gameplay.session) {
             war_gameplay_enter(&gameplay, session, option_controls_new);
+        war_gameplay_set_gameplay_mode(&gameplay, option_gameplay_new);
         }
     } else if (strcmp(action, "roundtrip") == 0) {
         ok = write_save(session, path, slot);
@@ -6289,6 +6294,7 @@ static void restart_game_session(WarSession *session, int *session_active,
             war_sim_set_difficulty(&session->sim, (uint8_t)option_difficulty);
             war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
             war_gameplay_enter(gameplay, session, option_controls_new);
+        war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
         }
         campaign_state.active = 0;
         campaign_state.complete = 0;
@@ -6720,6 +6726,10 @@ int main(int argc, char **argv)
             options_return_state = UI_STATE_MAIN;
             build_options_dialog();
             ui_state = UI_STATE_OPTIONS;
+            current = &options_dialog;
+            focus = 0;
+            stable_hover = -1;
+            hover = -1;
             input.click = 0;
         } else if (session_active && is_gameplay_ui_state(ui_state) &&
                    input.help_key) {
@@ -6823,22 +6833,12 @@ int main(int argc, char **argv)
                 fprintf(stderr, "options test: state=%s\n", test_options);
             }
         }
-        if (ui_state == UI_STATE_OPTIONS && options_ready) {
-            current = &options_dialog;
-        } else if (ui_state == UI_STATE_OPTIONS_GRAPHICS && graphics_ready) {
-            current = &graphics_dialog;
-        } else if (ui_state == UI_STATE_OPTIONS_RESOLUTION && resolution_ready) {
-            current = &resolution_dialog;
-        } else if (ui_state == UI_STATE_OPTIONS_AUDIO && audio_ready) {
-            current = &audio_dialog;
-        } else if (ui_state == UI_STATE_OPTIONS_LANGUAGE && language_ready) {
-            current = &language_dialog;
-        } else if (ui_state == UI_STATE_OPTIONS_MISC && misc_ready) {
-            current = &misc_dialog;
-        } else if (ui_state == UI_STATE_OPTIONS_KEYS && keys_ready) {
-            current = &keys_dialog;
+        if (is_options_state(ui_state) && options_dialog_for_state(ui_state)) {
+            current = options_dialog_for_state(ui_state);
         } else if (ui_state == UI_STATE_GAME_MENU && game_menu_ready) {
             current = &game_menu_dialog;
+        } else if (ui_state == UI_STATE_MAIN) {
+            current = &menu;
         } else if (ui_state == UI_STATE_GAME_SAVE && game_save_ready) {
             current = &game_save_dialog;
         } else if (ui_state == UI_STATE_GAME_LOAD && game_load_ready) {
@@ -7328,8 +7328,19 @@ int main(int argc, char **argv)
                 fprintf(stderr, "score page: %u\n", (unsigned)session.score.page);
                 input.score_page_key = 0;
             }
-            control_key_handled = war_controls_handle_key(
-                &gameplay.controls, &gameplay, input.key, input.ctrl_held);
+            if ((input.key == 'P' || input.key == 'p') &&
+                !coop_active && !net_ready && !session.sim.coop_mode &&
+                !session.sim.lan_mode && option_gameplay_new) {
+                gameplay.paused = !gameplay.paused;
+                reset_sim_clock();
+                input.key = 0;
+                fprintf(stderr, "gameplay pause: %d\n", gameplay.paused);
+            }
+            control_key_handled = gameplay.paused
+                                      ? 0
+                                      : war_controls_handle_key(
+                                            &gameplay.controls, &gameplay,
+                                            input.key, input.ctrl_held);
 
             if (input.key == 27 && !control_key_handled) {
                 open_game_menu(&session, war, war_size, session_active,
@@ -7360,31 +7371,35 @@ int main(int argc, char **argv)
                     continue;
                 }
             } else {
-                if (input.click) {
-                    war_controls_handle_click(&gameplay.controls, &gameplay,
-                                              logical_x, logical_y, 0,
-                                              input.ctrl_held,
-                                              input.shift_held);
-                }
-                if (input.right_click) {
-                    war_controls_handle_click(&gameplay.controls, &gameplay,
-                                              logical_x, logical_y, 1,
-                                              input.ctrl_held,
-                                              input.shift_held);
+                if (!gameplay.paused) {
+                    if (input.click) {
+                        war_controls_handle_click(&gameplay.controls, &gameplay,
+                                                  logical_x, logical_y, 0,
+                                                  input.ctrl_held,
+                                                  input.shift_held);
+                    }
+                    if (input.right_click) {
+                        war_controls_handle_click(&gameplay.controls, &gameplay,
+                                                  logical_x, logical_y, 1,
+                                                  input.ctrl_held,
+                                                  input.shift_held);
+                    }
                 }
                 war_gameplay_update(&gameplay, &input, logical_x, logical_y,
                                     OPTION_WINDOW_W, OPTION_WINDOW_H);
                 war_controls_update(&gameplay.controls, &gameplay, &input,
                                     logical_x, logical_y);
-                if (net_ready && !session.packets.lockstep_enabled) {
-                    war_packet_enqueue_idle(&session.packets,
-                                            war_sim_sync_id(&session.sim));
-                }
-                pump_net(&session, &session_active, &coop_active, &gameplay,
-                         &net, war, war_size, &ui_state);
-                if (!mp_xfer.active && session_active &&
-                    is_gameplay_ui_state(ui_state)) {
-                    advance_session_frame(&session);
+                if (!gameplay.paused) {
+                    if (net_ready && !session.packets.lockstep_enabled) {
+                        war_packet_enqueue_idle(&session.packets,
+                                                war_sim_sync_id(&session.sim));
+                    }
+                    pump_net(&session, &session_active, &coop_active, &gameplay,
+                             &net, war, war_size, &ui_state);
+                    if (!mp_xfer.active && session_active &&
+                        is_gameplay_ui_state(ui_state)) {
+                        advance_session_frame(&session);
+                    }
                 }
                 if (getenv("WAR_NATIVE_DEBUG_GAMEPLAY") && frame % 60 == 0) {
                     const WarSimUnit *unit = NULL;
@@ -7796,7 +7811,8 @@ int main(int argc, char **argv)
                        code == OPTION_BACK_CODE) {
                 ui_state = UI_STATE_OPTIONS;
             } else if (ui_state == UI_STATE_OPTIONS_LANGUAGE &&
-                       code >= OPTION_LANG_BASE && code < OPTION_LANG_BASE + 5) {
+                       code >= OPTION_LANG_BASE &&
+                       code < OPTION_LANG_BASE + OPTION_LANG_COUNT) {
                 option_language = (int)(code - OPTION_LANG_BASE);
                 save_host_settings();
                 rebuild_language_dialog();
@@ -7822,6 +7838,17 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_OPTIONS_GAMEPLAY &&
                        code == OPTION_BACK_CODE) {
                 ui_state = UI_STATE_OPTIONS;
+            } else if (ui_state == UI_STATE_OPTIONS_GAMEPLAY &&
+                       code == OPTION_GAMEPLAY_MODE_CODE) {
+                option_gameplay_new = option_gameplay_new ? 0 : 1;
+                if (session_active) {
+                    war_gameplay_set_gameplay_mode(&gameplay,
+                                                   option_gameplay_new);
+                }
+                save_host_settings();
+                rebuild_gameplay_options_dialog();
+                fprintf(stderr, "gameplay mode option: %s\n",
+                        option_gameplay_new ? "NEW" : "CLASSIC");
             } else if (ui_state == UI_STATE_OPTIONS_GAMEPLAY &&
                        code == OPTION_DIFFICULTY_CODE) {
                 option_difficulty = (option_difficulty + 1) % 4;
@@ -8489,6 +8516,7 @@ int main(int argc, char **argv)
                 coop_active = session_active;
                 if (session_active) {
                     war_gameplay_enter(&gameplay, &session, option_controls_new);
+        war_gameplay_set_gameplay_mode(&gameplay, option_gameplay_new);
                 }
                 campaign_state.active = 0;
                 campaign_state.complete = 0;

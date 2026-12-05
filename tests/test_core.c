@@ -5496,6 +5496,132 @@ int main(int argc, char **argv)
                 war_gameplay_leave(&pgp);
                 war_session_shutdown(&psess);
             }
+
+            /* 14. Single-worker gold mine queue, optimal mine stats & attacker reveal */
+            {
+                WarSim gsim;
+                WarFog gfog;
+                WarControls gctrl;
+                WarGameplay ggp;
+                uint16_t sel2[2] = {0, 1};
+                int assigned = -1;
+                int optimal = -1;
+                int gtick;
+                int both_mining = 0;
+
+                war_sim_init(&gsim, 1);
+                gsim.count = 4;
+                /* 0, 1: workers; 2: town hall; 3: gold mine */
+                gsim.units[0].active = 1;
+                gsim.units[0].owner = 0;
+                gsim.units[0].type = 2;
+                gsim.units[0].tx = 11;
+                gsim.units[0].ty = 13;
+                gsim.units[0].px = 11 * 16;
+                gsim.units[0].py = 13 * 16;
+                gsim.units[1].active = 1;
+                gsim.units[1].owner = 0;
+                gsim.units[1].type = 2;
+                gsim.units[1].tx = 12;
+                gsim.units[1].ty = 13;
+                gsim.units[1].px = 12 * 16;
+                gsim.units[1].py = 13 * 16;
+                gsim.units[2].active = 1;
+                gsim.units[2].owner = 0;
+                gsim.units[2].type = WAR_SIM_TOWN_HALL_TYPE;
+                gsim.units[2].tx = 6;
+                gsim.units[2].ty = 10;
+                gsim.units[2].px = 6 * 16;
+                gsim.units[2].py = 10 * 16;
+                gsim.units[2].hp = 1200;
+                gsim.units[3].active = 1;
+                gsim.units[3].owner = 4;
+                gsim.units[3].type = WAR_SIM_GOLD_MINE_TYPE;
+                gsim.units[3].tx = 10;
+                gsim.units[3].ty = 10;
+                gsim.units[3].px = 10 * 16;
+                gsim.units[3].py = 10 * 16;
+                gsim.units[3].gold = 5000;
+                war_sim_select(&gsim, sel2, 2);
+                war_sim_order(&gsim, 10, 10, 4, WAR_ORDER_HARVEST);
+                if (!check(war_sim_mine_worker_stats(&gsim, 3, 0, &assigned,
+                                                     &optimal) &&
+                               assigned == 2 && optimal == 4,
+                           "mine worker stats computes assigned and optimal")) {
+                    free(war);
+                    return 1;
+                }
+                for (gtick = 0; gtick < 120; gtick++) {
+                    war_sim_tick(&gsim);
+                    if (gsim.units[0].order == WAR_ORDER_HARVEST &&
+                        gsim.units[1].order == WAR_ORDER_HARVEST &&
+                        gsim.units[0].work_ticks < WAR_SIM_HARVEST_TICKS &&
+                        gsim.units[1].work_ticks < WAR_SIM_HARVEST_TICKS) {
+                        both_mining = 1;
+                    }
+                }
+                if (!check(!both_mining &&
+                               gsim.units[3].gold < 5000u,
+                           "only one worker mines gold at a time while next waits")) {
+                    free(war);
+                    return 1;
+                }
+
+                /* Enemy ranged attacker outside fog sight becomes visible */
+                memset(&gfog, 0, sizeof(gfog));
+                for (k = 0; k < WAR_FOG_MAP_SIZE; k++) {
+                    gfog.map[k] = 0x0a0a;
+                }
+                gfog.cells = (unsigned char *)calloc(32, 8);
+                war_sim_init(&gsim, 2);
+                gsim.count = 2;
+                gsim.units[0].active = 1;
+                gsim.units[0].owner = 0;
+                gsim.units[0].type = 0;
+                gsim.units[0].tx = 10;
+                gsim.units[0].ty = 10;
+                gsim.units[0].px = 10 * 16;
+                gsim.units[0].py = 10 * 16;
+                gsim.units[0].hp = 60;
+                gsim.units[1].active = 1;
+                gsim.units[1].owner = 1;
+                gsim.units[1].type = 8; /* Archer */
+                gsim.units[1].tx = 14;
+                gsim.units[1].ty = 10;
+                gsim.units[1].px = 14 * 16;
+                gsim.units[1].py = 10 * 16;
+                gsim.units[1].hp = 40;
+                sel2[0] = 1;
+                war_sim_select(&gsim, sel2, 1);
+                war_sim_order(&gsim, 10, 10, 1, WAR_ORDER_ATTACK);
+                war_sim_tick(&gsim);
+                war_fog_rebuild(&gfog, &gsim, 0, 0);
+                if (!check(gsim.units[1].reveal_ticks > 0 &&
+                               war_fog_in_sight(&gfog, 14, 10),
+                           "attacking enemy outside sight reveals attacker tile")) {
+                    free(gfog.cells);
+                    free(war);
+                    return 1;
+                }
+                free(gfog.cells);
+
+                /* Control group badge lookup respects gameplay_new */
+                war_gameplay_init(&ggp, NULL);
+                war_controls_init(&gctrl, war_controls_new_rules());
+                gctrl.group_counts[2] = 1;
+                gctrl.groups[2][0] = 7;
+                if (!check(war_controls_unit_group(&gctrl, 7) == 3,
+                           "control group lookup returns 1-based group")) {
+                    free(war);
+                    return 1;
+                }
+                gctrl.gameplay_new = 0;
+                if (!check(war_controls_unit_group(&gctrl, 7) == 0,
+                           "classic gameplay hides control groups")) {
+                    free(war);
+                    return 1;
+                }
+            }
         }
         free(war);
     }

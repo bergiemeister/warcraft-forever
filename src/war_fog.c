@@ -233,6 +233,37 @@ void war_fog_reveal_unit(WarFog *fog, uint8_t type, int tile_x, int tile_y,
     }
 }
 
+static void reveal_attacker_spot(WarFog *fog, int tile_x, int tile_y,
+                                 int fog_owner)
+{
+    static const uint8_t spot[9] = {
+        1, 2, 3,
+        4, 0, 6,
+        7, 8, 9
+    };
+    int dy;
+    int dx;
+
+    for (dy = -1; dy <= 1; dy++) {
+        int y = tile_y + dy;
+
+        if (y < 0 || y >= 64) {
+            continue;
+        }
+        for (dx = -1; dx <= 1; dx++) {
+            int x = tile_x + dx;
+            uint8_t val = spot[(dy + 1) * 3 + (dx + 1)];
+
+            if (x >= 0 && x < 64) {
+                if (val == 0) {
+                    fog->visible[y * 64 + x] = 1;
+                }
+                update_tile(fog, y * 64 + x, fog_owner, val);
+            }
+        }
+    }
+}
+
 void war_fog_rebuild(WarFog *fog, const WarSim *sim, int viewer_owner,
                      int co_op_vision)
 {
@@ -257,12 +288,16 @@ void war_fog_rebuild(WarFog *fog, const WarSim *sim, int viewer_owner,
                   : ((viewer_owner == 0 && unit->owner == 1) ||
                      (viewer_owner == 1 && unit->owner == 0))));
 
-        if (!unit->active || unit->owner == 4 || !friendly) {
+        if (!unit->active || unit->owner == 4) {
             continue;
         }
-        mark_sight(fog, (uint8_t)unit->type, unit->tx, unit->ty);
-        war_fog_reveal_unit(fog, (uint8_t)unit->type, unit->tx, unit->ty,
-                            fog_owner);
+        if (friendly) {
+            mark_sight(fog, (uint8_t)unit->type, unit->tx, unit->ty);
+            war_fog_reveal_unit(fog, (uint8_t)unit->type, unit->tx, unit->ty,
+                                fog_owner);
+        } else if (unit->reveal_ticks > 0) {
+            reveal_attacker_spot(fog, unit->tx, unit->ty, fog_owner);
+        }
     }
     for (int i = 0; i < WAR_SIM_MAX_VISION; i++) {
         const WarSimVision *vis = &sim->visions[i];

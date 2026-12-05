@@ -6,7 +6,7 @@
 #include "war_dialog.h"
 #include "war_graphics.h"
 
-#define WAR_UI_BITMAP_COUNT 20
+#define WAR_UI_BITMAP_COUNT 22
 #define WAR_UI_BITMAP_GAME_F1 0x1001
 #define WAR_UI_BITMAP_GAME_F2 0x1002
 #define WAR_UI_BITMAP_GAME_F3 0x1003

@@ -168,6 +168,8 @@ typedef struct {
     uint16_t invis_ticks;
     uint16_t unholy_ticks;
     uint16_t corpse_ticks;
+    uint16_t reveal_ticks;
+    uint16_t active_miner_ref;
     uint8_t ai_flags;
     uint8_t order_queue_count;
     struct {
@@ -253,6 +255,8 @@ uint32_t war_sim_research_gold_cost(const WarSim *sim, uint8_t owner,
                                     uint8_t row);
 int war_sim_player_raw_food(const WarSim *sim, uint8_t owner);
 int war_sim_player_food(const WarSim *sim, uint8_t owner);
+int war_sim_mine_worker_stats(const WarSim *sim, int mine_index, uint8_t owner,
+                              int *out_assigned, int *out_optimal);
 int war_sim_player_used_food(const WarSim *sim, uint8_t owner);
 int war_sim_has_building(const WarSim *sim, uint8_t owner, uint8_t type_a,
                          uint8_t type_b);

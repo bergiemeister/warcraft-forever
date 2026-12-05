@@ -7,12 +7,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define WAR_UI_BASE_BITMAP_COUNT 16
+#define WAR_UI_BASE_BITMAP_COUNT 18
 #define WAR_UI_SCALED_BITMAP_COUNT 4
 #define WAR_UI_SCALED_PERCENT 90
 
 static const unsigned int UI_BITMAP_IDS[WAR_UI_BITMAP_COUNT] = {
-    0x104, 0xf5, 0xf1, 0xf2, 0xf3, 0xf4, 0xfa, 0xfb, 0xed,
+    0x104, 0xf5, 0xef, 0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xfa, 0xfb, 0xed,
     0xf6, 0xf7, 0xf8, 0xf9, 0xeb, 0xec, 0xee,
     WAR_UI_BITMAP_GAME_F1, WAR_UI_BITMAP_GAME_F2,
     WAR_UI_BITMAP_GAME_F3, WAR_UI_BITMAP_GAME_F4

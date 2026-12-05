@@ -40,6 +40,7 @@ typedef struct {
     uint8_t minimap_drag;
     uint8_t pending_target_ref;
     uint8_t shift_build_used;
+    uint8_t gameplay_new;
     uint16_t groups[WAR_CONTROL_GROUP_COUNT][4];
     uint8_t group_counts[WAR_CONTROL_GROUP_COUNT];
 } WarControls;
@@ -47,6 +48,7 @@ typedef struct {
 const WarControlRules *war_controls_classic_rules(void);
 const WarControlRules *war_controls_new_rules(void);
 void war_controls_init(WarControls *controls, const WarControlRules *rules);
+int war_controls_unit_group(const WarControls *controls, uint16_t unit_index);
 int war_controls_target_active(const WarControls *controls);
 int war_controls_target_command(uint8_t kind);
 int war_controls_cursor_shape(const WarControls *controls);
