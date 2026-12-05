@@ -6,6 +6,7 @@
 #include "war_font.h"
 #include "war_gameplay_selection.h"
 #include "war_gameplay_units.h"
+#include "war_loc.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -201,7 +202,8 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
         }
     }
     if (gameplay->menu_info_hover) {
-        snprintf(out, size, "menu (@1F10@2)");
+        snprintf(out, size, "%s",
+                 war_loc_get("hud.status.menu_hint", "menu (@1F10@2)"));
         return 1;
     }
     card = war_gameplay_active_card(gameplay);
@@ -259,7 +261,9 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                 } else if (btn->kind == WAR_COMMAND_SPELL && selected_unit &&
                            selected_unit->mana <
                                war_sim_spell_mana_cost(btn->arg)) {
-                    snprintf(out, size, "not enough mana (%u)",
+                    snprintf(out, size,
+                             war_loc_get("hud.status.not_enough_mana_fmt",
+                                         "not enough mana (%u)"),
                              (unsigned)war_sim_spell_mana_cost(btn->arg));
                 }
                 return 1;
@@ -267,7 +271,8 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
         }
     }
     if (war_controls_target_active(&gameplay->controls)) {
-        snprintf(out, size, "Select target");
+        snprintf(out, size, "%s",
+                 war_loc_get("hud.status.select_target", "Select target"));
         return 1;
     }
     if (session->sim.selected_count == 1) {
@@ -277,14 +282,18 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
             if ((unit->type == WAR_SIM_WORKER_TYPE ||
                  unit->type == WAR_SIM_WORKER_TYPE_ALT) &&
                 unit->carry > 0) {
-                snprintf(out, size,
+                snprintf(out, size, "%s",
                          unit->carry_kind == WAR_HARVEST_LUMBER
-                             ? "carrying lumber"
-                             : "carrying gold");
+                             ? war_loc_get("hud.status.carrying_lumber",
+                                           "carrying lumber")
+                             : war_loc_get("hud.status.carrying_gold",
+                                           "carrying gold"));
                 return 1;
             }
             if (war_sim_is_building(unit) && unit->under_construction) {
-                snprintf(out, size, "under construction");
+                snprintf(out, size, "%s",
+                         war_loc_get("hud.status.under_construction",
+                                     "under construction"));
                 return 1;
             }
             if (war_sim_is_building(unit) && unit->train_queued) {
@@ -300,18 +309,25 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                                              ? "peon"
                                              : "unit")));
 
-                snprintf(out, size, "training a %s", trained);
+                snprintf(out, size,
+                         war_loc_get("hud.status.training_fmt",
+                                     "training a %s"),
+                         trained);
                 return 1;
             }
             if (war_sim_is_building(unit) && unit->research_queued) {
-                snprintf(out, size, "researching upgrade");
+                snprintf(out, size, "%s",
+                         war_loc_get("hud.status.researching_upgrade",
+                                     "researching upgrade"));
                 return 1;
             }
             {
                 int max_hp = war_sim_unit_max_hp(unit->type);
 
                 if (unit->hp < max_hp) {
-                    snprintf(out, size, "full repairs will cost %d gold & lumber",
+                    snprintf(out, size,
+                             war_loc_get("hud.status.repair_cost_fmt",
+                                         "full repairs will cost %d gold & lumber"),
                              (int)((max_hp - unit->hp) / 8 + 1));
                     return 1;
                 }
@@ -442,8 +458,10 @@ int war_gameplay_hud_unit_info(const WarSession *session,
     }
     if (unit->type == WAR_SIM_CORPSE_TYPE) {
         out->show_info_panel = 1;
-        snprintf(out->owner_line, sizeof(out->owner_line), "NEUTRAL");
-        snprintf(out->faction_line, sizeof(out->faction_line), "CORPSE");
+        snprintf(out->owner_line, sizeof(out->owner_line), "%s",
+                 war_loc_get("hud.info.neutral", "NEUTRAL"));
+        snprintf(out->faction_line, sizeof(out->faction_line), "%s",
+                 war_loc_get("hud.info.corpse", "CORPSE"));
         return 1;
     }
 
@@ -479,27 +497,30 @@ int war_gameplay_hud_unit_info(const WarSession *session,
 
         if (!controllable) {
             out->show_info_panel = 1;
-            snprintf(out->faction_line, sizeof(out->faction_line), "RACE: %s",
-                     faction);
+            snprintf(out->faction_line, sizeof(out->faction_line),
+                     war_loc_get("hud.info.race_fmt", "RACE: %s"), faction);
             if (unit->owner < 4) {
                 snprintf(out->owner_line, sizeof(out->owner_line), "%s (%s)",
                          full_tags[unit->owner], ally ? "ALLY" : "ENEMY");
                 if (is_ai) {
                     snprintf(out->detail_line, sizeof(out->detail_line),
-                             "AI: %s",
+                             war_loc_get("hud.info.ai_fmt", "AI: %s"),
                              war_ai_difficulty_name(session->sim.ai_difficulty));
                 } else if ((session->sim.ai_player_mask &
                             (1u << unit->owner)) != 0) {
-                    snprintf(out->detail_line, sizeof(out->detail_line),
-                             "AI: OFF");
+                    snprintf(out->detail_line, sizeof(out->detail_line), "%s",
+                             war_loc_get("hud.info.ai_off", "AI: OFF"));
                 } else {
-                    snprintf(out->detail_line, sizeof(out->detail_line),
-                             "HUMAN PLAYER");
+                    snprintf(out->detail_line, sizeof(out->detail_line), "%s",
+                             war_loc_get("hud.info.human_player",
+                                         "HUMAN PLAYER"));
                 }
-                snprintf(out->extra_line, sizeof(out->extra_line), "TEAM %u",
+                snprintf(out->extra_line, sizeof(out->extra_line),
+                         war_loc_get("hud.info.team_fmt", "TEAM %u"),
                          (unsigned)session->sim.team[unit->owner] + 1u);
             } else {
-                snprintf(out->owner_line, sizeof(out->owner_line), "NEUTRAL");
+                snprintf(out->owner_line, sizeof(out->owner_line), "%s",
+                         war_loc_get("hud.info.neutral", "NEUTRAL"));
             }
         }
     } else if (session->sim.coop_mode) {
@@ -519,17 +540,23 @@ int war_gameplay_hud_unit_info(const WarSession *session,
 
         if (!controllable) {
             out->show_info_panel = 1;
-            snprintf(out->faction_line, sizeof(out->faction_line), "RACE: %s",
-                     faction);
+            snprintf(out->faction_line, sizeof(out->faction_line),
+                     war_loc_get("hud.info.race_fmt", "RACE: %s"), faction);
             if (unit->owner == 4) {
-                snprintf(out->owner_line, sizeof(out->owner_line), "NEUTRAL");
+                snprintf(out->owner_line, sizeof(out->owner_line), "%s",
+                         war_loc_get("hud.info.neutral", "NEUTRAL"));
             } else {
                 snprintf(out->owner_line, sizeof(out->owner_line), "%s",
-                         is_ai ? "ENEMY (AI)" : "ENEMY");
-                snprintf(out->detail_line, sizeof(out->detail_line), "AI: %s",
-                         is_ai ? war_ai_difficulty_name(
-                                     session->sim.ai_difficulty)
-                               : "OFF");
+                         is_ai ? war_loc_get("hud.info.enemy_ai", "ENEMY (AI)")
+                               : war_loc_get("hud.info.enemy", "ENEMY"));
+                if (is_ai) {
+                    snprintf(out->detail_line, sizeof(out->detail_line),
+                             war_loc_get("hud.info.ai_fmt", "AI: %s"),
+                             war_ai_difficulty_name(session->sim.ai_difficulty));
+                } else {
+                    snprintf(out->detail_line, sizeof(out->detail_line), "%s",
+                             war_loc_get("hud.info.ai_off", "AI: OFF"));
+                }
             }
         }
     } else if (session->custom_game) {
@@ -549,37 +576,54 @@ int war_gameplay_hud_unit_info(const WarSession *session,
 
         if (!controllable) {
             out->show_info_panel = 1;
-            snprintf(out->faction_line, sizeof(out->faction_line), "RACE: %s",
-                     faction);
+            snprintf(out->faction_line, sizeof(out->faction_line),
+                     war_loc_get("hud.info.race_fmt", "RACE: %s"), faction);
             if (unit->owner == 4) {
-                snprintf(out->owner_line, sizeof(out->owner_line), "NEUTRAL");
+                snprintf(out->owner_line, sizeof(out->owner_line), "%s",
+                         war_loc_get("hud.info.neutral", "NEUTRAL"));
             } else if (unit->owner == 1) {
                 snprintf(out->owner_line, sizeof(out->owner_line), "%s",
                          is_ai ? "P2 (AI)" : "P2 (CPU)");
-                snprintf(out->detail_line, sizeof(out->detail_line), "AI: %s",
-                         is_ai ? war_ai_difficulty_name(
-                                     session->sim.ai_difficulty)
-                               : "OFF");
+                if (is_ai) {
+                    snprintf(out->detail_line, sizeof(out->detail_line),
+                             war_loc_get("hud.info.ai_fmt", "AI: %s"),
+                             war_ai_difficulty_name(session->sim.ai_difficulty));
+                } else {
+                    snprintf(out->detail_line, sizeof(out->detail_line), "%s",
+                             war_loc_get("hud.info.ai_off", "AI: OFF"));
+                }
             } else {
                 snprintf(out->owner_line, sizeof(out->owner_line), "%s",
-                         is_ai ? "ENEMY (AI)" : "ENEMY");
-                snprintf(out->detail_line, sizeof(out->detail_line), "AI: %s",
-                         is_ai ? war_ai_difficulty_name(
-                                     session->sim.ai_difficulty)
-                               : "OFF");
+                         is_ai ? war_loc_get("hud.info.enemy_ai", "ENEMY (AI)")
+                               : war_loc_get("hud.info.enemy", "ENEMY"));
+                if (is_ai) {
+                    snprintf(out->detail_line, sizeof(out->detail_line),
+                             war_loc_get("hud.info.ai_fmt", "AI: %s"),
+                             war_ai_difficulty_name(session->sim.ai_difficulty));
+                } else {
+                    snprintf(out->detail_line, sizeof(out->detail_line), "%s",
+                             war_loc_get("hud.info.ai_off", "AI: OFF"));
+                }
             }
         }
     } else if (!controllable) {
         out->show_info_panel = 1;
-        snprintf(out->faction_line, sizeof(out->faction_line), "RACE: %s",
-                 faction);
+        snprintf(out->faction_line, sizeof(out->faction_line),
+                 war_loc_get("hud.info.race_fmt", "RACE: %s"), faction);
         if (unit->owner == 4) {
-            snprintf(out->owner_line, sizeof(out->owner_line), "NEUTRAL");
+            snprintf(out->owner_line, sizeof(out->owner_line), "%s",
+                     war_loc_get("hud.info.neutral", "NEUTRAL"));
         } else {
-            snprintf(out->owner_line, sizeof(out->owner_line), "ENEMY");
-            snprintf(out->detail_line, sizeof(out->detail_line), "AI: %s",
-                     is_ai ? war_ai_difficulty_name(session->sim.ai_difficulty)
-                           : "OFF");
+            snprintf(out->owner_line, sizeof(out->owner_line), "%s",
+                     war_loc_get("hud.info.enemy", "ENEMY"));
+            if (is_ai) {
+                snprintf(out->detail_line, sizeof(out->detail_line),
+                         war_loc_get("hud.info.ai_fmt", "AI: %s"),
+                         war_ai_difficulty_name(session->sim.ai_difficulty));
+            } else {
+                snprintf(out->detail_line, sizeof(out->detail_line), "%s",
+                         war_loc_get("hud.info.ai_off", "AI: OFF"));
+            }
         }
     }
     return 1;
@@ -744,7 +788,8 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             if (unit->train_queue_count > 0) {
                 char qbuf[24];
 
-                snprintf(qbuf, sizeof(qbuf), "QUEUE %d",
+                snprintf(qbuf, sizeof(qbuf),
+                         war_loc_get("hud.status.queue_fmt", "QUEUE %d"),
                          (int)unit->train_queue_count + 1);
                 war_draw_score_text_ui(renderer, qbuf, STATUS_X + 6 * HUD_SCALE,
                                        STATUS_Y + 0x33 * HUD_SCALE, HUD_SCALE,
@@ -767,7 +812,8 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             if (unit->train_queue_count > 0) {
                 char qbuf[24];
 
-                snprintf(qbuf, sizeof(qbuf), "QUEUE %d",
+                snprintf(qbuf, sizeof(qbuf),
+                         war_loc_get("hud.status.queue_fmt", "QUEUE %d"),
                          (int)unit->train_queue_count + 1);
                 war_draw_score_text_ui(renderer, qbuf, STATUS_X + 6 * HUD_SCALE,
                                        STATUS_Y + 0x33 * HUD_SCALE, HUD_SCALE,
@@ -785,7 +831,8 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             fill_rect(renderer, STATUS_X + 6 * HUD_SCALE,
                       STATUS_Y + 0x2c * HUD_SCALE, bar_w, 3 * HUD_SCALE,
                       70, 130, 255);
-            snprintf(line, sizeof(line), "MANA %d", mana);
+            snprintf(line, sizeof(line),
+                     war_loc_get("hud.status.mana_fmt", "MANA %d"), mana);
             war_draw_score_text_ui(renderer, line, STATUS_X + 6 * HUD_SCALE,
                                    STATUS_Y + 0x33 * HUD_SCALE, HUD_SCALE,
                                    session->palette, 0);
@@ -795,22 +842,28 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             int grown = war_sim_player_food(&session->sim, unit->owner);
             int used = war_sim_player_used_food(&session->sim, unit->owner);
 
-            war_draw_score_text_ui(renderer, "FOOD USAGE:",
+            war_draw_score_text_ui(renderer,
+                                   war_loc_get("hud.status.food_usage",
+                                               "FOOD USAGE:"),
                                    STATUS_X + 3 * HUD_SCALE,
                                    STATUS_Y + 0x2e * HUD_SCALE, HUD_SCALE,
                                    session->palette, 0);
-            snprintf(line, sizeof(line), "GROWN %d", grown);
+            snprintf(line, sizeof(line),
+                     war_loc_get("hud.status.grown_fmt", "GROWN %d"), grown);
             war_draw_score_text_ui(renderer, line, STATUS_X + 3 * HUD_SCALE,
                                    STATUS_Y + 0x38 * HUD_SCALE, HUD_SCALE,
                                    session->palette, used > grown ? 1 : 0);
-            snprintf(line, sizeof(line), "USED %d", used);
+            snprintf(line, sizeof(line),
+                     war_loc_get("hud.status.used_fmt", "USED %d"), used);
             war_draw_score_text_ui(renderer, line, STATUS_X + 0x0b * HUD_SCALE,
                                    STATUS_Y + 0x42 * HUD_SCALE, HUD_SCALE,
                                    session->palette, 0);
         } else if (unit->type == WAR_SIM_GOLD_MINE_TYPE) {
             char line[32];
 
-            war_draw_score_text_ui(renderer, "GOLD LEFT:",
+            war_draw_score_text_ui(renderer,
+                                   war_loc_get("hud.status.gold_left",
+                                               "GOLD LEFT:"),
                                    STATUS_X + 3 * HUD_SCALE,
                                    STATUS_Y + 0x2e * HUD_SCALE, HUD_SCALE,
                                    session->palette, 0);

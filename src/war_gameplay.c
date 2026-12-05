@@ -6,6 +6,7 @@
 #include "war_gameplay_hud.h"
 #include "war_gameplay_selection.h"
 #include "war_gameplay_units.h"
+#include "war_loc.h"
 #include "war_map.h"
 
 #include <stdio.h>
@@ -372,7 +373,7 @@ void war_gameplay_render(SDL_Renderer *renderer, const WarGameplay *gameplay)
         war_gameplay_hud_render(renderer, gameplay);
     }
     if (gameplay->paused) {
-        const char *label = "PAUSED";
+        const char *label = war_loc_get("hud.info.paused", "PAUSED");
         int tw = war_font_text_width(label, 2);
         int cx = WAR_GAMEPLAY_VIEW_X + war_session_view_w(gameplay->session) / 2;
         int cy = WAR_GAMEPLAY_VIEW_Y + war_session_view_h(gameplay->session) / 2;

@@ -1,0 +1,2105 @@
+{
+  "meta": {
+    "format_version": 1,
+    "language": "xx",
+    "language_name": "YOUR_LANGUAGE_NAME",
+    "notes": "Translation template for Warcraft - Forever. Copy to localization/<lang>.json (e.g. de.json), fill in \"translation\" for any entry you want localized (leave empty to fall back to \"en\"), keep @1...@2 hotkey markers and %s/%d/%u placeholders intact, and respect max_chars."
+  },
+  "entries": {
+    "cmd.short.move": {
+      "category": "command_short",
+      "en": "MOVE",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "M",
+      "command": {
+        "kind": 3,
+        "kind_name": "WAR_COMMAND_MOVE",
+        "arg": 0,
+        "hotkey": "M",
+        "action": "move"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Move"
+    },
+    "cmd.short.stop": {
+      "category": "command_short",
+      "en": "STOP",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "S",
+      "command": {
+        "kind": 2,
+        "kind_name": "WAR_COMMAND_STOP",
+        "arg": 0,
+        "hotkey": "S",
+        "action": "stop"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Stop"
+    },
+    "cmd.short.attack": {
+      "category": "command_short",
+      "en": "ATK",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "A",
+      "command": {
+        "kind": 4,
+        "kind_name": "WAR_COMMAND_ATTACK",
+        "arg": 0,
+        "hotkey": "A",
+        "action": "attack"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Attack"
+    },
+    "cmd.short.harvest": {
+      "category": "command_short",
+      "en": "HARV",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "H",
+      "command": {
+        "kind": 10,
+        "kind_name": "WAR_COMMAND_HARVEST",
+        "arg": 0,
+        "hotkey": "H",
+        "action": "harvest"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Harvest"
+    },
+    "cmd.short.return": {
+      "category": "command_short",
+      "en": "RET",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "T",
+      "command": {
+        "kind": 11,
+        "kind_name": "WAR_COMMAND_RETURN",
+        "arg": 0,
+        "hotkey": "T",
+        "action": "return_cargo"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Return Cargo"
+    },
+    "cmd.short.repair": {
+      "category": "command_short",
+      "en": "RPR",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "R",
+      "command": {
+        "kind": 14,
+        "kind_name": "WAR_COMMAND_REPAIR",
+        "arg": 0,
+        "hotkey": "R",
+        "action": "repair"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Repair"
+    },
+    "cmd.short.build": {
+      "category": "command_short",
+      "en": "BUILD",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "B",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 0,
+        "hotkey": "B",
+        "action": "build"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Build"
+    },
+    "cmd.short.advanced": {
+      "category": "command_short",
+      "en": "ADV",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "A",
+      "command": {
+        "kind": 21,
+        "kind_name": "WAR_COMMAND_ADVANCED",
+        "arg": 0,
+        "hotkey": "A",
+        "action": "build_advanced"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Advanced Build"
+    },
+    "cmd.short.train": {
+      "category": "command_short",
+      "en": "TRAIN",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "T",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 0,
+        "hotkey": "T",
+        "action": "train"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Train"
+    },
+    "cmd.short.research": {
+      "category": "command_short",
+      "en": "RSCH",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "R",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 0,
+        "hotkey": "R",
+        "action": "research"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Research"
+    },
+    "cmd.short.spell": {
+      "category": "command_short",
+      "en": "SPELL",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "S",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 0,
+        "hotkey": "S",
+        "action": "cast_spell"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Spell"
+    },
+    "cmd.short.cancel": {
+      "category": "command_short",
+      "en": "CANC",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "X",
+      "command": {
+        "kind": 25,
+        "kind_name": "WAR_COMMAND_CANCEL",
+        "arg": 0,
+        "hotkey": "X",
+        "action": "cancel"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Cancel"
+    },
+    "cmd.short.road": {
+      "category": "command_short",
+      "en": "ROAD",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "R",
+      "command": {
+        "kind": 26,
+        "kind_name": "WAR_COMMAND_ROAD",
+        "arg": 52,
+        "hotkey": "R",
+        "action": "build_road"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Road"
+    },
+    "cmd.short.wall": {
+      "category": "command_short",
+      "en": "WALL",
+      "translation": "",
+      "max_chars": 6,
+      "hotkey": "W",
+      "command": {
+        "kind": 27,
+        "kind_name": "WAR_COMMAND_WALL",
+        "arg": 53,
+        "hotkey": "W",
+        "action": "build_wall"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Wall"
+    },
+    "cmd.label.move": {
+      "category": "command_label",
+      "en": "@1m@2ove",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "M",
+      "command": {
+        "kind": 3,
+        "kind_name": "WAR_COMMAND_MOVE",
+        "arg": 0,
+        "hotkey": "M",
+        "action": "move"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Status bar tooltip for Move command"
+    },
+    "cmd.label.stop": {
+      "category": "command_label",
+      "en": "@1s@2top",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "S",
+      "command": {
+        "kind": 2,
+        "kind_name": "WAR_COMMAND_STOP",
+        "arg": 0,
+        "hotkey": "S",
+        "action": "stop"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Status bar tooltip for Stop command"
+    },
+    "cmd.label.attack": {
+      "category": "command_label",
+      "en": "@1a@2ttack",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "A",
+      "command": {
+        "kind": 4,
+        "kind_name": "WAR_COMMAND_ATTACK",
+        "arg": 0,
+        "hotkey": "A",
+        "action": "attack"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Status bar tooltip for Attack command"
+    },
+    "cmd.label.harvest": {
+      "category": "command_label",
+      "en": "@1h@2arvest",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "H",
+      "command": {
+        "kind": 10,
+        "kind_name": "WAR_COMMAND_HARVEST",
+        "arg": 0,
+        "hotkey": "H",
+        "action": "harvest"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Harvest command"
+    },
+    "cmd.label.return": {
+      "category": "command_label",
+      "en": "@1r@2eturn",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "T",
+      "command": {
+        "kind": 11,
+        "kind_name": "WAR_COMMAND_RETURN",
+        "arg": 0,
+        "hotkey": "T",
+        "action": "return_cargo"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Return Cargo command"
+    },
+    "cmd.label.repair": {
+      "category": "command_label",
+      "en": "@1r@2epair",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "R",
+      "command": {
+        "kind": 14,
+        "kind_name": "WAR_COMMAND_REPAIR",
+        "arg": 0,
+        "hotkey": "R",
+        "action": "repair"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Status bar tooltip for Repair command"
+    },
+    "cmd.label.build": {
+      "category": "command_label",
+      "en": "@1b@2uild",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "B",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 0,
+        "hotkey": "B",
+        "action": "build"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Build command"
+    },
+    "cmd.label.advanced": {
+      "category": "command_label",
+      "en": "@1a@2dvanced",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "A",
+      "command": {
+        "kind": 21,
+        "kind_name": "WAR_COMMAND_ADVANCED",
+        "arg": 0,
+        "hotkey": "A",
+        "action": "build_advanced"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Advanced Build command"
+    },
+    "cmd.label.train": {
+      "category": "command_label",
+      "en": "@1t@2rain",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "T",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 0,
+        "hotkey": "T",
+        "action": "train"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Train command"
+    },
+    "cmd.label.research": {
+      "category": "command_label",
+      "en": "@1r@2esearch",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "R",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 0,
+        "hotkey": "R",
+        "action": "research"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Research command"
+    },
+    "cmd.label.spell": {
+      "category": "command_label",
+      "en": "@1s@2pell",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "S",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 0,
+        "hotkey": "S",
+        "action": "cast_spell"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Spell command"
+    },
+    "cmd.label.cancel": {
+      "category": "command_label",
+      "en": "@1c@2ancel",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "X",
+      "command": {
+        "kind": 25,
+        "kind_name": "WAR_COMMAND_CANCEL",
+        "arg": 0,
+        "hotkey": "X",
+        "action": "cancel"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Cancel command"
+    },
+    "cmd.label.road": {
+      "category": "command_label",
+      "en": "@1r@2oad",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "R",
+      "command": {
+        "kind": 26,
+        "kind_name": "WAR_COMMAND_ROAD",
+        "arg": 52,
+        "hotkey": "R",
+        "action": "build_road"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Road command"
+    },
+    "cmd.label.wall": {
+      "category": "command_label",
+      "en": "@1w@2all",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "W",
+      "command": {
+        "kind": 27,
+        "kind_name": "WAR_COMMAND_WALL",
+        "arg": 53,
+        "hotkey": "W",
+        "action": "build_wall"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Wall command"
+    },
+    "cmd.help.harvest": {
+      "category": "command_help",
+      "en": "@1h@2arvest lumber/mine gold",
+      "translation": "",
+      "max_chars": 36,
+      "hotkey": "H",
+      "command": {
+        "kind": 10,
+        "kind_name": "WAR_COMMAND_HARVEST",
+        "arg": 0,
+        "hotkey": "H",
+        "action": "harvest"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Harvest button"
+    },
+    "cmd.help.return": {
+      "category": "command_help",
+      "en": "return goods to @1t@2own hall",
+      "translation": "",
+      "max_chars": 36,
+      "hotkey": "T",
+      "command": {
+        "kind": 11,
+        "kind_name": "WAR_COMMAND_RETURN",
+        "arg": 0,
+        "hotkey": "T",
+        "action": "return_cargo"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Return Goods button"
+    },
+    "cmd.help.build.basic": {
+      "category": "command_help",
+      "en": "build @1b@2asic structure",
+      "translation": "",
+      "max_chars": 36,
+      "hotkey": "B",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 53,
+        "hotkey": "B",
+        "action": "open_build_basic"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Basic Build submenu"
+    },
+    "cmd.help.build.advanced": {
+      "category": "command_help",
+      "en": "build @1a@2dvanced structure",
+      "translation": "",
+      "max_chars": 36,
+      "hotkey": "A",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 54,
+        "hotkey": "A",
+        "action": "open_build_advanced"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Advanced Build submenu"
+    },
+    "cmd.help.build.farm": {
+      "category": "command_help",
+      "en": "build @1f@2arm",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "F",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 32,
+        "hotkey": "F",
+        "action": "build_farm"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Farm"
+    },
+    "cmd.help.build.barracks": {
+      "category": "command_help",
+      "en": "build @1b@2arracks",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "B",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 34,
+        "hotkey": "B",
+        "action": "build_barracks"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Barracks"
+    },
+    "cmd.help.build.church": {
+      "category": "command_help",
+      "en": "build ch@1u@2rch",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "U",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 36,
+        "hotkey": "U",
+        "action": "build_church"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Church (Human)"
+    },
+    "cmd.help.build.temple": {
+      "category": "command_help",
+      "en": "build t@1e@2mple",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "E",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 37,
+        "hotkey": "E",
+        "action": "build_temple"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Temple (Orc)"
+    },
+    "cmd.help.build.tower": {
+      "category": "command_help",
+      "en": "build @1t@2ower",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "T",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 38,
+        "hotkey": "T",
+        "action": "build_tower"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Tower"
+    },
+    "cmd.help.build.town_hall": {
+      "category": "command_help",
+      "en": "rebuild the town @1h@2all",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "H",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 40,
+        "hotkey": "H",
+        "action": "build_town_hall"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Rebuild Town Hall"
+    },
+    "cmd.help.build.lumber_mill": {
+      "category": "command_help",
+      "en": "build @1l@2umber mill",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "L",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 42,
+        "hotkey": "L",
+        "action": "build_lumber_mill"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Lumber Mill"
+    },
+    "cmd.help.build.stable": {
+      "category": "command_help",
+      "en": "build @1s@2table",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "S",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 44,
+        "hotkey": "S",
+        "action": "build_stable"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Stable (Human)"
+    },
+    "cmd.help.build.kennel": {
+      "category": "command_help",
+      "en": "build @1k@2ennel",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "K",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 45,
+        "hotkey": "K",
+        "action": "build_kennel"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Kennel (Orc)"
+    },
+    "cmd.help.build.blacksmith": {
+      "category": "command_help",
+      "en": "build @1b@2lacksmith",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "B",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 46,
+        "hotkey": "B",
+        "action": "build_blacksmith"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Blacksmith"
+    },
+    "cmd.help.build.default": {
+      "category": "command_help",
+      "en": "@1b@2uild",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "B",
+      "command": {
+        "kind": 20,
+        "kind_name": "WAR_COMMAND_BUILD",
+        "arg": 0,
+        "hotkey": "B",
+        "action": "build"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Generic fallback for Build command"
+    },
+    "cmd.help.train.footman": {
+      "category": "command_help",
+      "en": "train @1f@2ootman",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "F",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 0,
+        "hotkey": "F",
+        "action": "train_footman"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Footman"
+    },
+    "cmd.help.train.grunt": {
+      "category": "command_help",
+      "en": "train gr@1u@2nt",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "U",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 1,
+        "hotkey": "U",
+        "action": "train_grunt"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Grunt"
+    },
+    "cmd.help.train.peasant": {
+      "category": "command_help",
+      "en": "train @1p@2easant",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "P",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 2,
+        "hotkey": "P",
+        "action": "train_peasant"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Peasant"
+    },
+    "cmd.help.train.peon": {
+      "category": "command_help",
+      "en": "train @1p@2eon",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "P",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 3,
+        "hotkey": "P",
+        "action": "train_peon"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Peon"
+    },
+    "cmd.help.train.catapult": {
+      "category": "command_help",
+      "en": "build ca@1t@2apult",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "T",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 4,
+        "hotkey": "T",
+        "action": "train_catapult"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Catapult"
+    },
+    "cmd.help.train.knight": {
+      "category": "command_help",
+      "en": "train @1k@2night",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "K",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 6,
+        "hotkey": "K",
+        "action": "train_knight"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Knight"
+    },
+    "cmd.help.train.raider": {
+      "category": "command_help",
+      "en": "train @1r@2aider",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "R",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 7,
+        "hotkey": "R",
+        "action": "train_raider"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Raider"
+    },
+    "cmd.help.train.archer": {
+      "category": "command_help",
+      "en": "train @1a@2rcher",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "A",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 8,
+        "hotkey": "A",
+        "action": "train_archer"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Archer"
+    },
+    "cmd.help.train.spearman": {
+      "category": "command_help",
+      "en": "train @1s@2pearman",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "S",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 9,
+        "hotkey": "S",
+        "action": "train_spearman"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Spearman"
+    },
+    "cmd.help.train.conjurer": {
+      "category": "command_help",
+      "en": "@1t@2rain conjurer",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "T",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 10,
+        "hotkey": "T",
+        "action": "train_conjurer"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Conjurer"
+    },
+    "cmd.help.train.warlock": {
+      "category": "command_help",
+      "en": "@1t@2rain warlock",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "T",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 11,
+        "hotkey": "T",
+        "action": "train_warlock"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Warlock"
+    },
+    "cmd.help.train.cleric": {
+      "category": "command_help",
+      "en": "@1t@2rain cleric",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "T",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 12,
+        "hotkey": "T",
+        "action": "train_cleric"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Cleric"
+    },
+    "cmd.help.train.necrolyte": {
+      "category": "command_help",
+      "en": "@1t@2rain necrolyte",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "T",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 13,
+        "hotkey": "T",
+        "action": "train_necrolyte"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Train Necrolyte"
+    },
+    "cmd.help.train.default": {
+      "category": "command_help",
+      "en": "@1t@2rain",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "T",
+      "command": {
+        "kind": 22,
+        "kind_name": "WAR_COMMAND_TRAIN",
+        "arg": 0,
+        "hotkey": "T",
+        "action": "train"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Generic fallback for Train command"
+    },
+    "cmd.help.road": {
+      "category": "command_help",
+      "en": "build @1r@2oad",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "R",
+      "command": {
+        "kind": 26,
+        "kind_name": "WAR_COMMAND_ROAD",
+        "arg": 52,
+        "hotkey": "R",
+        "action": "build_road"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Road"
+    },
+    "cmd.help.wall": {
+      "category": "command_help",
+      "en": "build @1w@2all",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "W",
+      "command": {
+        "kind": 27,
+        "kind_name": "WAR_COMMAND_WALL",
+        "arg": 53,
+        "hotkey": "W",
+        "action": "build_wall"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Wall"
+    },
+    "cmd.help.cancel": {
+      "category": "command_help",
+      "en": "@1ESC@2 - cancel",
+      "translation": "",
+      "max_chars": 26,
+      "hotkey": "X",
+      "command": {
+        "kind": 25,
+        "kind_name": "WAR_COMMAND_CANCEL",
+        "arg": 0,
+        "hotkey": "X",
+        "action": "cancel"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Cancel / Back button"
+    },
+    "cmd.help.spell.healing": {
+      "category": "command_help",
+      "en": "@1h@2ealing",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "H",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 17,
+        "hotkey": "H",
+        "action": "spell_healing"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Healing spell"
+    },
+    "cmd.help.spell.far_seeing": {
+      "category": "command_help",
+      "en": "@1f@2ar seeing",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "F",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 18,
+        "hotkey": "F",
+        "action": "spell_far_seeing"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Far Seeing spell"
+    },
+    "cmd.help.spell.invisibility": {
+      "category": "command_help",
+      "en": "@1i@2nvisibility",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "I",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 19,
+        "hotkey": "I",
+        "action": "spell_invisibility"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Invisibility spell"
+    },
+    "cmd.help.spell.raise_dead": {
+      "category": "command_help",
+      "en": "@1r@2aise dead",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "R",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 20,
+        "hotkey": "R",
+        "action": "spell_raise_dead"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Raise Dead spell"
+    },
+    "cmd.help.spell.unholy_armor": {
+      "category": "command_help",
+      "en": "@1u@2nholy armor",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "U",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 21,
+        "hotkey": "U",
+        "action": "spell_unholy_armor"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Unholy Armor spell"
+    },
+    "cmd.help.spell.summon_scorpions": {
+      "category": "command_help",
+      "en": "summon sc@1o@2rpions",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "O",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 22,
+        "hotkey": "O",
+        "action": "spell_summon_scorpions"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Summon Scorpions spell"
+    },
+    "cmd.help.spell.dark_vision": {
+      "category": "command_help",
+      "en": "@1d@2ark vision",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "D",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 23,
+        "hotkey": "D",
+        "action": "spell_dark_vision"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Dark Vision spell"
+    },
+    "cmd.help.spell.summon_spiders": {
+      "category": "command_help",
+      "en": "summon spide@1r@2s",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "R",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 24,
+        "hotkey": "R",
+        "action": "spell_summon_spiders"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Summon Spiders spell"
+    },
+    "cmd.help.spell.summon_water_elem": {
+      "category": "command_help",
+      "en": "summon @1w@2ater elemental",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "W",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 25,
+        "hotkey": "W",
+        "action": "spell_summon_water_elem"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Summon Water Elemental spell"
+    },
+    "cmd.help.spell.rain_of_fire": {
+      "category": "command_help",
+      "en": "@1r@2ain of fire",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "R",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 26,
+        "hotkey": "R",
+        "action": "spell_rain_of_fire"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Rain of Fire spell"
+    },
+    "cmd.help.spell.cloud_of_poison": {
+      "category": "command_help",
+      "en": "cloud of @1p@2oison",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "P",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 27,
+        "hotkey": "P",
+        "action": "spell_cloud_of_poison"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Cloud of Poison spell"
+    },
+    "cmd.help.spell.default": {
+      "category": "command_help",
+      "en": "@1s@2pell",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "S",
+      "command": {
+        "kind": 24,
+        "kind_name": "WAR_COMMAND_SPELL",
+        "arg": 0,
+        "hotkey": "S",
+        "action": "cast_spell"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Generic fallback for Spell command"
+    },
+    "cmd.help.research.ranged": {
+      "category": "command_help",
+      "en": "@1u@2pgrade ranged strength",
+      "translation": "",
+      "max_chars": 30,
+      "hotkey": "U",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 0,
+        "hotkey": "U",
+        "action": "research_ranged"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Ranged Strength upgrade"
+    },
+    "cmd.help.research.melee": {
+      "category": "command_help",
+      "en": "upgrade melee strength",
+      "translation": "",
+      "max_chars": 30,
+      "hotkey": "W",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 1,
+        "hotkey": "W",
+        "action": "research_melee"
+      },
+      "placeholders": [],
+      "notes": "Tooltip for Melee Strength upgrade"
+    },
+    "cmd.help.research.mounts": {
+      "category": "command_help",
+      "en": "@1b@2reed faster mounts",
+      "translation": "",
+      "max_chars": 30,
+      "hotkey": "B",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 2,
+        "hotkey": "B",
+        "action": "research_mounts"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Faster Mounts upgrade"
+    },
+    "cmd.help.research.minor_summoning": {
+      "category": "command_help",
+      "en": "research @1m@2inor summoning",
+      "translation": "",
+      "max_chars": 30,
+      "hotkey": "M",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 3,
+        "hotkey": "M",
+        "action": "research_minor_summoning"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Minor Summoning research"
+    },
+    "cmd.help.research.rain_of_fire": {
+      "category": "command_help",
+      "en": "research @1r@2ain of fire",
+      "translation": "",
+      "max_chars": 30,
+      "hotkey": "R",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 4,
+        "hotkey": "R",
+        "action": "research_rain_of_fire"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Rain of Fire research"
+    },
+    "cmd.help.research.major_summoning": {
+      "category": "command_help",
+      "en": "research m@1a@2jor summoning",
+      "translation": "",
+      "max_chars": 30,
+      "hotkey": "A",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 5,
+        "hotkey": "A",
+        "action": "research_major_summoning"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Major Summoning research"
+    },
+    "cmd.help.research.healing": {
+      "category": "command_help",
+      "en": "research @1h@2ealing",
+      "translation": "",
+      "max_chars": 30,
+      "hotkey": "H",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 6,
+        "hotkey": "H",
+        "action": "research_healing"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Healing research"
+    },
+    "cmd.help.research.far_seeing": {
+      "category": "command_help",
+      "en": "research @1f@2ar seeing",
+      "translation": "",
+      "max_chars": 30,
+      "hotkey": "F",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 7,
+        "hotkey": "F",
+        "action": "research_far_seeing"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Far Seeing research"
+    },
+    "cmd.help.research.invisibility": {
+      "category": "command_help",
+      "en": "research @1i@2nvisibility",
+      "translation": "",
+      "max_chars": 30,
+      "hotkey": "I",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 8,
+        "hotkey": "I",
+        "action": "research_invisibility"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Invisibility research"
+    },
+    "cmd.help.research.shield": {
+      "category": "command_help",
+      "en": "upgrade @1s@2hield strength",
+      "translation": "",
+      "max_chars": 30,
+      "hotkey": "S",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 9,
+        "hotkey": "S",
+        "action": "research_shield"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Shield Strength upgrade"
+    },
+    "cmd.help.research.default": {
+      "category": "command_help",
+      "en": "@1r@2esearch",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "R",
+      "command": {
+        "kind": 23,
+        "kind_name": "WAR_COMMAND_RESEARCH",
+        "arg": 0,
+        "hotkey": "R",
+        "action": "research"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Generic fallback for Research command"
+    },
+    "hud.status.menu_hint": {
+      "category": "hud_status",
+      "en": "menu (@1F10@2)",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Bottom status bar text when hovering MENU button"
+    },
+    "hud.status.select_target": {
+      "category": "hud_status",
+      "en": "Select target",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Bottom status bar text during target selection mode"
+    },
+    "hud.status.not_enough_mana_fmt": {
+      "category": "hud_status",
+      "en": "not enough mana (%u)",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [
+        "%u (required mana cost)"
+      ],
+      "notes": "Bottom status bar text when mana is insufficient"
+    },
+    "hud.status.carrying_lumber": {
+      "category": "hud_status",
+      "en": "carrying lumber",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Worker status text when carrying lumber"
+    },
+    "hud.status.carrying_gold": {
+      "category": "hud_status",
+      "en": "carrying gold",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Worker status text when carrying gold"
+    },
+    "hud.status.under_construction": {
+      "category": "hud_status",
+      "en": "under construction",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Building status text while under construction"
+    },
+    "hud.status.training_fmt": {
+      "category": "hud_status",
+      "en": "training a %s",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [
+        "%s (unit name)"
+      ],
+      "notes": "Building status text while training a unit"
+    },
+    "hud.status.researching_upgrade": {
+      "category": "hud_status",
+      "en": "researching upgrade",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [],
+      "notes": "Building status text while researching an upgrade"
+    },
+    "hud.status.repair_cost_fmt": {
+      "category": "hud_status",
+      "en": "full repairs will cost %d gold & lumber",
+      "translation": "",
+      "max_chars": 44,
+      "placeholders": [
+        "%d (repair cost)"
+      ],
+      "notes": "Status bar repair cost line for damaged units/buildings"
+    },
+    "hud.status.food_usage": {
+      "category": "hud_status",
+      "en": "FOOD USAGE:",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Farm status panel header"
+    },
+    "hud.status.grown_fmt": {
+      "category": "hud_status",
+      "en": "GROWN %d",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "%d (food capacity)"
+      ],
+      "notes": "Farm status panel total food grown"
+    },
+    "hud.status.used_fmt": {
+      "category": "hud_status",
+      "en": "USED %d",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "%d (food used)"
+      ],
+      "notes": "Farm status panel food used"
+    },
+    "hud.status.gold_left": {
+      "category": "hud_status",
+      "en": "GOLD LEFT:",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Gold mine status panel header"
+    },
+    "hud.status.mana_fmt": {
+      "category": "hud_status",
+      "en": "MANA %d",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "%d (current mana)"
+      ],
+      "notes": "Caster status panel mana line"
+    },
+    "hud.status.queue_fmt": {
+      "category": "hud_status",
+      "en": "QUEUE %d",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [
+        "%d (queued items)"
+      ],
+      "notes": "Building status panel queue count line"
+    },
+    "hud.error.queue_full": {
+      "category": "hud_error",
+      "en": "production queue full",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [],
+      "notes": "Status notice when 15-item queue is full"
+    },
+    "hud.error.pop_limit": {
+      "category": "hud_error",
+      "en": "population limit reached",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [],
+      "notes": "Status notice when global Pop Limit is reached"
+    },
+    "hud.error.not_enough_food": {
+      "category": "hud_error",
+      "en": "not enough food - build more farms",
+      "translation": "",
+      "max_chars": 40,
+      "placeholders": [],
+      "notes": "Status notice when more Farms are needed"
+    },
+    "hud.error.not_enough_gold": {
+      "category": "hud_error",
+      "en": "not enough gold",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [],
+      "notes": "Status notice when Gold is insufficient"
+    },
+    "hud.error.not_enough_lumber": {
+      "category": "hud_error",
+      "en": "not enough lumber",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [],
+      "notes": "Status notice when Lumber is insufficient"
+    },
+    "hud.error.cannot_build_there": {
+      "category": "hud_error",
+      "en": "cannot build there",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [],
+      "notes": "Status notice when building placement is blocked"
+    },
+    "hud.info.neutral": {
+      "category": "hud_info",
+      "en": "NEUTRAL",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Unit info owner line for neutral units"
+    },
+    "hud.info.corpse": {
+      "category": "hud_info",
+      "en": "CORPSE",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Unit info faction line for corpses"
+    },
+    "hud.info.enemy": {
+      "category": "hud_info",
+      "en": "ENEMY",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Unit info owner line for enemy units"
+    },
+    "hud.info.enemy_ai": {
+      "category": "hud_info",
+      "en": "ENEMY (AI)",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Unit info owner line for AI enemy units"
+    },
+    "hud.info.human_player": {
+      "category": "hud_info",
+      "en": "HUMAN PLAYER",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Unit info detail line for human LAN peer"
+    },
+    "hud.info.race_fmt": {
+      "category": "hud_info",
+      "en": "RACE: %s",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "%s (HUMAN/ORC/MONSTER)"
+      ],
+      "notes": "Unit info faction line"
+    },
+    "hud.info.ai_fmt": {
+      "category": "hud_info",
+      "en": "AI: %s",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "%s (CLASSIC/EASY/NORMAL/HARD)"
+      ],
+      "notes": "Unit info AI difficulty line"
+    },
+    "hud.info.ai_off": {
+      "category": "hud_info",
+      "en": "AI: OFF",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Unit info line when AI is disabled"
+    },
+    "hud.info.team_fmt": {
+      "category": "hud_info",
+      "en": "TEAM %u",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "%u (1 or 2)"
+      ],
+      "notes": "Unit info team line in LAN Skirmish"
+    },
+    "hud.info.paused": {
+      "category": "hud_info",
+      "en": "PAUSED",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Singleplayer pause banner text"
+    },
+    "ui.common.back": {
+      "category": "ui_common",
+      "en": "BACK",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Generic Back button label",
+      "hotkey": "B"
+    },
+    "ui.common.cancel": {
+      "category": "ui_common",
+      "en": "@1C@2ancel",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Generic Cancel button label",
+      "hotkey": "C"
+    },
+    "ui.common.yes": {
+      "category": "ui_common",
+      "en": "Yes",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Confirm dialog Yes button",
+      "hotkey": "Y"
+    },
+    "ui.common.no": {
+      "category": "ui_common",
+      "en": "No",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Confirm dialog No button",
+      "hotkey": "N"
+    },
+    "ui.options.title": {
+      "category": "ui_options",
+      "en": "OPTIONS",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Options menu title"
+    },
+    "ui.options.graphics": {
+      "category": "ui_options",
+      "en": "GRAPHICS",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Options -> Graphics button",
+      "hotkey": "G"
+    },
+    "ui.options.audio": {
+      "category": "ui_options",
+      "en": "AUDIO",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Options -> Audio button",
+      "hotkey": "A"
+    },
+    "ui.options.gameplay": {
+      "category": "ui_options",
+      "en": "GAMEPLAY",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Options -> Gameplay button",
+      "hotkey": "P"
+    },
+    "ui.options.language": {
+      "category": "ui_options",
+      "en": "LANGUAGE",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Options -> Language button",
+      "hotkey": "L"
+    },
+    "ui.options.other": {
+      "category": "ui_options",
+      "en": "OTHER",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Options -> Other button",
+      "hotkey": "O"
+    },
+    "ui.options.resolution": {
+      "category": "ui_options",
+      "en": "RESOLUTION",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Graphics menu Resolution header"
+    },
+    "ui.options.graphics_mode": {
+      "category": "ui_options",
+      "en": "GRAPHICS MODE",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Graphics menu Mode header"
+    },
+    "ui.options.windowed": {
+      "category": "ui_options",
+      "en": "WINDOWED",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Graphics Windowed display mode",
+      "hotkey": "W"
+    },
+    "ui.options.fullscreen": {
+      "category": "ui_options",
+      "en": "FULLSCREEN",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Graphics Fullscreen display mode",
+      "hotkey": "F"
+    },
+    "ui.options.borderless": {
+      "category": "ui_options",
+      "en": "BORDERLESS",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Graphics Borderless display mode",
+      "hotkey": "D"
+    },
+    "ui.options.mode_fmt": {
+      "category": "ui_options",
+      "en": "MODE: %s",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "%s (NEW or CLASSIC)"
+      ],
+      "notes": "Graphics mode toggle label",
+      "hotkey": "M"
+    },
+    "ui.options.gameplay_fmt": {
+      "category": "ui_options",
+      "en": "GAMEPLAY: %s",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "%s (NEW or CLASSIC)"
+      ],
+      "notes": "Gameplay mode toggle label",
+      "hotkey": "G"
+    },
+    "ui.options.difficulty_fmt": {
+      "category": "ui_options",
+      "en": "DIFFICULTY: %s",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [
+        "%s (CLASSIC/EASY/NORMAL/HARD)"
+      ],
+      "notes": "Difficulty toggle label",
+      "hotkey": "D"
+    },
+    "ui.options.pop_limit_off": {
+      "category": "ui_options",
+      "en": "POP LIMIT: OFF",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Pop limit disabled label",
+      "hotkey": "P"
+    },
+    "ui.options.pop_limit_fmt": {
+      "category": "ui_options",
+      "en": "POP LIMIT: %d",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "%d (25..200)"
+      ],
+      "notes": "Pop limit value label",
+      "hotkey": "P"
+    },
+    "ui.options.speed": {
+      "category": "ui_options",
+      "en": "SPEED",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Gameplay menu Speed slider label"
+    },
+    "ui.options.speed_normal": {
+      "category": "ui_options",
+      "en": "30 (NORMAL)",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Default classic speed label"
+    },
+    "ui.options.controls_fmt": {
+      "category": "ui_options",
+      "en": "CONTROLS: %s",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [
+        "%s (NEW or CLASSIC)"
+      ],
+      "notes": "Controls mode toggle label",
+      "hotkey": "C"
+    },
+    "ui.options.keybindings": {
+      "category": "ui_options",
+      "en": "KEYBINDINGS",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Other -> Keybindings button",
+      "hotkey": "K"
+    },
+    "ui.options.not_assigned": {
+      "category": "ui_options",
+      "en": "NOT ASSIGNED",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Placeholder text in Keybindings menu"
+    },
+    "ui.debug.title": {
+      "category": "ui_debug",
+      "en": "DEBUG MENU",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "F12 Debug Menu title"
+    },
+    "ui.debug.gold": {
+      "category": "ui_debug",
+      "en": "+1000 GOLD",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Debug menu +1000 Gold button",
+      "hotkey": "1"
+    },
+    "ui.debug.lumber": {
+      "category": "ui_debug",
+      "en": "+1000 LUMBER",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Debug menu +1000 Lumber button",
+      "hotkey": "2"
+    },
+    "ui.debug.win": {
+      "category": "ui_debug",
+      "en": "WIN MISSION",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Debug menu Win Mission button",
+      "hotkey": "3"
+    },
+    "ui.confirm.restart_title": {
+      "category": "ui_confirm",
+      "en": "RESTART SCENARIO?",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [],
+      "notes": "Ingame Restart Scenario confirm title"
+    },
+    "ui.confirm.restart_btn": {
+      "category": "ui_confirm",
+      "en": "RESTART",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Ingame Restart confirm button",
+      "hotkey": "Y"
+    },
+    "ui.confirm.progress_lost": {
+      "category": "ui_confirm",
+      "en": "CURRENT PROGRESS\nWILL BE LOST",
+      "translation": "",
+      "max_chars": 36,
+      "placeholders": [
+        "\\n (line break)"
+      ],
+      "notes": "Ingame confirm dialog warning body"
+    },
+    "ui.mp.title": {
+      "category": "ui_multiplayer",
+      "en": "Multiplayer",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Multiplayer menu title"
+    },
+    "ui.mp.coop_game": {
+      "category": "ui_multiplayer",
+      "en": "@1Coop @2Game",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Multiplayer -> Coop Game button",
+      "hotkey": "G"
+    },
+    "ui.mp.online_soon": {
+      "category": "ui_multiplayer",
+      "en": "@1O@2nline (Soon)",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Multiplayer -> Online (Soon) button",
+      "hotkey": "O"
+    },
+    "ui.mp.network_game": {
+      "category": "ui_multiplayer",
+      "en": "@1N@2etwork Game",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Multiplayer -> Network Game button",
+      "hotkey": "N"
+    },
+    "ui.mp.ranked_soon": {
+      "category": "ui_multiplayer",
+      "en": "@1R@2anked (Soon)",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Multiplayer -> Ranked (Soon) button",
+      "hotkey": "R"
+    },
+    "ui.mp.online_notice": {
+      "category": "ui_multiplayer",
+      "en": "ONLINE MULTIPLAYER COMING SOON",
+      "translation": "",
+      "max_chars": 34,
+      "placeholders": [],
+      "notes": "Notice shown when clicking Online (Soon)"
+    },
+    "ui.mp.ranked_notice": {
+      "category": "ui_multiplayer",
+      "en": "RANKED MULTIPLAYER COMING SOON",
+      "translation": "",
+      "max_chars": 34,
+      "placeholders": [],
+      "notes": "Notice shown when clicking Ranked (Soon)"
+    }
+  }
+}

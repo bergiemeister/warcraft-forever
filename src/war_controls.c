@@ -7,6 +7,7 @@
 #include "war_gameplay_selection.h"
 #include "war_gameplay_units.h"
 #include "war_hud.h"
+#include "war_loc.h"
 #include "war_map.h"
 #include "war_session.h"
 #include "war_sim.h"
@@ -405,7 +406,10 @@ static void issue_tile_order(WarControls *controls, WarGameplay *gameplay,
     }
     if (order == WAR_ORDER_BUILD &&
         !building_placement_valid(controls, session, tile_x, tile_y)) {
-        war_gameplay_set_status_notice(gameplay, "cannot build there", -1);
+        war_gameplay_set_status_notice(
+            gameplay,
+            war_loc_get("hud.error.cannot_build_there", "cannot build there"),
+            -1);
         if (session->war) {
             war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
         }
@@ -507,8 +511,11 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
             view_tile(gameplay, x, y, &tile_x_view, &tile_y_view)) {
             if (!building_placement_valid(controls, session, tile_x_view,
                                           tile_y_view)) {
-                war_gameplay_set_status_notice(gameplay, "cannot build there",
-                                               -1);
+                war_gameplay_set_status_notice(
+                    gameplay,
+                    war_loc_get("hud.error.cannot_build_there",
+                                "cannot build there"),
+                    -1);
                 if (session->war) {
                     war_audio_play_sfx(session->war, session->war_size,
                                        0x1ddu);

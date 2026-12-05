@@ -47,6 +47,7 @@ $sources = @(
     (Join-Path $here "src\war_graphics.c"),
     (Join-Path $here "src\war_hud.c"),
     (Join-Path $here "src\war_input.c"),
+    (Join-Path $here "src\war_loc.c"),
     (Join-Path $here "src\war_map.c"),
     (Join-Path $here "src\war_mission.c"),
     (Join-Path $here "src\war_session.c"),

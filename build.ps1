@@ -47,6 +47,13 @@ if (Test-Path -LiteralPath $sdlDll) {
     Copy-Item -LiteralPath $sdlDll -Destination $outDir -Force
 }
 
+$locSrc = Join-Path $here "localization"
+if (Test-Path -LiteralPath $locSrc) {
+    $locDst = Join-Path $outDir "localization"
+    New-Item -ItemType Directory -Path $locDst -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $locSrc "*.json") -Destination $locDst -Force
+}
+
 if ($Run) {
     if ($DataDir) { & $out $DataDir } else { & $out }
 }

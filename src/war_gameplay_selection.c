@@ -4,6 +4,7 @@
 #include "war_commands.h"
 #include "war_fog.h"
 #include "war_gameplay_units.h"
+#include "war_loc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -525,8 +526,10 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         if ((unit->train_queued || unit->research_queued) &&
             (!session->sim.gameplay_new ||
              unit->train_queue_count + 1 >= WAR_SIM_TRAIN_QUEUE_CAP)) {
-            war_gameplay_set_status_notice(gameplay, "production queue full",
-                                           slot);
+            war_gameplay_set_status_notice(
+                gameplay,
+                war_loc_get("hud.error.queue_full", "production queue full"),
+                slot);
             if (session->war) {
                 war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
             }
@@ -536,11 +539,17 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         if (used_food >= cap_food) {
             if (session->sim.pop_limit > 0 && raw_food >= (int)session->sim.pop_limit &&
                 used_food >= (int)session->sim.pop_limit) {
-                war_gameplay_set_status_notice(gameplay,
-                                               "population limit reached", slot);
+                war_gameplay_set_status_notice(
+                    gameplay,
+                    war_loc_get("hud.error.pop_limit",
+                                "population limit reached"),
+                    slot);
             } else {
                 war_gameplay_set_status_notice(
-                    gameplay, "not enough food - build more farms", slot);
+                    gameplay,
+                    war_loc_get("hud.error.not_enough_food",
+                                "not enough food - build more farms"),
+                    slot);
             }
             if (session->war) {
                 war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
@@ -548,7 +557,10 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
             return 1;
         }
         if (war_sim_player_gold(&session->sim, unit->owner) < gcost) {
-            war_gameplay_set_status_notice(gameplay, "not enough gold", slot);
+            war_gameplay_set_status_notice(
+                gameplay,
+                war_loc_get("hud.error.not_enough_gold", "not enough gold"),
+                slot);
             if (session->war) {
                 war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
             }
@@ -556,7 +568,10 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         }
         if (lcost > 0 &&
             (unit->owner >= 5 || session->sim.lumber[unit->owner] < lcost)) {
-            war_gameplay_set_status_notice(gameplay, "not enough lumber", slot);
+            war_gameplay_set_status_notice(
+                gameplay,
+                war_loc_get("hud.error.not_enough_lumber", "not enough lumber"),
+                slot);
             if (session->war) {
                 war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
             }
@@ -579,8 +594,10 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         if ((unit->train_queued || unit->research_queued) &&
             (!session->sim.gameplay_new ||
              unit->train_queue_count + 1 >= WAR_SIM_TRAIN_QUEUE_CAP)) {
-            war_gameplay_set_status_notice(gameplay, "production queue full",
-                                           slot);
+            war_gameplay_set_status_notice(
+                gameplay,
+                war_loc_get("hud.error.queue_full", "production queue full"),
+                slot);
             if (session->war) {
                 war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
             }
@@ -589,7 +606,10 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
 
         if (gcost > 0 &&
             war_sim_player_gold(&session->sim, unit->owner) < gcost) {
-            war_gameplay_set_status_notice(gameplay, "not enough gold", slot);
+            war_gameplay_set_status_notice(
+                gameplay,
+                war_loc_get("hud.error.not_enough_gold", "not enough gold"),
+                slot);
             if (session->war) {
                 war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
             }
@@ -640,7 +660,9 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         if (unit->mana < cost) {
             char mbuf[64];
 
-            snprintf(mbuf, sizeof(mbuf), "not enough mana (%u)",
+            snprintf(mbuf, sizeof(mbuf),
+                     war_loc_get("hud.status.not_enough_mana_fmt",
+                                 "not enough mana (%u)"),
                      (unsigned)cost);
             war_gameplay_set_status_notice(gameplay, mbuf, slot);
             if (session->war) {
@@ -672,8 +694,10 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
             uint32_t lcost = war_sim_lumber_cost(button->arg);
 
             if (war_sim_player_gold(&session->sim, unit->owner) < gcost) {
-                war_gameplay_set_status_notice(gameplay, "not enough gold",
-                                               slot);
+                war_gameplay_set_status_notice(
+                    gameplay,
+                    war_loc_get("hud.error.not_enough_gold", "not enough gold"),
+                    slot);
                 if (session->war) {
                     war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
                 }
@@ -681,8 +705,11 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
             }
             if (lcost > 0 && (unit->owner >= 5 ||
                               session->sim.lumber[unit->owner] < lcost)) {
-                war_gameplay_set_status_notice(gameplay, "not enough lumber",
-                                               slot);
+                war_gameplay_set_status_notice(
+                    gameplay,
+                    war_loc_get("hud.error.not_enough_lumber",
+                                "not enough lumber"),
+                    slot);
                 if (session->war) {
                     war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
                 }

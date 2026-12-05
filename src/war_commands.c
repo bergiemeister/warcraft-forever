@@ -1,5 +1,7 @@
 #include "war_commands.h"
 
+#include "war_loc.h"
+
 #include <string.h>
 
 #define BTN(icon_, key_, kind_, arg_) { (icon_), (key_), (kind_), (arg_) }
@@ -403,33 +405,33 @@ const char *war_command_label(uint8_t kind)
 {
     switch (kind) {
         case WAR_COMMAND_MOVE:
-            return "MOVE";
+            return war_loc_get("cmd.short.move", "MOVE");
         case WAR_COMMAND_STOP:
-            return "STOP";
+            return war_loc_get("cmd.short.stop", "STOP");
         case WAR_COMMAND_ATTACK:
-            return "ATK";
+            return war_loc_get("cmd.short.attack", "ATK");
         case WAR_COMMAND_HARVEST:
-            return "HARV";
+            return war_loc_get("cmd.short.harvest", "HARV");
         case WAR_COMMAND_RETURN:
-            return "RET";
+            return war_loc_get("cmd.short.return", "RET");
         case WAR_COMMAND_REPAIR:
-            return "RPR";
+            return war_loc_get("cmd.short.repair", "RPR");
         case WAR_COMMAND_BUILD:
-            return "BUILD";
+            return war_loc_get("cmd.short.build", "BUILD");
         case WAR_COMMAND_ADVANCED:
-            return "ADV";
+            return war_loc_get("cmd.short.advanced", "ADV");
         case WAR_COMMAND_TRAIN:
-            return "TRAIN";
+            return war_loc_get("cmd.short.train", "TRAIN");
         case WAR_COMMAND_RESEARCH:
-            return "RSCH";
+            return war_loc_get("cmd.short.research", "RSCH");
         case WAR_COMMAND_SPELL:
-            return "SPELL";
+            return war_loc_get("cmd.short.spell", "SPELL");
         case WAR_COMMAND_CANCEL:
-            return "CANC";
+            return war_loc_get("cmd.short.cancel", "CANC");
         case WAR_COMMAND_ROAD:
-            return "ROAD";
+            return war_loc_get("cmd.short.road", "ROAD");
         case WAR_COMMAND_WALL:
-            return "WALL";
+            return war_loc_get("cmd.short.wall", "WALL");
         default:
             return "NONE";
     }
@@ -439,33 +441,33 @@ const char *war_command_label_text(uint8_t kind)
 {
     switch (kind) {
         case WAR_COMMAND_MOVE:
-            return "@1m@2ove";
+            return war_loc_get("cmd.label.move", "@1m@2ove");
         case WAR_COMMAND_STOP:
-            return "@1s@2top";
+            return war_loc_get("cmd.label.stop", "@1s@2top");
         case WAR_COMMAND_ATTACK:
-            return "@1a@2ttack";
+            return war_loc_get("cmd.label.attack", "@1a@2ttack");
         case WAR_COMMAND_HARVEST:
-            return "@1h@2arvest";
+            return war_loc_get("cmd.label.harvest", "@1h@2arvest");
         case WAR_COMMAND_RETURN:
-            return "@1r@2eturn";
+            return war_loc_get("cmd.label.return", "@1r@2eturn");
         case WAR_COMMAND_REPAIR:
-            return "@1r@2epair";
+            return war_loc_get("cmd.label.repair", "@1r@2epair");
         case WAR_COMMAND_BUILD:
-            return "@1b@2uild";
+            return war_loc_get("cmd.label.build", "@1b@2uild");
         case WAR_COMMAND_ADVANCED:
-            return "@1a@2dvanced";
+            return war_loc_get("cmd.label.advanced", "@1a@2dvanced");
         case WAR_COMMAND_TRAIN:
-            return "@1t@2rain";
+            return war_loc_get("cmd.label.train", "@1t@2rain");
         case WAR_COMMAND_RESEARCH:
-            return "@1r@2esearch";
+            return war_loc_get("cmd.label.research", "@1r@2esearch");
         case WAR_COMMAND_SPELL:
-            return "@1s@2pell";
+            return war_loc_get("cmd.label.spell", "@1s@2pell");
         case WAR_COMMAND_CANCEL:
-            return "@1c@2ancel";
+            return war_loc_get("cmd.label.cancel", "@1c@2ancel");
         case WAR_COMMAND_ROAD:
-            return "@1r@2oad";
+            return war_loc_get("cmd.label.road", "@1r@2oad");
         case WAR_COMMAND_WALL:
-            return "@1w@2all";
+            return war_loc_get("cmd.label.wall", "@1w@2all");
         default:
             return "";
     }
@@ -478,135 +480,180 @@ const char *war_command_button_help_text(const WarCommandButton *button)
     }
     switch (button->kind) {
         case WAR_COMMAND_HARVEST:
-            return "@1h@2arvest lumber/mine gold";
+            return war_loc_get("cmd.help.harvest",
+                               "@1h@2arvest lumber/mine gold");
         case WAR_COMMAND_RETURN:
-            return "return goods to @1t@2own hall";
+            return war_loc_get("cmd.help.return",
+                               "return goods to @1t@2own hall");
         case WAR_COMMAND_BUILD:
             switch (button->arg) {
                 case 0x35:
                 case 0x37:
-                    return "build @1b@2asic structure";
+                    return war_loc_get("cmd.help.build.basic",
+                                       "build @1b@2asic structure");
                 case 0x36:
                 case 0x38:
-                    return "build @1a@2dvanced structure";
+                    return war_loc_get("cmd.help.build.advanced",
+                                       "build @1a@2dvanced structure");
                 case 0x20:
                 case 0x21:
-                    return "build @1f@2arm";
+                    return war_loc_get("cmd.help.build.farm", "build @1f@2arm");
                 case 0x22:
                 case 0x23:
-                    return "build @1b@2arracks";
+                    return war_loc_get("cmd.help.build.barracks",
+                                       "build @1b@2arracks");
                 case 0x24:
-                    return "build ch@1u@2rch";
+                    return war_loc_get("cmd.help.build.church",
+                                       "build ch@1u@2rch");
                 case 0x25:
-                    return "build t@1e@2mple";
+                    return war_loc_get("cmd.help.build.temple",
+                                       "build t@1e@2mple");
                 case 0x26:
                 case 0x27:
-                    return "build @1t@2ower";
+                    return war_loc_get("cmd.help.build.tower",
+                                       "build @1t@2ower");
                 case 0x28:
                 case 0x29:
-                    return "rebuild the town @1h@2all";
+                    return war_loc_get("cmd.help.build.town_hall",
+                                       "rebuild the town @1h@2all");
                 case 0x2a:
                 case 0x2b:
-                    return "build @1l@2umber mill";
+                    return war_loc_get("cmd.help.build.lumber_mill",
+                                       "build @1l@2umber mill");
                 case 0x2c:
-                    return "build @1s@2table";
+                    return war_loc_get("cmd.help.build.stable",
+                                       "build @1s@2table");
                 case 0x2d:
-                    return "build @1k@2ennel";
+                    return war_loc_get("cmd.help.build.kennel",
+                                       "build @1k@2ennel");
                 case 0x2e:
                 case 0x2f:
-                    return "build @1b@2lacksmith";
+                    return war_loc_get("cmd.help.build.blacksmith",
+                                       "build @1b@2lacksmith");
                 default:
-                    return "@1b@2uild";
+                    return war_loc_get("cmd.help.build.default", "@1b@2uild");
             }
         case WAR_COMMAND_TRAIN:
             switch (button->arg) {
                 case 0:
-                    return "train @1f@2ootman";
+                    return war_loc_get("cmd.help.train.footman",
+                                       "train @1f@2ootman");
                 case 1:
-                    return "train gr@1u@2nt";
+                    return war_loc_get("cmd.help.train.grunt", "train gr@1u@2nt");
                 case 2:
-                    return "train @1p@2easant";
+                    return war_loc_get("cmd.help.train.peasant",
+                                       "train @1p@2easant");
                 case 3:
-                    return "train @1p@2eon";
+                    return war_loc_get("cmd.help.train.peon", "train @1p@2eon");
                 case 4:
                 case 5:
-                    return "build ca@1t@2apult";
+                    return war_loc_get("cmd.help.train.catapult",
+                                       "build ca@1t@2apult");
                 case 6:
-                    return "train @1k@2night";
+                    return war_loc_get("cmd.help.train.knight",
+                                       "train @1k@2night");
                 case 7:
-                    return "train @1r@2aider";
+                    return war_loc_get("cmd.help.train.raider",
+                                       "train @1r@2aider");
                 case 8:
-                    return "train @1a@2rcher";
+                    return war_loc_get("cmd.help.train.archer",
+                                       "train @1a@2rcher");
                 case 9:
-                    return "train @1s@2pearman";
+                    return war_loc_get("cmd.help.train.spearman",
+                                       "train @1s@2pearman");
                 case 0x0a:
-                    return "@1t@2rain conjurer";
+                    return war_loc_get("cmd.help.train.conjurer",
+                                       "@1t@2rain conjurer");
                 case 0x0b:
-                    return "@1t@2rain warlock";
+                    return war_loc_get("cmd.help.train.warlock",
+                                       "@1t@2rain warlock");
                 case 0x0c:
-                    return "@1t@2rain cleric";
+                    return war_loc_get("cmd.help.train.cleric",
+                                       "@1t@2rain cleric");
                 case 0x0d:
-                    return "@1t@2rain necrolyte";
+                    return war_loc_get("cmd.help.train.necrolyte",
+                                       "@1t@2rain necrolyte");
                 default:
-                    return "@1t@2rain";
+                    return war_loc_get("cmd.help.train.default", "@1t@2rain");
             }
         case WAR_COMMAND_ROAD:
-            return "build @1r@2oad";
+            return war_loc_get("cmd.help.road", "build @1r@2oad");
         case WAR_COMMAND_WALL:
-            return "build @1w@2all";
+            return war_loc_get("cmd.help.wall", "build @1w@2all");
         case WAR_COMMAND_CANCEL:
-            return "@1ESC@2 - cancel";
+            return war_loc_get("cmd.help.cancel", "@1ESC@2 - cancel");
         case WAR_COMMAND_SPELL:
             switch (button->arg) {
                 case 0x11:
-                    return "@1h@2ealing";
+                    return war_loc_get("cmd.help.spell.healing", "@1h@2ealing");
                 case 0x12:
-                    return "@1f@2ar seeing";
+                    return war_loc_get("cmd.help.spell.far_seeing",
+                                       "@1f@2ar seeing");
                 case 0x13:
-                    return "@1i@2nvisibility";
+                    return war_loc_get("cmd.help.spell.invisibility",
+                                       "@1i@2nvisibility");
                 case 0x14:
-                    return "@1r@2aise dead";
+                    return war_loc_get("cmd.help.spell.raise_dead",
+                                       "@1r@2aise dead");
                 case 0x15:
-                    return "@1u@2nholy armor";
+                    return war_loc_get("cmd.help.spell.unholy_armor",
+                                       "@1u@2nholy armor");
                 case 0x16:
-                    return "summon sc@1o@2rpions";
+                    return war_loc_get("cmd.help.spell.summon_scorpions",
+                                       "summon sc@1o@2rpions");
                 case 0x17:
-                    return "@1d@2ark vision";
+                    return war_loc_get("cmd.help.spell.dark_vision",
+                                       "@1d@2ark vision");
                 case 0x18:
-                    return "summon spide@1r@2s";
+                    return war_loc_get("cmd.help.spell.summon_spiders",
+                                       "summon spide@1r@2s");
                 case 0x19:
-                    return "summon @1w@2ater elemental";
+                    return war_loc_get("cmd.help.spell.summon_water_elem",
+                                       "summon @1w@2ater elemental");
                 case 0x1a:
-                    return "@1r@2ain of fire";
+                    return war_loc_get("cmd.help.spell.rain_of_fire",
+                                       "@1r@2ain of fire");
                 case 0x1b:
-                    return "cloud of @1p@2oison";
+                    return war_loc_get("cmd.help.spell.cloud_of_poison",
+                                       "cloud of @1p@2oison");
                 default:
-                    return "@1s@2pell";
+                    return war_loc_get("cmd.help.spell.default", "@1s@2pell");
             }
         case WAR_COMMAND_RESEARCH:
             switch (button->arg) {
                 case 0:
-                    return "@1u@2pgrade ranged strength";
+                    return war_loc_get("cmd.help.research.ranged",
+                                       "@1u@2pgrade ranged strength");
                 case 1:
-                    return "upgrade melee strength";
+                    return war_loc_get("cmd.help.research.melee",
+                                       "upgrade melee strength");
                 case 2:
-                    return "@1b@2reed faster mounts";
+                    return war_loc_get("cmd.help.research.mounts",
+                                       "@1b@2reed faster mounts");
                 case 3:
-                    return "research @1m@2inor summoning";
+                    return war_loc_get("cmd.help.research.minor_summoning",
+                                       "research @1m@2inor summoning");
                 case 4:
-                    return "research @1r@2ain of fire";
+                    return war_loc_get("cmd.help.research.rain_of_fire",
+                                       "research @1r@2ain of fire");
                 case 5:
-                    return "research m@1a@2jor summoning";
+                    return war_loc_get("cmd.help.research.major_summoning",
+                                       "research m@1a@2jor summoning");
                 case 6:
-                    return "research @1h@2ealing";
+                    return war_loc_get("cmd.help.research.healing",
+                                       "research @1h@2ealing");
                 case 7:
-                    return "research @1f@2ar seeing";
+                    return war_loc_get("cmd.help.research.far_seeing",
+                                       "research @1f@2ar seeing");
                 case 8:
-                    return "research @1i@2nvisibility";
+                    return war_loc_get("cmd.help.research.invisibility",
+                                       "research @1i@2nvisibility");
                 case 9:
-                    return "upgrade @1s@2hield strength";
+                    return war_loc_get("cmd.help.research.shield",
+                                       "upgrade @1s@2hield strength");
                 default:
-                    return "@1r@2esearch";
+                    return war_loc_get("cmd.help.research.default",
+                                       "@1r@2esearch");
             }
         default:
             return war_command_label_text(button->kind);

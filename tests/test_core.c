@@ -16,6 +16,7 @@
 #include "war_graphics.h"
 #include "war_input.h"
 #include "war_hud.h"
+#include "war_loc.h"
 #include "war_mission.h"
 #include "war_music.h"
 #include "war_packet.h"
@@ -6242,6 +6243,130 @@ int main(int argc, char **argv)
             }
             war_gameplay_leave(&ws_gp);
             war_session_shutdown(&ws_sess);
+        }
+        /* Localization & Commands JSON loader tests */
+        {
+            WarLocCatalog tpl_cat;
+            WarLocCatalog custom_cat;
+            const WarLocEntry *cmd_e;
+            WarCommandButton btn_test;
+            char custom_path[1024];
+            FILE *cfp;
+
+            if (!check(war_loc_init(argv[1], "en") &&
+                           war_loc_entry_count() >= 150,
+                       "war_loc loads en.json with >=150 entries")) {
+                free(war);
+                return 1;
+            }
+            cmd_e = war_loc_find("cmd.help.build.farm");
+            if (!check(cmd_e != NULL && cmd_e->cmd_kind == WAR_COMMAND_BUILD &&
+                           cmd_e->cmd_arg == 0x20 && cmd_e->hotkey[0] == 'F' &&
+                           cmd_e->max_chars > 0 &&
+                           strcmp(cmd_e->en, "build @1f@2arm") == 0,
+                       "war_loc preserves command kind/arg/hotkey/max_chars metadata")) {
+                war_loc_shutdown();
+                free(war);
+                return 1;
+            }
+            btn_test.icon = 0x0e;
+            btn_test.key = 'F';
+            btn_test.kind = WAR_COMMAND_BUILD;
+            btn_test.arg = 0x20;
+            if (!check(strcmp(war_command_label(WAR_COMMAND_MOVE), "MOVE") == 0 &&
+                           strcmp(war_command_label_text(WAR_COMMAND_MOVE),
+                                  "@1m@2ove") == 0 &&
+                           strcmp(war_command_button_help_text(&btn_test),
+                                  "build @1f@2arm") == 0,
+                       "war_commands resolves labels and tooltips through war_loc")) {
+                war_loc_shutdown();
+                free(war);
+                return 1;
+            }
+            if (!check(strcmp(war_loc_get("nonexistent.key.test", "FALLBACK_OK"),
+                              "FALLBACK_OK") == 0,
+                       "war_loc returns compiled fallback for missing key")) {
+                war_loc_shutdown();
+                free(war);
+                return 1;
+            }
+            {
+                char tpl_path[1024];
+                char *base = SDL_GetBasePath();
+                int tpl_ok = 0;
+
+                war_loc_catalog_init(&tpl_cat);
+                if (base) {
+                    snprintf(tpl_path, sizeof(tpl_path),
+                             "%slocalization\\translation_template.json", base);
+                    tpl_ok = war_loc_catalog_load_file(&tpl_cat, tpl_path);
+                    if (!tpl_ok) {
+                        snprintf(tpl_path, sizeof(tpl_path),
+                                 "%s..\\localization\\translation_template.json",
+                                 base);
+                        tpl_ok = war_loc_catalog_load_file(&tpl_cat, tpl_path);
+                    }
+                    SDL_free(base);
+                }
+                if (!tpl_ok) {
+                    tpl_ok = war_loc_catalog_load_file(
+                                 &tpl_cat,
+                                 "localization\\translation_template.json") ||
+                             war_loc_catalog_load_file(
+                                 &tpl_cat,
+                                 "..\\localization\\translation_template.json");
+                }
+                if (!check(tpl_ok, "war_loc loads translation_template.json")) {
+                    war_loc_catalog_free(&tpl_cat);
+                    war_loc_shutdown();
+                    free(war);
+                    return 1;
+                }
+            }
+            if (!check(tpl_cat.count == war_loc_entry_count() &&
+                           strcmp(war_loc_catalog_get(&tpl_cat, "cmd.label.move",
+                                                      "x"),
+                                  "@1m@2ove") == 0,
+                       "empty translation in template falls back cleanly to en")) {
+                war_loc_catalog_free(&tpl_cat);
+                war_loc_shutdown();
+                free(war);
+                return 1;
+            }
+            war_loc_catalog_free(&tpl_cat);
+
+            snprintf(custom_path, sizeof(custom_path),
+                     "%s\\..\\..\\saves\\test-loc.json", argv[1]);
+            cfp = fopen(custom_path, "wb");
+            if (cfp) {
+                fprintf(cfp,
+                        "{\n"
+                        "  \"meta\": {\"format_version\": 1, \"language\": \"de\"},\n"
+                        "  \"entries\": {\n"
+                        "    \"cmd.label.move\": {\"en\": \"@1m@2ove\", \"translation\": \"@1b@2ewegen\", \"max_chars\": 24, \"command\": {\"kind\": 3, \"arg\": 0, \"hotkey\": \"M\"}},\n"
+                        "    \"cmd.label.stop\": {\"en\": \"@1s@2top\", \"translation\": \"\", \"max_chars\": 24}\n"
+                        "  }\n"
+                        "}\n");
+                fclose(cfp);
+            }
+            war_loc_catalog_init(&custom_cat);
+            if (!check(war_loc_catalog_load_file(&custom_cat, custom_path) &&
+                           strcmp(war_loc_catalog_get(&custom_cat,
+                                                      "cmd.label.move", "fb"),
+                                  "@1b@2ewegen") == 0 &&
+                           strcmp(war_loc_catalog_get(&custom_cat,
+                                                      "cmd.label.stop", "fb"),
+                                  "@1s@2top") == 0,
+                       "war_loc uses non-empty translation and falls back to en on empty translation")) {
+                war_loc_catalog_free(&custom_cat);
+                remove(custom_path);
+                war_loc_shutdown();
+                free(war);
+                return 1;
+            }
+            war_loc_catalog_free(&custom_cat);
+            remove(custom_path);
+            war_loc_shutdown();
         }
         free(war);
     }
