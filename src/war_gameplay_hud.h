@@ -24,5 +24,6 @@ int war_gameplay_hud_unit_info(const WarSession *session,
                                const WarSimUnit *unit,
                                WarUnitHudInfo *out);
 int war_gameplay_hud_group_slot_at(int x, int y);
+int war_gameplay_hud_group_slot_at_count(int x, int y, int selected_count);
 
 #endif

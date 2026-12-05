@@ -3,7 +3,8 @@
     "format_version": 1,
     "language": "xx",
     "language_name": "YOUR_LANGUAGE_NAME",
-    "notes": "Complete translation template for Warcraft - Forever. Copy to localization/<lang>.json (e.g. de.json), fill in \"translation\" for any entry you want localized (leave empty to fall back to \"en\"), keep @1...@2 hotkey markers and %s/%d/%u/%lu placeholders intact, and respect max_chars (ASCII recommended for original 0xd7/0xd8 fonts)."
+    "notes": "Complete translation template for Warcraft - Forever. Copy to localization/<lang>.json (e.g. de.json), fill in \"translation\" for any entry you want localized (leave empty to fall back to \"en\"), keep @1...@2 hotkey markers and %s/%d/%u/%lu placeholders intact, and respect max_chars (ASCII recommended for original 0xd7/0xd8 fonts).",
+    "entry_count": 543
   },
   "entries": {
     "cmd.short.move": {
@@ -2103,7 +2104,7 @@
     },
     "dlg.main.single_player": {
       "category": "dialog_main",
-      "en": "@1S@2ingle Player",
+      "en": "@1S@2ingleplayer",
       "translation": "",
       "max_chars": 20,
       "placeholders": [
@@ -2136,25 +2137,19 @@
     },
     "dlg.main.replay_intro": {
       "category": "dialog_main",
-      "en": "@1R@2eplay introduction",
+      "en": "Replay introduction",
       "translation": "",
       "max_chars": 26,
-      "placeholders": [
-        "@1..@2 (hotkey highlight)"
-      ],
-      "notes": "Main Menu -> Replay introduction",
-      "hotkey": "R"
+      "placeholders": [],
+      "notes": "Main Menu -> Replay introduction"
     },
     "dlg.main.quit_dos": {
       "category": "dialog_main",
-      "en": "@1Q@2uit to DOS",
+      "en": "Quit to DOS",
       "translation": "",
       "max_chars": 22,
-      "placeholders": [
-        "@1..@2 (hotkey highlight)"
-      ],
-      "notes": "Main Menu -> Quit",
-      "hotkey": "Q"
+      "placeholders": [],
+      "notes": "Main Menu -> Quit"
     },
     "dlg.campaign.title": {
       "category": "dialog_campaign",
@@ -5410,6 +5405,148 @@
         "%s (speed value)"
       ],
       "notes": "Ingame speed label"
+    },
+    "cmd.short.rally": {
+      "category": "command_short",
+      "en": "RALLY",
+      "translation": "",
+      "max_chars": 12,
+      "hotkey": "Y",
+      "command": {
+        "kind": 28,
+        "kind_name": "WAR_COMMAND_RALLY",
+        "arg": 0,
+        "hotkey": "Y",
+        "action": "set_rally"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Rally Point"
+    },
+    "cmd.label.rally": {
+      "category": "command_label",
+      "en": "rall@1y@2",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "Y",
+      "command": {
+        "kind": 28,
+        "kind_name": "WAR_COMMAND_RALLY",
+        "arg": 0,
+        "hotkey": "Y",
+        "action": "set_rally"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Rally Point command"
+    },
+    "cmd.help.rally": {
+      "category": "command_help",
+      "en": "set rall@1y@2 point",
+      "translation": "",
+      "max_chars": 32,
+      "hotkey": "Y",
+      "command": {
+        "kind": 28,
+        "kind_name": "WAR_COMMAND_RALLY",
+        "arg": 0,
+        "hotkey": "Y",
+        "action": "set_rally"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Rally Point command"
+    },
+    "ui.options.scroll_speed": {
+      "category": "ui_options",
+      "en": "SCROLL",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Other menu camera scroll speed slider label"
+    },
+    "ui.options.scroll_speed_fmt": {
+      "category": "ui_options",
+      "en": "SCROLL: %s",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [
+        "%s (5..100 or 50 (NORMAL))"
+      ],
+      "notes": "Ingame Other menu scroll speed slider label"
+    },
+    "ui.options.scroll_normal": {
+      "category": "ui_options",
+      "en": "50 (NORMAL)",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Default camera scroll speed label"
+    },
+    "ui.keys.building_0": {
+      "category": "ui_options",
+      "en": "TOWN HALL",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 0"
+    },
+    "ui.keys.building_1": {
+      "category": "ui_options",
+      "en": "BARRACKS",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 1"
+    },
+    "ui.keys.building_2": {
+      "category": "ui_options",
+      "en": "LUMBER MILL",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 2"
+    },
+    "ui.keys.building_3": {
+      "category": "ui_options",
+      "en": "BLACKSMITH",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 3"
+    },
+    "ui.keys.building_4": {
+      "category": "ui_options",
+      "en": "CHURCH/TEMPLE",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 4"
+    },
+    "ui.keys.building_5": {
+      "category": "ui_options",
+      "en": "TOWER",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 5"
+    },
+    "ui.keys.press_key": {
+      "category": "ui_options",
+      "en": "PRESS KEY...",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings capture prompt"
+    },
+    "ui.keys.none": {
+      "category": "ui_options",
+      "en": "-",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Unbound key indicator"
     }
   }
 }

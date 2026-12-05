@@ -26,6 +26,7 @@
 #define WAR_SAVE_TEAM_TAG 0x5445414du
 #define WAR_SAVE_LANR_TAG 0x4c414e52u
 #define WAR_SAVE_TERR_TAG 0x54455252u
+#define WAR_SAVE_RALY_TAG 0x52414c59u
 
 static const unsigned char save_magic[8] = {
     'W', 'A', 'R', 'N', 'A', 'T', 'S', '2'
@@ -98,8 +99,8 @@ size_t war_save_serialize(const WarSession *session, unsigned char *buf,
         unit_count = WAR_SIM_MAX_UNITS;
     }
     selected_count = session->sim.selected_count;
-    if (selected_count > 4) {
-        selected_count = 4;
+    if (selected_count > WAR_SIM_MAX_SELECTED) {
+        selected_count = WAR_SIM_MAX_SELECTED;
     }
     packet_count = session->packets.count;
     if (packet_count > WAR_PACKET_QUEUE_SIZE) {
@@ -309,6 +310,28 @@ size_t war_save_serialize(const WarSession *session, unsigned char *buf,
             off = put16(buf, off, session->fog.map[i]);
         }
     }
+    if (off + 4u + (size_t)unit_count * 8u <= cap) {
+        int any_rally = 0;
+
+        for (i = 0; i < unit_count; i++) {
+            if (session->sim.units[i].rally_set) {
+                any_rally = 1;
+                break;
+            }
+        }
+        if (any_rally) {
+            off = put32(buf, off, WAR_SAVE_RALY_TAG);
+            for (i = 0; i < unit_count; i++) {
+                const WarSimUnit *unit = &session->sim.units[i];
+
+                buf[off++] = unit->rally_set;
+                buf[off++] = unit->rally_kind;
+                off = put16(buf, off, (uint16_t)unit->rally_x);
+                off = put16(buf, off, (uint16_t)unit->rally_y);
+                off = put16(buf, off, unit->rally_target_ref);
+            }
+        }
+    }
     return off;
 }
 
@@ -347,7 +370,7 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
     off += 4;
     selected_count = rd32(buf + off);
     off += 4;
-    if (unit_count > WAR_SIM_MAX_UNITS || selected_count > 4 ||
+    if (unit_count > WAR_SIM_MAX_UNITS || selected_count > WAR_SIM_MAX_SELECTED ||
         off + selected_count * 2 > size) {
         war_session_shutdown(session);
         return 0;
@@ -628,9 +651,8 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
         war_session_shutdown(session);
         return 0;
     }
-    if (off < size) {
-        if (off + 4u + (size_t)WAR_MAP_TILES * 6u > size ||
-            rd32(buf + off) != WAR_SAVE_TERR_TAG) {
+    if (off < size && rd32(buf + off) == WAR_SAVE_TERR_TAG) {
+        if (off + 4u + (size_t)WAR_MAP_TILES * 6u > size) {
             war_session_shutdown(session);
             return 0;
         }
@@ -649,6 +671,25 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
         }
         for (i = 0; i < WAR_MAP_TILES; i++) {
             session->fog.map[i] = rd16(buf + off);
+            off += 2;
+        }
+    }
+    if (off < size && rd32(buf + off) == WAR_SAVE_RALY_TAG) {
+        if (off + 4u + (size_t)unit_count * 8u > size) {
+            war_session_shutdown(session);
+            return 0;
+        }
+        off += 4;
+        for (i = 0; i < (int)unit_count; i++) {
+            WarSimUnit *unit = &session->sim.units[i];
+
+            unit->rally_set = buf[off++];
+            unit->rally_kind = buf[off++];
+            unit->rally_x = (int16_t)rd16(buf + off);
+            off += 2;
+            unit->rally_y = (int16_t)rd16(buf + off);
+            off += 2;
+            unit->rally_target_ref = rd16(buf + off);
             off += 2;
         }
     }

@@ -7,6 +7,7 @@
 #include "war_map.h"
 
 #define WAR_SIM_MAX_UNITS 300
+#define WAR_SIM_MAX_SELECTED 12
 #define WAR_ORDER_IDLE 0
 #define WAR_ORDER_STOP 2
 #define WAR_ORDER_MOVE 3
@@ -19,6 +20,7 @@
 #define WAR_ORDER_SPELL 10
 #define WAR_ORDER_RESEARCH 11
 #define WAR_ORDER_CANCEL 12
+#define WAR_ORDER_RALLY 13
 #define WAR_ORDER_QUEUE_FLAG 0x80u
 #define WAR_SIM_ORDER_QUEUE_CAP 8
 #define WAR_SIM_TRAIN_QUEUE_CAP 15
@@ -95,6 +97,7 @@ typedef struct {
 #define WAR_FX_SUMMON 9
 #define WAR_FX_FIRE 10
 #define WAR_FX_POISON 11
+#define WAR_FX_PROJECTILE_SPEAR 12
 
 #define WAR_HAZARD_NONE 0
 #define WAR_HAZARD_RAIN_FIRE 1
@@ -185,6 +188,11 @@ typedef struct {
         uint8_t kind;
         uint8_t arg;
     } train_queue[WAR_SIM_TRAIN_QUEUE_CAP];
+    int16_t rally_x;
+    int16_t rally_y;
+    uint16_t rally_target_ref;
+    uint8_t rally_set;
+    uint8_t rally_kind;
 } WarSimUnit;
 
 typedef struct {
@@ -225,11 +233,11 @@ typedef struct {
     uint32_t harvested_lumber[5];
     int count;
     WarSimUnit units[WAR_SIM_MAX_UNITS];
-    uint16_t selected[4];
+    uint16_t selected[WAR_SIM_MAX_SELECTED];
     int selected_count;
     uint8_t coop_mode;
     uint8_t local_seat;
-    uint16_t coop_selected[4][4];
+    uint16_t coop_selected[4][WAR_SIM_MAX_SELECTED];
     int coop_selected_count[4];
 } WarSim;
 

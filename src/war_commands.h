@@ -28,7 +28,8 @@ typedef enum {
     WAR_COMMAND_SPELL = 24,
     WAR_COMMAND_CANCEL = 25,
     WAR_COMMAND_ROAD = 26,
-    WAR_COMMAND_WALL = 27
+    WAR_COMMAND_WALL = 27,
+    WAR_COMMAND_RALLY = 28
 } WarCommandKind;
 
 typedef struct {
@@ -45,6 +46,9 @@ typedef struct {
 
 const WarCommandCard *war_command_card(uint8_t type, uint8_t owner,
                                         int building, int race);
+const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
+                                           int building, int race,
+                                           int gameplay_new);
 const WarCommandCard *war_command_worker_carrying_card(int race);
 const char *war_command_label(uint8_t kind);
 const char *war_command_label_text(uint8_t kind);

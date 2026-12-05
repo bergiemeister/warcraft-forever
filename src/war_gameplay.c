@@ -48,6 +48,8 @@ void war_gameplay_init(WarGameplay *gameplay, WarSession *session)
     gameplay->session = session;
     gameplay->gameplay_new = 1;
     gameplay->graphics_new = 1;
+    gameplay->camera_scroll_speed = 50;
+    gameplay->last_click_unit = -1;
     war_controls_init(&gameplay->controls, war_controls_classic_rules());
 }
 
@@ -55,18 +57,46 @@ void war_gameplay_set_controls(WarGameplay *gameplay, int use_new_controls)
 {
     int gp_new;
     int gfx_new;
+    int scroll_spd;
+    int bkeys[WAR_BUILDING_BIND_COUNT];
 
     if (!gameplay) {
         return;
     }
     gp_new = gameplay->gameplay_new;
     gfx_new = gameplay->graphics_new;
+    scroll_spd = gameplay->camera_scroll_speed;
+    memcpy(bkeys, gameplay->controls.building_keys, sizeof(bkeys));
     memset(&gameplay->drag, 0, sizeof(gameplay->drag));
     war_controls_init(&gameplay->controls,
                       use_new_controls ? war_controls_new_rules()
                                        : war_controls_classic_rules());
     gameplay->controls.gameplay_new = gp_new ? 1 : 0;
     gameplay->graphics_new = gfx_new ? 1 : 0;
+    gameplay->camera_scroll_speed = scroll_spd > 0 ? scroll_spd : 50;
+    war_controls_set_building_keys(&gameplay->controls, bkeys);
+}
+
+void war_gameplay_set_building_keys(WarGameplay *gameplay,
+                                    const int keys[WAR_BUILDING_BIND_COUNT])
+{
+    if (!gameplay) {
+        return;
+    }
+    war_controls_set_building_keys(&gameplay->controls, keys);
+}
+
+void war_gameplay_set_scroll_speed(WarGameplay *gameplay, int speed)
+{
+    if (!gameplay) {
+        return;
+    }
+    if (speed < 5) {
+        speed = 5;
+    } else if (speed > 100) {
+        speed = 100;
+    }
+    gameplay->camera_scroll_speed = speed;
 }
 
 void war_gameplay_set_gameplay_mode(WarGameplay *gameplay, int gameplay_new)
@@ -108,6 +138,8 @@ void war_gameplay_enter(WarGameplay *gameplay, WarSession *session,
     gameplay->session = session;
     gameplay->gameplay_new = 1;
     gameplay->graphics_new = 1;
+    gameplay->camera_scroll_speed = 50;
+    gameplay->last_click_unit = -1;
     war_gameplay_set_controls(gameplay, use_new_controls);
     if (session) {
         gameplay->scroll_x = session->scroll_x;
@@ -176,7 +208,7 @@ void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
         return;
     }
     wheel_dx = input ? input->scroll_dx : 0;
-    wheel_dy = input ? input->scroll_dy : 0;
+    wheel_dy = input ? input->wheel_dy : 0;
     if (input) {
         held_dx = (input->arrow_right ? 1 : 0) - (input->arrow_left ? 1 : 0);
         held_dy = (input->arrow_down ? 1 : 0) - (input->arrow_up ? 1 : 0);
@@ -187,18 +219,12 @@ void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
             wheel_dy = 0;
         }
     }
-    if (gameplay->graphics_new && input) {
-        int zoom_delta = input->wheel_dy != 0
-                             ? input->wheel_dy
-                             : (held_dy == 0 ? input->scroll_dy : 0);
-
-        if (zoom_delta != 0) {
-            war_session_zoom_at(gameplay->session, zoom_delta, logical_x,
-                                logical_y);
-            gameplay->scroll_x = gameplay->session->scroll_x;
-            gameplay->scroll_y = gameplay->session->scroll_y;
-            wheel_dy = 0;
-        }
+    if (gameplay->graphics_new && input && input->wheel_dy != 0) {
+        war_session_zoom_at(gameplay->session, input->wheel_dy, logical_x,
+                            logical_y);
+        gameplay->scroll_x = gameplay->session->scroll_x;
+        gameplay->scroll_y = gameplay->session->scroll_y;
+        wheel_dy = 0;
     }
     gameplay->mouse_x = logical_x;
     gameplay->mouse_y = logical_y;
@@ -231,9 +257,28 @@ void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
         }
     }
     {
-        int dpx = (held_dx + gameplay->mouse_edge_x) * 4 + wheel_dx * 16;
-        int dpy = (held_dy + gameplay->mouse_edge_y) * 4 + wheel_dy * 16;
+        int spd = gameplay->camera_scroll_speed > 0
+                      ? gameplay->camera_scroll_speed
+                      : 50;
+        int dir_x = held_dx + gameplay->mouse_edge_x;
+        int dir_y = held_dy + gameplay->mouse_edge_y;
+        int dpx = wheel_dx * 16;
+        int dpy = wheel_dy * 16;
 
+        if (dir_x != 0) {
+            gameplay->scroll_acc_x += dir_x * spd * 4;
+            dpx += gameplay->scroll_acc_x / 50;
+            gameplay->scroll_acc_x %= 50;
+        } else {
+            gameplay->scroll_acc_x = 0;
+        }
+        if (dir_y != 0) {
+            gameplay->scroll_acc_y += dir_y * spd * 4;
+            dpy += gameplay->scroll_acc_y / 50;
+            gameplay->scroll_acc_y %= 50;
+        } else {
+            gameplay->scroll_acc_y = 0;
+        }
         if (dpx != 0 || dpy != 0) {
             war_session_scroll_px(gameplay->session, dpx, dpy);
             gameplay->scroll_x = gameplay->session->scroll_x;

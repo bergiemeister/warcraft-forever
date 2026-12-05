@@ -214,7 +214,7 @@ int war_packet_enqueue_selection(WarPacketState *state,
     WarPacket *packet;
     int i;
 
-    if (!state || !indices || count < 0 || count > 4) {
+    if (!state || !indices || count < 0 || count > WAR_SIM_MAX_SELECTED) {
         return 0;
     }
     if (state->lockstep_enabled) {
@@ -376,11 +376,11 @@ static void dispatch(WarPacketState *state, WarSim *sim, const WarPacket *packet
         break;
     case WAR_PACKET_SELECTION:
         if (packet->size >= 5 && sim) {
-            uint16_t indices[4];
+            uint16_t indices[WAR_SIM_MAX_SELECTED];
             uint16_t count = rd16(packet->data + 3);
 
-            if (count > 4) {
-                count = 4;
+            if (count > WAR_SIM_MAX_SELECTED) {
+                count = WAR_SIM_MAX_SELECTED;
             }
             for (i = 0; i < count; i++) {
                 indices[i] = rd16(packet->data + 5 + i * 2);
@@ -414,10 +414,10 @@ static void dispatch(WarPacketState *state, WarSim *sim, const WarPacket *packet
         if (packet->size >= 11 && sim) {
             uint8_t seat = packet->data[1];
             uint8_t count = packet->data[2];
-            uint16_t indices[4];
+            uint16_t indices[WAR_SIM_MAX_SELECTED];
 
-            if (count > 4) {
-                count = 4;
+            if (count > WAR_SIM_MAX_SELECTED) {
+                count = WAR_SIM_MAX_SELECTED;
             }
             if (packet->size >= (size_t)(11 + count * 2)) {
                 for (i = 0; i < count; i++) {

@@ -3,7 +3,8 @@
     "format_version": 1,
     "language": "de",
     "language_name": "Deutsch (Test)",
-    "notes": "Vollstaendige deutsche Test-Lokalisierung fuer Warcraft - Forever (ASCII-kompatibel fuer die Original-Bitmap-Fonts 0xd7/0xd8). Leere Felder fallen automatisch auf 'en' zurueck."
+    "notes": "Vollstaendige deutsche Test-Lokalisierung fuer Warcraft - Forever (ASCII-kompatibel fuer die Original-Bitmap-Fonts 0xd7/0xd8). Leere Felder fallen automatisch auf 'en' zurueck.",
+    "entry_count": 543
   },
   "entries": {
     "cmd.short.move": {
@@ -233,7 +234,7 @@
     "cmd.label.move": {
       "category": "command_label",
       "en": "@1m@2ove",
-      "translation": "bewegen (@1M@2)",
+      "translation": "bewegen",
       "max_chars": 24,
       "hotkey": "M",
       "command": {
@@ -305,7 +306,7 @@
     "cmd.label.return": {
       "category": "command_label",
       "en": "@1r@2eturn",
-      "translation": "abliefern (@1T@2)",
+      "translation": "abliefern",
       "max_chars": 24,
       "hotkey": "T",
       "command": {
@@ -359,7 +360,7 @@
     "cmd.label.advanced": {
       "category": "command_label",
       "en": "@1a@2dvanced",
-      "translation": "erweitert (@1A@2)",
+      "translation": "erweitert",
       "max_chars": 24,
       "hotkey": "A",
       "command": {
@@ -377,7 +378,7 @@
     "cmd.label.train": {
       "category": "command_label",
       "en": "@1t@2rain",
-      "translation": "ausbilden (@1T@2)",
+      "translation": "ausbilden",
       "max_chars": 24,
       "hotkey": "T",
       "command": {
@@ -413,7 +414,7 @@
     "cmd.label.spell": {
       "category": "command_label",
       "en": "@1s@2pell",
-      "translation": "zaubern (@1S@2)",
+      "translation": "zaubern",
       "max_chars": 24,
       "hotkey": "S",
       "command": {
@@ -431,7 +432,7 @@
     "cmd.label.cancel": {
       "category": "command_label",
       "en": "@1c@2ancel",
-      "translation": "abbrechen (@1X@2)",
+      "translation": "abbrechen",
       "max_chars": 24,
       "hotkey": "X",
       "command": {
@@ -467,7 +468,7 @@
     "cmd.label.wall": {
       "category": "command_label",
       "en": "@1w@2all",
-      "translation": "Mauer (@1W@2)",
+      "translation": "Mauer",
       "max_chars": 24,
       "hotkey": "W",
       "command": {
@@ -503,7 +504,7 @@
     "cmd.help.return": {
       "category": "command_help",
       "en": "return goods to @1t@2own hall",
-      "translation": "Waren zum Rathaus (@1T@2)",
+      "translation": "Waren zum Rathaus",
       "max_chars": 36,
       "hotkey": "T",
       "command": {
@@ -575,7 +576,7 @@
     "cmd.help.build.barracks": {
       "category": "command_help",
       "en": "build @1b@2arracks",
-      "translation": "Kaserne bauen (@1B@2)",
+      "translation": "Kaserne bauen",
       "max_chars": 26,
       "hotkey": "B",
       "command": {
@@ -593,7 +594,7 @@
     "cmd.help.build.church": {
       "category": "command_help",
       "en": "build ch@1u@2rch",
-      "translation": "Kirche bauen (@1U@2)",
+      "translation": "Kirche bauen",
       "max_chars": 26,
       "hotkey": "U",
       "command": {
@@ -665,7 +666,7 @@
     "cmd.help.build.lumber_mill": {
       "category": "command_help",
       "en": "build @1l@2umber mill",
-      "translation": "Saegewerk bauen (@1L@2)",
+      "translation": "Saegewerk bauen",
       "max_chars": 26,
       "hotkey": "L",
       "command": {
@@ -719,7 +720,7 @@
     "cmd.help.build.blacksmith": {
       "category": "command_help",
       "en": "build @1b@2lacksmith",
-      "translation": "Schmiede bauen (@1B@2)",
+      "translation": "Schmiede bauen",
       "max_chars": 26,
       "hotkey": "B",
       "command": {
@@ -755,7 +756,7 @@
     "cmd.help.train.footman": {
       "category": "command_help",
       "en": "train @1f@2ootman",
-      "translation": "Soldat ausbilden (@1F@2)",
+      "translation": "Soldat ausbilden",
       "max_chars": 26,
       "hotkey": "F",
       "command": {
@@ -791,7 +792,7 @@
     "cmd.help.train.peasant": {
       "category": "command_help",
       "en": "train @1p@2easant",
-      "translation": "Bauer ausbilden (@1P@2)",
+      "translation": "Bauer ausbilden",
       "max_chars": 26,
       "hotkey": "P",
       "command": {
@@ -845,7 +846,7 @@
     "cmd.help.train.knight": {
       "category": "command_help",
       "en": "train @1k@2night",
-      "translation": "Ritter ausbilden (@1K@2)",
+      "translation": "Ritter ausbilden",
       "max_chars": 26,
       "hotkey": "K",
       "command": {
@@ -881,7 +882,7 @@
     "cmd.help.train.archer": {
       "category": "command_help",
       "en": "train @1a@2rcher",
-      "translation": "Schuetze ausb. (@1A@2)",
+      "translation": "Schuetze ausb.",
       "max_chars": 26,
       "hotkey": "A",
       "command": {
@@ -917,7 +918,7 @@
     "cmd.help.train.conjurer": {
       "category": "command_help",
       "en": "@1t@2rain conjurer",
-      "translation": "Beschwoerer (@1T@2)",
+      "translation": "Beschwoerer",
       "max_chars": 26,
       "hotkey": "T",
       "command": {
@@ -935,7 +936,7 @@
     "cmd.help.train.warlock": {
       "category": "command_help",
       "en": "@1t@2rain warlock",
-      "translation": "Hexenmeister (@1T@2)",
+      "translation": "Hexenmeister",
       "max_chars": 26,
       "hotkey": "T",
       "command": {
@@ -953,7 +954,7 @@
     "cmd.help.train.cleric": {
       "category": "command_help",
       "en": "@1t@2rain cleric",
-      "translation": "Kleriker (@1T@2)",
+      "translation": "Kleriker",
       "max_chars": 26,
       "hotkey": "T",
       "command": {
@@ -971,7 +972,7 @@
     "cmd.help.train.necrolyte": {
       "category": "command_help",
       "en": "@1t@2rain necrolyte",
-      "translation": "Nekrolyt (@1T@2)",
+      "translation": "Nekrolyt",
       "max_chars": 26,
       "hotkey": "T",
       "command": {
@@ -989,7 +990,7 @@
     "cmd.help.train.default": {
       "category": "command_help",
       "en": "@1t@2rain",
-      "translation": "ausbilden (@1T@2)",
+      "translation": "ausbilden",
       "max_chars": 24,
       "hotkey": "T",
       "command": {
@@ -1025,7 +1026,7 @@
     "cmd.help.wall": {
       "category": "command_help",
       "en": "build @1w@2all",
-      "translation": "Mauer bauen (@1W@2)",
+      "translation": "Mauer bauen",
       "max_chars": 26,
       "hotkey": "W",
       "command": {
@@ -1241,7 +1242,7 @@
     "cmd.help.spell.cloud_of_poison": {
       "category": "command_help",
       "en": "cloud of @1p@2oison",
-      "translation": "Giftwolke (@1P@2)",
+      "translation": "Giftwolke",
       "max_chars": 28,
       "hotkey": "P",
       "command": {
@@ -1259,7 +1260,7 @@
     "cmd.help.spell.default": {
       "category": "command_help",
       "en": "@1s@2pell",
-      "translation": "zaubern (@1S@2)",
+      "translation": "zaubern",
       "max_chars": 24,
       "hotkey": "S",
       "command": {
@@ -1277,7 +1278,7 @@
     "cmd.help.research.ranged": {
       "category": "command_help",
       "en": "@1u@2pgrade ranged strength",
-      "translation": "Fernkampf staerken (@1U@2)",
+      "translation": "Fernkampf staerken",
       "max_chars": 30,
       "hotkey": "U",
       "command": {
@@ -1311,7 +1312,7 @@
     "cmd.help.research.mounts": {
       "category": "command_help",
       "en": "@1b@2reed faster mounts",
-      "translation": "Reittiere zuechten (@1B@2)",
+      "translation": "Reittiere zuechten",
       "max_chars": 30,
       "hotkey": "B",
       "command": {
@@ -1329,7 +1330,7 @@
     "cmd.help.research.minor_summoning": {
       "category": "command_help",
       "en": "research @1m@2inor summoning",
-      "translation": "kl. Beschwoerung (@1M@2)",
+      "translation": "kl. Beschwoerung",
       "max_chars": 30,
       "hotkey": "M",
       "command": {
@@ -1365,7 +1366,7 @@
     "cmd.help.research.major_summoning": {
       "category": "command_help",
       "en": "research m@1a@2jor summoning",
-      "translation": "gr. Beschwoerung (@1A@2)",
+      "translation": "gr. Beschwoerung",
       "max_chars": 30,
       "hotkey": "A",
       "command": {
@@ -2103,7 +2104,7 @@
     },
     "dlg.main.single_player": {
       "category": "dialog_main",
-      "en": "@1S@2ingle Player",
+      "en": "@1S@2ingleplayer",
       "translation": "@1E@2inzelspieler",
       "max_chars": 20,
       "placeholders": [
@@ -2136,25 +2137,19 @@
     },
     "dlg.main.replay_intro": {
       "category": "dialog_main",
-      "en": "@1R@2eplay introduction",
-      "translation": "Intro erneut absp. (@1R@2)",
+      "en": "Replay introduction",
+      "translation": "Intro erneut abspielen",
       "max_chars": 26,
-      "placeholders": [
-        "@1..@2 (hotkey highlight)"
-      ],
-      "notes": "Main Menu -> Replay introduction",
-      "hotkey": "R"
+      "placeholders": [],
+      "notes": "Main Menu -> Replay introduction"
     },
     "dlg.main.quit_dos": {
       "category": "dialog_main",
-      "en": "@1Q@2uit to DOS",
-      "translation": "Spiel beenden (@1Q@2)",
+      "en": "Quit to DOS",
+      "translation": "Spiel beenden",
       "max_chars": 22,
-      "placeholders": [
-        "@1..@2 (hotkey highlight)"
-      ],
-      "notes": "Main Menu -> Quit",
-      "hotkey": "Q"
+      "placeholders": [],
+      "notes": "Main Menu -> Quit"
     },
     "dlg.campaign.title": {
       "category": "dialog_campaign",
@@ -2189,7 +2184,7 @@
     "dlg.campaign.custom": {
       "category": "dialog_campaign",
       "en": "C@1u@2stom Game",
-      "translation": "Freies Spiel (@1U@2)",
+      "translation": "Freies Spiel",
       "max_chars": 20,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -2252,7 +2247,7 @@
     "dlg.game_menu.quit": {
       "category": "dialog_game_menu",
       "en": "@1Q@2uit",
-      "translation": "Beenden (@1Q@2)",
+      "translation": "Beenden",
       "max_chars": 16,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -2263,7 +2258,7 @@
     "dlg.game_menu.continue": {
       "category": "dialog_game_menu",
       "en": "@1C@2ontinue",
-      "translation": "Fortfahren (@1C@2)",
+      "translation": "Fortfahren",
       "max_chars": 18,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -2345,7 +2340,7 @@
     "ui.victory.continue": {
       "category": "dialog_victory",
       "en": "@1C@2ontinue",
-      "translation": "Weiterspielen (@1C@2)",
+      "translation": "Weiterspielen",
       "max_chars": 20,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -4189,7 +4184,7 @@
     "ui.obj.back": {
       "category": "ui_objectives",
       "en": "@1B@2ack",
-      "translation": "Zurueck (@1B@2)",
+      "translation": "Zurueck",
       "max_chars": 18,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -4285,7 +4280,7 @@
     "ui.custom.set_map": {
       "category": "ui_custom",
       "en": "Set @1M@2ap",
-      "translation": "Karte waehlen (@1M@2)",
+      "translation": "Karte waehlen",
       "max_chars": 22,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -4315,7 +4310,7 @@
     "ui.custom.your_race": {
       "category": "ui_custom",
       "en": "@1Y@2our Race:",
-      "translation": "Dein Volk (@1Y@2):",
+      "translation": "Dein Volk:",
       "max_chars": 20,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -4326,7 +4321,7 @@
     "ui.custom.enemy_race": {
       "category": "ui_custom",
       "en": "@1E@2nemy Race:",
-      "translation": "Gegner (@1E@2):",
+      "translation": "Gegner:",
       "max_chars": 20,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -4337,7 +4332,7 @@
     "ui.custom.difficulty": {
       "category": "ui_custom",
       "en": "@1D@2ifficulty:",
-      "translation": "Schwierigk. (@1D@2):",
+      "translation": "Schwierigk.:",
       "max_chars": 22,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -4440,7 +4435,7 @@
     "ui.custom.cat_forest": {
       "category": "ui_custom",
       "en": "@1F@2orest",
-      "translation": "Wald (@1F@2)",
+      "translation": "Wald",
       "max_chars": 14,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -4462,7 +4457,7 @@
     "ui.custom.cat_dungeon": {
       "category": "ui_custom",
       "en": "@1D@2ungeon",
-      "translation": "Kerker (@1D@2)",
+      "translation": "Kerker",
       "max_chars": 14,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -4473,7 +4468,7 @@
     "ui.custom.cat_random": {
       "category": "ui_custom",
       "en": "@1R@2andom",
-      "translation": "Zufall (@1R@2)",
+      "translation": "Zufall",
       "max_chars": 14,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -4669,7 +4664,7 @@
     "ui.mp_lobby.join": {
       "category": "ui_mp_lobby",
       "en": "@1J@2oin Game",
-      "translation": "Beitreten (@1J@2)",
+      "translation": "Beitreten",
       "max_chars": 18,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -4710,7 +4705,7 @@
     "ui.mp_lobby.connect": {
       "category": "ui_mp_lobby",
       "en": "@1C@2onnect",
-      "translation": "Verbinden (@1C@2)",
+      "translation": "Verbinden",
       "max_chars": 18,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
@@ -5410,6 +5405,148 @@
         "%s (speed value)"
       ],
       "notes": "Ingame speed label"
+    },
+    "cmd.short.rally": {
+      "category": "command_short",
+      "en": "RALLY",
+      "translation": "SAMMELN",
+      "max_chars": 12,
+      "hotkey": "Y",
+      "command": {
+        "kind": 28,
+        "kind_name": "WAR_COMMAND_RALLY",
+        "arg": 0,
+        "hotkey": "Y",
+        "action": "set_rally"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Rally Point"
+    },
+    "cmd.label.rally": {
+      "category": "command_label",
+      "en": "rall@1y@2",
+      "translation": "Sammelpunkt",
+      "max_chars": 24,
+      "hotkey": "Y",
+      "command": {
+        "kind": 28,
+        "kind_name": "WAR_COMMAND_RALLY",
+        "arg": 0,
+        "hotkey": "Y",
+        "action": "set_rally"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Short label for Rally Point command"
+    },
+    "cmd.help.rally": {
+      "category": "command_help",
+      "en": "set rall@1y@2 point",
+      "translation": "Sammelpunkt setzen",
+      "max_chars": 32,
+      "hotkey": "Y",
+      "command": {
+        "kind": 28,
+        "kind_name": "WAR_COMMAND_RALLY",
+        "arg": 0,
+        "hotkey": "Y",
+        "action": "set_rally"
+      },
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Rally Point command"
+    },
+    "ui.options.scroll_speed": {
+      "category": "ui_options",
+      "en": "SCROLL",
+      "translation": "KAMERA",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Other menu camera scroll speed slider label"
+    },
+    "ui.options.scroll_speed_fmt": {
+      "category": "ui_options",
+      "en": "SCROLL: %s",
+      "translation": "KAMERA: %s",
+      "max_chars": 24,
+      "placeholders": [
+        "%s (5..100 or 50 (NORMAL))"
+      ],
+      "notes": "Ingame Other menu scroll speed slider label"
+    },
+    "ui.options.scroll_normal": {
+      "category": "ui_options",
+      "en": "50 (NORMAL)",
+      "translation": "50 (NORMAL)",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Default camera scroll speed label"
+    },
+    "ui.keys.building_0": {
+      "category": "ui_options",
+      "en": "TOWN HALL",
+      "translation": "RATHAUS",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 0"
+    },
+    "ui.keys.building_1": {
+      "category": "ui_options",
+      "en": "BARRACKS",
+      "translation": "KASERNE",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 1"
+    },
+    "ui.keys.building_2": {
+      "category": "ui_options",
+      "en": "LUMBER MILL",
+      "translation": "SAEGEWERK",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 2"
+    },
+    "ui.keys.building_3": {
+      "category": "ui_options",
+      "en": "BLACKSMITH",
+      "translation": "SCHMIEDE",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 3"
+    },
+    "ui.keys.building_4": {
+      "category": "ui_options",
+      "en": "CHURCH/TEMPLE",
+      "translation": "KIRCHE/TEMPEL",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 4"
+    },
+    "ui.keys.building_5": {
+      "category": "ui_options",
+      "en": "TOWER",
+      "translation": "TURM",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings building row 5"
+    },
+    "ui.keys.press_key": {
+      "category": "ui_options",
+      "en": "PRESS KEY...",
+      "translation": "TASTE DRUECKEN...",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Keybindings capture prompt"
+    },
+    "ui.keys.none": {
+      "category": "ui_options",
+      "en": "-",
+      "translation": "-",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Unbound key indicator"
     }
   }
 }

@@ -530,6 +530,8 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
     war_grp_load(&session->command_icons, war, war_size, 0x16b);
     war_grp_load(&session->portrait_frames, war, war_size,
                  0x169u + session->player_race);
+    war_grp_load(&session->arrow_sprite, war, war_size, 0x15f);
+    war_grp_load(&session->magic_sprite, war, war_size, 0x167);
     war_bitmap_load(&session->button_normal, war, war_size, 0x16e);
     war_bitmap_load(&session->button_pressed, war, war_size, 0x16f);
     war_build_side_graphics(session->side_graphics,
@@ -830,6 +832,8 @@ int war_session_init_lan(WarSession *session, const unsigned char *war,
     war_grp_load(&session->command_icons, war, war_size, 0x16b);
     war_grp_load(&session->portrait_frames, war, war_size,
                  0x169u + session->player_race);
+    war_grp_load(&session->arrow_sprite, war, war_size, 0x15f);
+    war_grp_load(&session->magic_sprite, war, war_size, 0x167);
     war_bitmap_load(&session->button_normal, war, war_size, 0x16e);
     war_bitmap_load(&session->button_pressed, war, war_size, 0x16f);
     war_build_side_graphics(session->side_graphics,
@@ -895,6 +899,8 @@ void war_session_shutdown(WarSession *session)
     free(session->palette);
     war_grp_free(&session->command_icons);
     war_grp_free(&session->portrait_frames);
+    war_grp_free(&session->arrow_sprite);
+    war_grp_free(&session->magic_sprite);
     war_bitmap_free(&session->button_normal);
     war_bitmap_free(&session->button_pressed);
     war_hud_free(&session->hud);
@@ -1288,7 +1294,8 @@ void war_session_order_tile(WarSession *session, int tile_x, int tile_y,
         return;
     }
     all_buildings = 1;
-    if (target_ref == 0) {
+    if (target_ref == 0 &&
+        (forced_order & (uint8_t)~WAR_ORDER_QUEUE_FLAG) != WAR_ORDER_RALLY) {
         for (i = 0; i < session->sim.selected_count; i++) {
             const WarSimUnit *unit =
                 &session->sim.units[session->sim.selected[i]];

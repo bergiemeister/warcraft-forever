@@ -863,7 +863,7 @@ static void select_units(WarSim *sim, const uint16_t *indices, int count)
     if (!indices || count < 0) {
         return;
     }
-    for (i = 0; i < count && i < 4; i++) {
+    for (i = 0; i < count && i < WAR_SIM_MAX_SELECTED; i++) {
         if (indices[i] >= WAR_SIM_MAX_UNITS || !sim->units[indices[i]].active) {
             continue;
         }
@@ -890,7 +890,7 @@ void war_sim_select_for(WarSim *sim, uint8_t seat, const uint16_t *indices,
     }
     sim->coop_selected_count[seat] = 0;
     if (indices && count > 0) {
-        for (i = 0; i < count && i < 4; i++) {
+        for (i = 0; i < count && i < WAR_SIM_MAX_SELECTED; i++) {
             if (indices[i] >= WAR_SIM_MAX_UNITS ||
                 !sim->units[indices[i]].active) {
                 continue;
@@ -955,13 +955,47 @@ static int32_t unit_move_step(const WarSim *sim, const WarSimUnit *unit)
 static void set_walk_anim(WarSimUnit *unit)
 {
     unit->anim_ip++;
-    unit->frame = (uint8_t)((((unit->anim_ip / 4u) % 4u) + 1u) * 5u);
+    if (unit->type == 9) {
+        static const uint8_t spear_walk[4] = {15, 30, 40, 45};
+
+        unit->frame = spear_walk[(unit->anim_ip / 4u) % 4u];
+    } else if (unit->type == 8) {
+        static const uint8_t archer_walk[4] = {15, 20, 30, 40};
+
+        unit->frame = archer_walk[(unit->anim_ip / 4u) % 4u];
+    } else {
+        unit->frame = (uint8_t)((((unit->anim_ip / 4u) % 4u) + 1u) * 5u);
+    }
 }
 
 static void set_work_anim(WarSimUnit *unit)
 {
     unit->anim_ip++;
     unit->frame = (uint8_t)((((unit->anim_ip / 4u) % 4u) + 5u) * 5u);
+}
+
+static void set_attack_anim(WarSimUnit *unit)
+{
+    unit->anim_ip++;
+    if (unit->type == 9) {
+        static const uint8_t spear_atk[4] = {5, 5, 20, 0};
+
+        unit->frame = spear_atk[(unit->anim_ip / 4u) % 4u];
+    } else if (unit->type == 8) {
+        static const uint8_t archer_atk[4] = {5, 10, 5, 0};
+
+        unit->frame = archer_atk[(unit->anim_ip / 4u) % 4u];
+    } else if (unit->type == 0) {
+        static const uint8_t footman_atk[4] = {5, 20, 35, 50};
+
+        unit->frame = footman_atk[(unit->anim_ip / 4u) % 4u];
+    } else if (unit->type == 1) {
+        static const uint8_t grunt_atk[4] = {20, 35, 50, 60};
+
+        unit->frame = grunt_atk[(unit->anim_ip / 4u) % 4u];
+    } else {
+        unit->frame = (uint8_t)((((unit->anim_ip / 4u) % 4u) + 5u) * 5u);
+    }
 }
 
 int war_sim_is_building(const WarSimUnit *unit)
@@ -1178,6 +1212,10 @@ static int next_path_step(const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SI
     return 1;
 }
 
+static int apply_unit_order(WarSim *sim, WarSimUnit *unit, uint8_t order,
+                            int16_t x, int16_t y, uint16_t target_ref,
+                            unsigned char move_claimed[WAR_GRID_SIDE][WAR_GRID_SIDE]);
+
 static int spawn_trained_unit(WarSim *sim, WarSimUnit *building, uint8_t type,
                               const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE])
 {
@@ -1230,6 +1268,53 @@ static int spawn_trained_unit(WarSim *sim, WarSimUnit *building, uint8_t type,
                 unit->active = 1;
                 unit->under_construction = 0;
                 sim->count++;
+                if (building->rally_set) {
+                    if ((type == WAR_SIM_WORKER_TYPE ||
+                         type == WAR_SIM_WORKER_TYPE_ALT) &&
+                        (building->rally_kind == WAR_HARVEST_GOLD ||
+                         building->rally_kind == WAR_HARVEST_LUMBER)) {
+                        WarSimUnit *mine =
+                            building->rally_target_ref > 0 &&
+                                    building->rally_target_ref <=
+                                        WAR_SIM_MAX_UNITS
+                                ? &sim->units[building->rally_target_ref - 1]
+                                : NULL;
+
+                        if (building->rally_kind == WAR_HARVEST_GOLD &&
+                            (!mine || !mine->active || !is_gold_mine(mine) ||
+                             mine->gold == 0)) {
+                            apply_unit_order(sim, unit, WAR_ORDER_MOVE,
+                                             building->rally_x,
+                                             building->rally_y, 0, NULL);
+                        } else {
+                            apply_unit_order(sim, unit, WAR_ORDER_HARVEST,
+                                             building->rally_x,
+                                             building->rally_y,
+                                             building->rally_target_ref, NULL);
+                        }
+                    } else if (building->rally_target_ref > 0 &&
+                               building->rally_target_ref <=
+                                   WAR_SIM_MAX_UNITS) {
+                        const WarSimUnit *rt =
+                            &sim->units[building->rally_target_ref - 1];
+
+                        if (rt->active && !is_gold_mine(rt) &&
+                            !war_sim_are_allies(sim, unit->owner, rt->owner)) {
+                            apply_unit_order(sim, unit, WAR_ORDER_ATTACK,
+                                             building->rally_x,
+                                             building->rally_y,
+                                             building->rally_target_ref, NULL);
+                        } else {
+                            apply_unit_order(sim, unit, WAR_ORDER_MOVE,
+                                             building->rally_x,
+                                             building->rally_y, 0, NULL);
+                        }
+                    } else {
+                        apply_unit_order(sim, unit, WAR_ORDER_MOVE,
+                                         building->rally_x, building->rally_y,
+                                         0, NULL);
+                    }
+                }
                 return 1;
             }
         }
@@ -3036,7 +3121,7 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
         dist = tile_distance_chebyshev(unit->tx, unit->ty, cx, cy);
         if (dist <= range) {
             face_toward(unit, cx - unit->tx, cy - unit->ty);
-            set_work_anim(unit);
+            set_attack_anim(unit);
             if (unit->attack_cooldown > 0) {
                 unit->attack_cooldown--;
             } else {
@@ -3054,7 +3139,9 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                             : (war_sim_is_caster(unit->type) ||
                                        unit->type == 0x18
                                    ? WAR_FX_PROJECTILE_MAGIC
-                                   : WAR_FX_PROJECTILE_ARROW);
+                                   : (unit->type == 9
+                                          ? WAR_FX_PROJECTILE_SPEAR
+                                          : WAR_FX_PROJECTILE_ARROW));
                     int32_t sx = unit->px + 8;
                     int32_t sy = unit->py + 8;
                     int32_t txp = cx * WAR_TILE_SIZE + 8;
@@ -3539,7 +3626,7 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
          order != WAR_ORDER_HARVEST && order != WAR_ORDER_RETURN &&
          order != WAR_ORDER_REPAIR && order != WAR_ORDER_BUILD &&
          order != WAR_ORDER_SPELL && order != WAR_ORDER_RESEARCH &&
-         order != WAR_ORDER_CANCEL)) {
+         order != WAR_ORDER_CANCEL && order != WAR_ORDER_RALLY)) {
         return;
     }
     if (order == WAR_ORDER_MOVE) {
@@ -3578,6 +3665,43 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
         }
         if ((order == WAR_ORDER_HARVEST || order == WAR_ORDER_RETURN) &&
             !is_gold_worker(unit)) {
+            continue;
+        }
+        if (order == WAR_ORDER_RALLY) {
+            if (!war_sim_is_building(unit) ||
+                unit->under_construction ||
+                (unit->type != 0x22 && unit->type != 0x23 &&
+                 unit->type != 0x24 && unit->type != 0x25 &&
+                 unit->type != 0x26 && unit->type != 0x27 &&
+                 unit->type != 0x28 && unit->type != 0x29 &&
+                 unit->type != 0x30 && unit->type != 0x31) ||
+                x < 0 || y < 0 || x >= WAR_GRID_SIDE || y >= WAR_GRID_SIDE) {
+                continue;
+            }
+            {
+                WarSimUnit *mine = find_gold_mine_ref(sim, target_ref);
+
+                if (!mine && target_ref == 0) {
+                    mine = find_gold_mine(sim, x, y);
+                }
+                if (mine && mine->gold > 0) {
+                    unit->rally_x = (int16_t)(mine->tx + 1);
+                    unit->rally_y = (int16_t)(mine->ty + 2);
+                    unit->rally_target_ref = (uint16_t)(mine - sim->units + 1);
+                    unit->rally_kind = WAR_HARVEST_GOLD;
+                } else if (is_tree_tile(sim, x, y)) {
+                    unit->rally_x = x;
+                    unit->rally_y = y;
+                    unit->rally_target_ref = 0;
+                    unit->rally_kind = WAR_HARVEST_LUMBER;
+                } else {
+                    unit->rally_x = x;
+                    unit->rally_y = y;
+                    unit->rally_target_ref = target_ref;
+                    unit->rally_kind = 0;
+                }
+                unit->rally_set = 1;
+            }
             continue;
         }
         if (order == WAR_ORDER_CANCEL) {

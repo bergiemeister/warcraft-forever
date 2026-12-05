@@ -27,6 +27,7 @@ void war_settings_defaults(WarSettings *settings)
     }
     memset(settings, 0, sizeof(*settings));
     settings->speed = WAR_SIM_SPEED_DEFAULT;
+    settings->scroll_speed = 50;
     settings->controls_new = 1;
     settings->gameplay_new = 1;
     settings->difficulty = WAR_AI_CLASSIC;
@@ -68,6 +69,9 @@ int war_settings_load(WarSettings *settings, const char *path)
         val = atoi(eq + 1);
         if (strcmp(line, "speed") == 0) {
             settings->speed = clamp_int(val, WAR_SIM_SPEED_MIN, WAR_SIM_SPEED_MAX);
+        } else if (strcmp(line, "scroll_speed") == 0) {
+            int s = ((clamp_int(val, 5, 100) + 2) / 5) * 5;
+            settings->scroll_speed = clamp_int(s, 5, 100);
         } else if (strcmp(line, "controls_new") == 0) {
             settings->controls_new = val ? 1 : 0;
         } else if (strcmp(line, "gameplay_new") == 0) {
@@ -92,6 +96,13 @@ int war_settings_load(WarSettings *settings, const char *path)
             settings->graphics_size = clamp_int(val, 0, 10);
         } else if (strcmp(line, "graphics_new") == 0) {
             settings->graphics_new = val ? 1 : 0;
+        } else if (strncmp(line, "key_building_", 13) == 0) {
+            int idx = atoi(line + 13);
+
+            if (idx >= 0 && idx < WAR_BUILDING_BIND_COUNT) {
+                settings->building_keys[idx] =
+                    (val >= 32 && val < 127) ? val : 0;
+            }
         }
     }
     fclose(fp);
@@ -139,6 +150,8 @@ int war_settings_save(const WarSettings *settings, const char *path)
     }
     fprintf(fp, "speed=%d\n",
             clamp_int(settings->speed, WAR_SIM_SPEED_MIN, WAR_SIM_SPEED_MAX));
+    fprintf(fp, "scroll_speed=%d\n",
+            clamp_int(((settings->scroll_speed + 2) / 5) * 5, 5, 100));
     fprintf(fp, "controls_new=%d\n", settings->controls_new ? 1 : 0);
     fprintf(fp, "gameplay_new=%d\n", settings->gameplay_new ? 1 : 0);
     fprintf(fp, "difficulty=%d\n",
@@ -153,6 +166,17 @@ int war_settings_save(const WarSettings *settings, const char *path)
     fprintf(fp, "graphics_mode=%d\n", clamp_int(settings->graphics_mode, 0, 2));
     fprintf(fp, "graphics_size=%d\n", clamp_int(settings->graphics_size, 0, 10));
     fprintf(fp, "graphics_new=%d\n", settings->graphics_new ? 1 : 0);
+    {
+        int i;
+
+        for (i = 0; i < WAR_BUILDING_BIND_COUNT; i++) {
+            fprintf(fp, "key_building_%d=%d\n", i,
+                    (settings->building_keys[i] >= 32 &&
+                     settings->building_keys[i] < 127)
+                        ? settings->building_keys[i]
+                        : 0);
+        }
+    }
     fclose(fp);
     return 1;
 }

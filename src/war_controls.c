@@ -56,6 +56,23 @@ void war_controls_init(WarControls *controls, const WarControlRules *rules)
     controls->gameplay_new = 1;
 }
 
+void war_controls_set_building_keys(WarControls *controls,
+                                    const int keys[WAR_BUILDING_BIND_COUNT])
+{
+    int i;
+
+    if (!controls) {
+        return;
+    }
+    if (!keys) {
+        memset(controls->building_keys, 0, sizeof(controls->building_keys));
+        return;
+    }
+    for (i = 0; i < WAR_BUILDING_BIND_COUNT; i++) {
+        controls->building_keys[i] = keys[i];
+    }
+}
+
 int war_controls_unit_group(const WarControls *controls, uint16_t unit_index)
 {
     int slot;
@@ -66,7 +83,7 @@ int war_controls_unit_group(const WarControls *controls, uint16_t unit_index)
         return 0;
     }
     for (slot = 0; slot < WAR_CONTROL_GROUP_COUNT; slot++) {
-        for (i = 0; i < controls->group_counts[slot] && i < 4; i++) {
+        for (i = 0; i < controls->group_counts[slot] && i < WAR_CONTROL_GROUP_CAP; i++) {
             if (controls->groups[slot][i] == unit_index) {
                 return slot + 1;
             }
@@ -86,7 +103,8 @@ int war_controls_target_command(uint8_t kind)
            kind == WAR_COMMAND_HARVEST || kind == WAR_COMMAND_RETURN ||
            kind == WAR_COMMAND_REPAIR || kind == WAR_COMMAND_BUILD ||
            kind == WAR_COMMAND_ADVANCED || kind == WAR_COMMAND_SPELL ||
-           kind == WAR_COMMAND_ROAD || kind == WAR_COMMAND_WALL;
+           kind == WAR_COMMAND_ROAD || kind == WAR_COMMAND_WALL ||
+           kind == WAR_COMMAND_RALLY;
 }
 
 int war_controls_cursor_shape(const WarControls *controls)
@@ -114,6 +132,8 @@ static uint8_t target_order(uint8_t kind)
         return WAR_ORDER_BUILD;
     case WAR_COMMAND_SPELL:
         return WAR_ORDER_SPELL;
+    case WAR_COMMAND_RALLY:
+        return WAR_ORDER_RALLY;
     default:
         return 0;
     }
@@ -319,11 +339,12 @@ static int group_index(int key)
 static void assign_group(WarControls *controls, WarGameplay *gameplay, int slot)
 {
     const WarSession *session = gameplay->session;
-    uint16_t filtered[WAR_CONTROL_GROUP_COUNT];
+    uint16_t filtered[WAR_CONTROL_GROUP_CAP];
     int count = 0;
+    int limit = controls->gameplay_new ? WAR_CONTROL_GROUP_CAP : 4;
     int i;
 
-    for (i = 0; i < session->sim.selected_count && count < WAR_CONTROL_GROUP_COUNT;
+    for (i = 0; i < session->sim.selected_count && count < limit;
          i++) {
         uint16_t idx = session->sim.selected[i];
         const WarSimUnit *u;
@@ -349,15 +370,16 @@ static void assign_group(WarControls *controls, WarGameplay *gameplay, int slot)
 static void select_group(WarControls *controls, WarGameplay *gameplay, int slot)
 {
     const WarSession *session = gameplay->session;
-    uint16_t live[WAR_CONTROL_GROUP_COUNT];
+    uint16_t live[WAR_CONTROL_GROUP_CAP];
     int live_count = 0;
     int count = controls->group_counts[slot];
+    int limit = controls->gameplay_new ? WAR_CONTROL_GROUP_CAP : 4;
     int i;
 
     if (count <= 0) {
         return;
     }
-    for (i = 0; i < count && i < WAR_CONTROL_GROUP_COUNT; i++) {
+    for (i = 0; i < count && i < limit; i++) {
         uint16_t idx = controls->groups[slot][i];
         const WarSimUnit *u;
 
@@ -471,10 +493,22 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
                        war_gameplay_is_controllable(
                            session,
                            &session->sim.units[session->sim.selected[0]])) {
-                war_session_order_tile(
-                    session, tile_x, tile_y, 0,
-                    (uint8_t)(WAR_ORDER_MOVE |
-                              (queued ? WAR_ORDER_QUEUE_FLAG : 0u)));
+                const WarSimUnit *first =
+                    &session->sim.units[session->sim.selected[0]];
+                int is_prod = war_sim_is_building(first) &&
+                              !first->under_construction &&
+                              (first->type == 0x22 || first->type == 0x23 ||
+                               first->type == 0x24 || first->type == 0x25 ||
+                               first->type == 0x26 || first->type == 0x27 ||
+                               first->type == 0x28 || first->type == 0x29 ||
+                               first->type == 0x30 || first->type == 0x31);
+                uint8_t mm_order =
+                    (controls->gameplay_new && is_prod)
+                        ? WAR_ORDER_RALLY
+                        : (uint8_t)(WAR_ORDER_MOVE |
+                                    (queued ? WAR_ORDER_QUEUE_FLAG : 0u));
+
+                war_session_order_tile(session, tile_x, tile_y, 0, mm_order);
                 fprintf(stderr, "minimap order: move=%d,%d\n", tile_x, tile_y);
             }
             return 1;
@@ -557,7 +591,8 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
         }
     }
     if (session->sim.selected_count > 1) {
-        int slot = war_gameplay_hud_group_slot_at(x, y);
+        int slot = war_gameplay_hud_group_slot_at_count(
+            x, y, session->sim.selected_count);
 
         if (slot >= 0 && slot < session->sim.selected_count) {
             uint16_t only = session->sim.selected[slot];
@@ -573,6 +608,79 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
         }
     }
     war_gameplay_selection_begin_ex(gameplay, x, y, 0);
+    return 1;
+}
+
+static int building_matches_bind_slot(uint8_t type, int slot)
+{
+    switch (slot) {
+    case 0:
+        return type == 0x28 || type == 0x29 || type == 0x30 || type == 0x31;
+    case 1:
+        return type == 0x22 || type == 0x23;
+    case 2:
+        return type == 0x2a || type == 0x2b;
+    case 3:
+        return type == 0x2e || type == 0x2f;
+    case 4:
+        return type == 0x24 || type == 0x25;
+    case 5:
+        return type == 0x26 || type == 0x27;
+    default:
+        return 0;
+    }
+}
+
+static int cycle_building_bind(WarControls *controls, WarGameplay *gameplay,
+                               int bind_slot)
+{
+    WarSession *session = gameplay->session;
+    uint16_t matches[WAR_SIM_MAX_UNITS];
+    int match_count = 0;
+    int pick = 0;
+    int i;
+
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *u = &session->sim.units[i];
+
+        if (!u->active || !war_sim_is_building(u) ||
+            !war_gameplay_is_controllable(session, u) ||
+            !building_matches_bind_slot(u->type, bind_slot)) {
+            continue;
+        }
+        matches[match_count++] = (uint16_t)i;
+    }
+    if (match_count == 0) {
+        return 0;
+    }
+    if (session->sim.selected_count == 1) {
+        uint16_t cur = session->sim.selected[0];
+
+        for (i = 0; i < match_count; i++) {
+            if (matches[i] == cur) {
+                pick = (i + 1) % match_count;
+                break;
+            }
+        }
+    }
+    {
+        uint16_t target_idx = matches[pick];
+        const WarSimUnit *target = &session->sim.units[target_idx];
+        int fw = 1;
+        int fh = 1;
+
+        gameplay->command_menu = 0;
+        war_controls_cancel(controls, gameplay);
+        war_sim_select(&session->sim, &target_idx, 1);
+        if (session->packets.lockstep_enabled) {
+            war_packet_enqueue_selection(&session->packets, &target_idx, 1);
+        }
+        war_sim_unit_footprint(target->type, &fw, &fh);
+        war_session_center_on_tile(session, target->tx + fw / 2,
+                                   target->ty + fh / 2);
+        gameplay->scroll_x = session->scroll_x;
+        gameplay->scroll_y = session->scroll_y;
+    }
     return 1;
 }
 
@@ -611,6 +719,21 @@ int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
             }
             select_group(controls, gameplay, slot);
             return 1;
+        }
+    }
+    if (!ctrl_held && key >= 32 && key < 127 && gameplay->command_menu == 0) {
+        int up_key = (key >= 'a' && key <= 'z') ? (key - 32) : key;
+        int b;
+
+        for (b = 0; b < WAR_BUILDING_BIND_COUNT; b++) {
+            int bound = controls->building_keys[b];
+            int up_bound = (bound >= 'a' && bound <= 'z') ? (bound - 32) : bound;
+
+            if (bound != 0 && up_bound == up_key) {
+                if (cycle_building_bind(controls, gameplay, b)) {
+                    return 1;
+                }
+            }
         }
     }
     if (gameplay->session->sim.selected_count <= 0) {

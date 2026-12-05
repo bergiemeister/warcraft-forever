@@ -306,10 +306,89 @@ static const WarCommandCard orc_blacksmith = {
      BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
 };
 
+static const WarCommandCard human_barracks_new = {
+    6,
+    {BTN(0x00, 'F', WAR_COMMAND_TRAIN, 0),
+     BTN(0x0a, 'A', WAR_COMMAND_TRAIN, 8),
+     BTN(0x06, 'T', WAR_COMMAND_TRAIN, 4),
+     BTN(0x08, 'K', WAR_COMMAND_TRAIN, 6),
+     BTN(0x21, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_barracks_new = {
+    6,
+    {BTN(0x01, 'U', WAR_COMMAND_TRAIN, 1),
+     BTN(0x0b, 'S', WAR_COMMAND_TRAIN, 9),
+     BTN(0x07, 'T', WAR_COMMAND_TRAIN, 5),
+     BTN(0x09, 'R', WAR_COMMAND_TRAIN, 7),
+     BTN(0x22, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_town_hall_new = {
+    5,
+    {BTN(0x04, 'T', WAR_COMMAND_TRAIN, 2),
+     BTN(0x2a, 'R', WAR_COMMAND_ROAD, 0x34),
+     BTN(0x29, 'W', WAR_COMMAND_WALL, 0x35),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0),
+     BTN(0x21, 'Y', WAR_COMMAND_RALLY, 0)}
+};
+
+static const WarCommandCard orc_town_hall_new = {
+    5,
+    {BTN(0x05, 'T', WAR_COMMAND_TRAIN, 3),
+     BTN(0x2a, 'R', WAR_COMMAND_ROAD, 0x34),
+     BTN(0x29, 'W', WAR_COMMAND_WALL, 0x35),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0),
+     BTN(0x22, 'Y', WAR_COMMAND_RALLY, 0)}
+};
+
+static const WarCommandCard human_church_new = {
+    6,
+    {BTN(0x0c, 'T', WAR_COMMAND_TRAIN, 0x0c),
+     BTN(0x55, 'H', WAR_COMMAND_RESEARCH, 6),
+     BTN(0x56, 'F', WAR_COMMAND_RESEARCH, 7),
+     BTN(0x57, 'I', WAR_COMMAND_RESEARCH, 8),
+     BTN(0x21, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_temple_new = {
+    6,
+    {BTN(0x0d, 'T', WAR_COMMAND_TRAIN, 0x0d),
+     BTN(0x59, 'R', WAR_COMMAND_RESEARCH, 6),
+     BTN(0x5a, 'D', WAR_COMMAND_RESEARCH, 7),
+     BTN(0x5b, 'U', WAR_COMMAND_RESEARCH, 8),
+     BTN(0x22, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_tower_new = {
+    6,
+    {BTN(0x02, 'T', WAR_COMMAND_TRAIN, 0x0a),
+     BTN(0x30, 'M', WAR_COMMAND_RESEARCH, 3),
+     BTN(0x58, 'R', WAR_COMMAND_RESEARCH, 4),
+     BTN(0x34, 'A', WAR_COMMAND_RESEARCH, 5),
+     BTN(0x21, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_tower_new = {
+    6,
+    {BTN(0x03, 'T', WAR_COMMAND_TRAIN, 0x0b),
+     BTN(0x2d, 'M', WAR_COMMAND_RESEARCH, 3),
+     BTN(0x5c, 'P', WAR_COMMAND_RESEARCH, 4),
+     BTN(0x33, 'A', WAR_COMMAND_RESEARCH, 5),
+     BTN(0x22, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
 static const WarCommandCard no_commands = {0, {BTN(0, 0, 0, 0)}};
 
-const WarCommandCard *war_command_card(uint8_t type, uint8_t owner,
-                                        int building, int race)
+const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
+                                           int building, int race,
+                                           int gameplay_new)
 {
     const WarCommandCard *combat = race ? &orc_combat : &human_combat;
 
@@ -362,23 +441,23 @@ const WarCommandCard *war_command_card(uint8_t type, uint8_t owner,
         case 0x21:
             return &cancel_only;
         case 0x22:
-            return &human_barracks;
+            return gameplay_new ? &human_barracks_new : &human_barracks;
         case 0x23:
-            return &orc_barracks;
+            return gameplay_new ? &orc_barracks_new : &orc_barracks;
         case 0x24:
-            return &human_church;
+            return gameplay_new ? &human_church_new : &human_church;
         case 0x25:
-            return &orc_temple;
+            return gameplay_new ? &orc_temple_new : &orc_temple;
         case 0x26:
-            return &human_tower;
+            return gameplay_new ? &human_tower_new : &human_tower;
         case 0x27:
-            return &orc_tower;
+            return gameplay_new ? &orc_tower_new : &orc_tower;
         case 0x28:
         case 0x30:
-            return &human_town_hall;
+            return gameplay_new ? &human_town_hall_new : &human_town_hall;
         case 0x29:
         case 0x31:
-            return &orc_town_hall;
+            return gameplay_new ? &orc_town_hall_new : &orc_town_hall;
         case 0x2a:
             return &human_lumber_mill;
         case 0x2b:
@@ -394,6 +473,12 @@ const WarCommandCard *war_command_card(uint8_t type, uint8_t owner,
         default:
             return &no_commands;
     }
+}
+
+const WarCommandCard *war_command_card(uint8_t type, uint8_t owner,
+                                        int building, int race)
+{
+    return war_command_card_ex(type, owner, building, race, 0);
 }
 
 const WarCommandCard *war_command_worker_carrying_card(int race)
@@ -432,6 +517,8 @@ const char *war_command_label(uint8_t kind)
             return war_loc_get("cmd.short.road", "ROAD");
         case WAR_COMMAND_WALL:
             return war_loc_get("cmd.short.wall", "WALL");
+        case WAR_COMMAND_RALLY:
+            return war_loc_get("cmd.short.rally", "RALLY");
         default:
             return "NONE";
     }
@@ -468,6 +555,8 @@ const char *war_command_label_text(uint8_t kind)
             return war_loc_get("cmd.label.road", "@1r@2oad");
         case WAR_COMMAND_WALL:
             return war_loc_get("cmd.label.wall", "@1w@2all");
+        case WAR_COMMAND_RALLY:
+            return war_loc_get("cmd.label.rally", "rall@1y@2");
         default:
             return "";
     }
@@ -580,6 +669,8 @@ const char *war_command_button_help_text(const WarCommandButton *button)
             return war_loc_get("cmd.help.road", "build @1r@2oad");
         case WAR_COMMAND_WALL:
             return war_loc_get("cmd.help.wall", "build @1w@2all");
+        case WAR_COMMAND_RALLY:
+            return war_loc_get("cmd.help.rally", "set rall@1y@2 point");
         case WAR_COMMAND_CANCEL:
             return war_loc_get("cmd.help.cancel", "@1ESC@2 - cancel");
         case WAR_COMMAND_SPELL:
@@ -682,6 +773,9 @@ int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
     if (war_sim_is_building(unit)) {
         if (unit->under_construction) {
             return button->kind == WAR_COMMAND_CANCEL;
+        }
+        if (button->kind == WAR_COMMAND_RALLY) {
+            return sim && sim->gameplay_new;
         }
         if (unit->train_queued || unit->research_queued) {
             if (sim && sim->gameplay_new) {

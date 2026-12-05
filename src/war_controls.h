@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "war_input.h"
+#include "war_settings.h"
 
 typedef struct WarGameplay WarGameplay;
 typedef struct WarSession WarSession;
@@ -21,6 +22,7 @@ typedef struct WarSession WarSession;
 #define WAR_CONTROL_ADD_CTRL 1
 #define WAR_CONTROL_ADD_SHIFT 2
 #define WAR_CONTROL_GROUP_COUNT 4
+#define WAR_CONTROL_GROUP_CAP 12
 
 typedef struct {
     uint8_t max_selection;
@@ -41,13 +43,16 @@ typedef struct {
     uint8_t pending_target_ref;
     uint8_t shift_build_used;
     uint8_t gameplay_new;
-    uint16_t groups[WAR_CONTROL_GROUP_COUNT][4];
+    uint16_t groups[WAR_CONTROL_GROUP_COUNT][WAR_CONTROL_GROUP_CAP];
     uint8_t group_counts[WAR_CONTROL_GROUP_COUNT];
+    int building_keys[WAR_BUILDING_BIND_COUNT];
 } WarControls;
 
 const WarControlRules *war_controls_classic_rules(void);
 const WarControlRules *war_controls_new_rules(void);
 void war_controls_init(WarControls *controls, const WarControlRules *rules);
+void war_controls_set_building_keys(WarControls *controls,
+                                    const int keys[WAR_BUILDING_BIND_COUNT]);
 int war_controls_unit_group(const WarControls *controls, uint16_t unit_index);
 int war_controls_target_active(const WarControls *controls);
 int war_controls_target_command(uint8_t kind);

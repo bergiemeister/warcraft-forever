@@ -696,6 +696,45 @@ static void draw_group_badge(SDL_Renderer *renderer, const uint8_t *palette,
     war_draw_score_text_ui(renderer, buf, x + 2, y + 1, HUD_SCALE, palette, 1);
 }
 
+static void group_grid_layout(int slots, int *cols, int *rows, int *cell_w,
+                              int *cell_h, int *x0, int *y0)
+{
+    int c = 2;
+    int r = 2;
+
+    if (slots <= 4) {
+        c = 2;
+        r = 2;
+    } else if (slots <= 6) {
+        c = 3;
+        r = 2;
+    } else if (slots <= 9) {
+        c = 3;
+        r = 3;
+    } else {
+        c = 4;
+        r = 3;
+    }
+    if (cols) {
+        *cols = c;
+    }
+    if (rows) {
+        *rows = r;
+    }
+    if (x0) {
+        *x0 = STATUS_X + 6;
+    }
+    if (y0) {
+        *y0 = STATUS_Y + 4;
+    }
+    if (cell_w) {
+        *cell_w = 132 / c;
+    }
+    if (cell_h) {
+        *cell_h = 80 / r;
+    }
+}
+
 static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
 {
     const WarSession *session;
@@ -900,7 +939,7 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                                    STATUS_Y + 0x38 * HUD_SCALE, HUD_SCALE,
                                    session->palette, 0);
         }
-    } else {
+    } else if (session->sim.selected_count <= 4) {
         static const int icon_x[4] = {
             GROUP_ICON_X0, GROUP_ICON_X1, GROUP_ICON_X0, GROUP_ICON_X1
         };
@@ -916,9 +955,6 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
         int slots = session->sim.selected_count;
         int state;
 
-        if (slots > 4) {
-            slots = 4;
-        }
         state = slots + 1;
         if (state < session->portrait_frames.frame_count) {
             war_grp_draw(renderer, &session->portrait_frames, state,
@@ -968,6 +1004,63 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             fill_rect(renderer, STATUS_X + bar_x[slot] * HUD_SCALE,
                       STATUS_Y + bar_y[slot] * HUD_SCALE, bar_w,
                       3 * HUD_SCALE, r, g, b);
+        }
+    } else {
+        int slots = session->sim.selected_count;
+        int cols = 3;
+        int rows = 2;
+        int cw = 44;
+        int ch = 40;
+        int gx0 = STATUS_X + 6;
+        int gy0 = STATUS_Y + 4;
+
+        if (slots > WAR_SIM_MAX_SELECTED) {
+            slots = WAR_SIM_MAX_SELECTED;
+        }
+        group_grid_layout(slots, &cols, &rows, &cw, &ch, &gx0, &gy0);
+        for (int slot = 0; slot < slots; slot++) {
+            const WarSimUnit *slot_unit =
+                &session->sim.units[session->sim.selected[slot]];
+            int col = slot % cols;
+            int row = slot / cols;
+            int cx = gx0 + col * cw;
+            int cy = gy0 + row * ch;
+            int iw = cw - 4;
+            int ih = ch - 7;
+            SDL_Rect box = {cx, cy, cw - 2, ch - 2};
+
+            SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
+            SDL_RenderFillRect(renderer, &box);
+            SDL_SetRenderDrawColor(renderer, 176, 144, 72, 255);
+            SDL_RenderDrawRect(renderer, &box);
+            if (slot_unit->type < 52 &&
+                unit_face[slot_unit->type] < session->command_icons.frame_count &&
+                iw > 2 && ih > 2) {
+                int grp;
+
+                war_grp_draw_scaled_alpha(renderer, &session->command_icons,
+                                          unit_face[slot_unit->type],
+                                          cx + 1, cy + 1, iw, ih,
+                                          session->palette, 255);
+                grp = war_controls_unit_group(&gameplay->controls,
+                                              session->sim.selected[slot]);
+                if (grp > 0) {
+                    draw_group_badge(renderer, session->palette,
+                                     cx + 1, cy + 1, grp);
+                }
+            }
+            max_hp = war_sim_unit_max_hp(slot_unit->type);
+            hp = slot_unit->hp;
+            if (hp > max_hp) {
+                hp = max_hp;
+            }
+            value = max_hp > 0 ? 100 * hp / max_hp : 0;
+            bar_w = max_hp > 0 ? (cw - 4) * hp / max_hp : 0;
+            if (hp > 0 && bar_w < 1) {
+                bar_w = 1;
+            }
+            health_color(value, &r, &g, &b);
+            fill_rect(renderer, cx + 1, cy + ch - 6, bar_w, 3, r, g, b);
         }
     }
     if (card) {
@@ -1276,6 +1369,35 @@ void war_gameplay_hud_render(SDL_Renderer *renderer,
     }
     draw_status(renderer, gameplay);
     draw_global_production_bar(renderer, gameplay);
+}
+
+int war_gameplay_hud_group_slot_at_count(int x, int y, int selected_count)
+{
+    if (selected_count > 4) {
+        int cols = 3;
+        int rows = 2;
+        int cw = 44;
+        int ch = 40;
+        int gx0 = STATUS_X + 6;
+        int gy0 = STATUS_Y + 4;
+        int slots = selected_count > WAR_SIM_MAX_SELECTED
+                        ? WAR_SIM_MAX_SELECTED
+                        : selected_count;
+
+        group_grid_layout(slots, &cols, &rows, &cw, &ch, &gx0, &gy0);
+        for (int slot = 0; slot < slots; slot++) {
+            int col = slot % cols;
+            int row = slot / cols;
+            int cx = gx0 + col * cw;
+            int cy = gy0 + row * ch;
+
+            if (x >= cx && x < cx + cw - 2 && y >= cy && y < cy + ch - 2) {
+                return slot;
+            }
+        }
+        return -1;
+    }
+    return war_gameplay_hud_group_slot_at(x, y);
 }
 
 int war_gameplay_hud_group_slot_at(int x, int y)

@@ -64,6 +64,8 @@ typedef struct WarSession {
     WarCustomConfig custom_config;
     WarGrp command_icons;
     WarGrp portrait_frames;
+    WarGrp arrow_sprite;
+    WarGrp magic_sprite;
     WarBitmap button_normal;
     WarBitmap button_pressed;
     uint16_t side_graphics[WAR_SIDE_GRAPHICS_COUNT];

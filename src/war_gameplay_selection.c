@@ -111,8 +111,9 @@ const WarCommandCard *war_gameplay_active_card(const WarGameplay *gameplay)
     if ((unit->type == 2 || unit->type == 3) && unit->carry > 0) {
         return war_command_worker_carrying_card(session->player_race);
     }
-    return war_command_card((uint8_t)unit->type, unit->owner,
-                            war_sim_is_building(unit), session->player_race);
+    return war_command_card_ex((uint8_t)unit->type, unit->owner,
+                               war_sim_is_building(unit), session->player_race,
+                               gameplay->gameplay_new);
 }
 
 int war_gameplay_find_unit_at_point(const WarGameplay *gameplay, int x, int y)
@@ -348,6 +349,28 @@ static int all_selected_buildings(const WarSession *session)
     return 1;
 }
 
+static int all_selected_production_buildings(const WarSession *session)
+{
+    int i;
+
+    if (!session || session->sim.selected_count <= 0) {
+        return 0;
+    }
+    for (i = 0; i < session->sim.selected_count; i++) {
+        const WarSimUnit *unit =
+            &session->sim.units[session->sim.selected[i]];
+
+        if (!war_sim_is_building(unit) || unit->under_construction ||
+            (unit->type != 0x22 && unit->type != 0x23 && unit->type != 0x24 &&
+             unit->type != 0x25 && unit->type != 0x26 && unit->type != 0x27 &&
+             unit->type != 0x28 && unit->type != 0x29 && unit->type != 0x30 &&
+             unit->type != 0x31)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static void issue_order(WarGameplay *gameplay, int x, int y,
                         uint8_t forced_order, int queued)
 {
@@ -414,6 +437,23 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
         war_session_order_click(
             session, x, y, encoded,
             (uint8_t)(WAR_ORDER_SPELL | (queued ? WAR_ORDER_QUEUE_FLAG : 0u)));
+        gameplay->pending_order = 0;
+        return;
+    }
+    if (forced_order == WAR_ORDER_RALLY) {
+        target = mine_target >= 0 ? mine_target : command_target;
+        war_session_order_click(
+            session, x, y,
+            target >= 0 ? (uint16_t)(target + 1) : 0, WAR_ORDER_RALLY);
+        gameplay->pending_order = 0;
+        return;
+    }
+    if (gameplay->gameplay_new && forced_order == 0 &&
+        all_selected_production_buildings(session)) {
+        target = mine_target >= 0 ? mine_target : command_target;
+        war_session_order_click(
+            session, x, y,
+            target >= 0 ? (uint16_t)(target + 1) : 0, WAR_ORDER_RALLY);
         gameplay->pending_order = 0;
         return;
     }
@@ -739,14 +779,15 @@ int war_gameplay_command_click(WarGameplay *gameplay, int x, int y)
 
 static int selection_limit(const WarGameplay *gameplay)
 {
-    int limit = WAR_GAMEPLAY_MAX_SELECTION;
-
+    if (gameplay && gameplay->gameplay_new) {
+        return WAR_GAMEPLAY_MAX_SELECTION;
+    }
     if (gameplay && gameplay->controls.rules &&
         gameplay->controls.rules->max_selection > 0 &&
-        gameplay->controls.rules->max_selection < limit) {
-        limit = gameplay->controls.rules->max_selection;
+        gameplay->controls.rules->max_selection < 4) {
+        return gameplay->controls.rules->max_selection;
     }
-    return limit;
+    return 4;
 }
 
 static int selection_contains(const uint16_t *indices, int count, uint16_t unit)
@@ -873,10 +914,52 @@ void war_gameplay_selection_begin_ex(WarGameplay *gameplay, int x, int y,
         return;
     }
     if (index >= 0) {
-        selection[0] = (uint16_t)index;
-        apply_selection(gameplay, selection, 1);
+        uint32_t now = SDL_GetTicks();
+        const WarSimUnit *clicked = &gameplay->session->sim.units[index];
+        int dx = x - gameplay->last_click_x;
+        int dy = y - gameplay->last_click_y;
+        int is_double = gameplay->gameplay_new &&
+                        !war_sim_is_building(clicked) &&
+                        war_gameplay_is_controllable(gameplay->session, clicked) &&
+                        gameplay->last_click_unit == index &&
+                        dx >= -6 && dx <= 6 && dy >= -6 && dy <= 6 &&
+                        now - gameplay->last_click_ms <= 350u;
+
+        if (is_double) {
+            uint16_t batch[WAR_GAMEPLAY_MAX_SELECTION];
+            int count = 0;
+            int limit = selection_limit(gameplay);
+            int i;
+
+            batch[count++] = (uint16_t)index;
+            for (i = 0; i < gameplay->session->sim.count && count < limit; i++) {
+                const WarSimUnit *cand = &gameplay->session->sim.units[i];
+
+                if (i == index || !cand->active ||
+                    cand->type != clicked->type ||
+                    !war_gameplay_is_controllable(gameplay->session, cand) ||
+                    !unit_visible(gameplay, cand)) {
+                    continue;
+                }
+                batch[count++] = (uint16_t)i;
+            }
+            apply_selection(gameplay, batch, count);
+            gameplay->last_click_ms = 0;
+            gameplay->last_click_unit = -1;
+            fprintf(stderr, "gameplay selection: double-click type=%02x count=%d\n",
+                    (unsigned)clicked->type, count);
+        } else {
+            selection[0] = (uint16_t)index;
+            apply_selection(gameplay, selection, 1);
+            gameplay->last_click_ms = now;
+            gameplay->last_click_unit = index;
+            gameplay->last_click_x = x;
+            gameplay->last_click_y = y;
+        }
     } else {
         apply_selection(gameplay, NULL, 0);
+        gameplay->last_click_ms = 0;
+        gameplay->last_click_unit = -1;
     }
 }
 
@@ -940,15 +1023,11 @@ void war_gameplay_selection_finish(WarGameplay *gameplay)
     y1 = gameplay->drag.start_y > gameplay->drag.y
              ? gameplay->drag.start_y : gameplay->drag.y;
     {
-        int limit = WAR_GAMEPLAY_MAX_SELECTION;
+        int limit = selection_limit(gameplay);
         int allow_workers = 1;
 
         if (gameplay->controls.rules) {
-            limit = gameplay->controls.rules->max_selection;
             allow_workers = gameplay->controls.rules->allow_worker_multiselection;
-        }
-        if (limit > WAR_GAMEPLAY_MAX_SELECTION) {
-            limit = WAR_GAMEPLAY_MAX_SELECTION;
         }
         for (i = 0; i < session->sim.count && count < limit; i++) {
             const WarSimUnit *unit = &session->sim.units[i];

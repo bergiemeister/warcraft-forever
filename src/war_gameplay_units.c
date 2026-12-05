@@ -805,9 +805,54 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
         px = sx + (ex - sx) * (int)fx->ticks / (int)fx->total_ticks;
         py = sy + (ey - sy) * (int)fx->ticks / (int)fx->total_ticks;
         if (fx->kind == WAR_FX_PROJECTILE_ARROW) {
-            SDL_SetRenderDrawColor(renderer, 240, 220, 120, 255);
-            SDL_RenderDrawLine(renderer, px - 2 * scale, py - 2 * scale,
-                               px + 2 * scale, py + 2 * scale);
+            int dx = ex - sx;
+            int dy = ey - sy;
+            int adx = dx < 0 ? -dx : dx;
+            int ady = dy < 0 ? -dy : dy;
+            static const int dir_cols[8] = {0, 1, 2, 3, 4, 3, 2, 1};
+            int dir = 2;
+
+            if (adx * 2 < ady) {
+                dir = dy < 0 ? 0 : 4;
+            } else if (ady * 2 < adx) {
+                dir = dx > 0 ? 2 : 6;
+            } else if (dx > 0) {
+                dir = dy < 0 ? 1 : 3;
+            } else if (dx < 0) {
+                dir = dy < 0 ? 7 : 5;
+            }
+            if (session->arrow_sprite.frame_count >= 5) {
+                int fidx = dir_cols[dir];
+                const WarGrpFrame *af = &session->arrow_sprite.frames[fidx];
+
+                war_grp_draw(renderer, &session->arrow_sprite, fidx,
+                             px - (int)af->w * scale / 2,
+                             py - (int)af->h * scale / 2,
+                             session->palette, dir >= 5, scale);
+            } else {
+                int dist = adx > ady ? adx : ady;
+                int half_len = 3 * scale;
+                int ox = dist > 0 ? dx * half_len / dist : 2 * scale;
+                int oy = dist > 0 ? dy * half_len / dist : 2 * scale;
+
+                SDL_SetRenderDrawColor(renderer, 240, 220, 120, 255);
+                SDL_RenderDrawLine(renderer, px - ox, py - oy, px + ox, py + oy);
+            }
+        } else if (fx->kind == WAR_FX_PROJECTILE_SPEAR) {
+            int dx = ex - sx;
+            int dy = ey - sy;
+            int adx = dx < 0 ? -dx : dx;
+            int ady = dy < 0 ? -dy : dy;
+            int dist = adx > ady ? adx : ady;
+            int half_len = 6 * scale;
+            int ox = dist > 0 ? dx * half_len / dist : 2 * scale;
+            int oy = dist > 0 ? dy * half_len / dist : 2 * scale;
+
+            SDL_SetRenderDrawColor(renderer, 165, 110, 50, 255);
+            SDL_RenderDrawLine(renderer, px - ox, py - oy, px + ox, py + oy);
+            SDL_SetRenderDrawColor(renderer, 230, 235, 245, 255);
+            SDL_RenderDrawLine(renderer, px + ox / 2, py + oy / 2,
+                               px + ox, py + oy);
         } else if (fx->kind == WAR_FX_PROJECTILE_BOULDER) {
             SDL_Rect r = {px - 2 * scale, py - 2 * scale, 4 * scale,
                           4 * scale};
@@ -815,10 +860,41 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
             SDL_SetRenderDrawColor(renderer, 160, 150, 130, 255);
             SDL_RenderFillRect(renderer, &r);
         } else if (fx->kind == WAR_FX_PROJECTILE_MAGIC) {
-            SDL_Rect r = {px - scale, py - scale, 3 * scale, 3 * scale};
+            if (session->magic_sprite.frame_count >= 5) {
+                int dx = ex - sx;
+                int dy = ey - sy;
+                int adx = dx < 0 ? -dx : dx;
+                int ady = dy < 0 ? -dy : dy;
+                static const int dir_cols[8] = {0, 1, 2, 3, 4, 3, 2, 1};
+                int dir = 2;
+                int rows = session->magic_sprite.frame_count / 5;
+                int fidx;
+                const WarGrpFrame *mf;
 
-            SDL_SetRenderDrawColor(renderer, 120, 210, 255, 255);
-            SDL_RenderFillRect(renderer, &r);
+                if (adx * 2 < ady) {
+                    dir = dy < 0 ? 0 : 4;
+                } else if (ady * 2 < adx) {
+                    dir = dx > 0 ? 2 : 6;
+                } else if (dx > 0) {
+                    dir = dy < 0 ? 1 : 3;
+                } else if (dx < 0) {
+                    dir = dy < 0 ? 7 : 5;
+                }
+                if (rows < 1) {
+                    rows = 1;
+                }
+                fidx = (((int)fx->ticks / 2) % rows) * 5 + dir_cols[dir];
+                mf = &session->magic_sprite.frames[fidx];
+                war_grp_draw(renderer, &session->magic_sprite, fidx,
+                             px - (int)mf->w * scale / 2,
+                             py - (int)mf->h * scale / 2,
+                             session->palette, dir >= 5, scale);
+            } else {
+                SDL_Rect r = {px - scale, py - scale, 3 * scale, 3 * scale};
+
+                SDL_SetRenderDrawColor(renderer, 120, 210, 255, 255);
+                SDL_RenderFillRect(renderer, &r);
+            }
         } else {
             int rad = (2 + (int)fx->ticks) * scale;
             SDL_Rect r = {px - rad, py - rad, rad * 2, rad * 2};
@@ -835,6 +911,52 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
                 SDL_SetRenderDrawColor(renderer, 210, 120, 255, 255);
             }
             SDL_RenderDrawRect(renderer, &r);
+        }
+    }
+    for (i = 0; i < session->sim.selected_count; i++) {
+        uint16_t sidx = session->sim.selected[i];
+        const WarSimUnit *b;
+
+        if (sidx >= session->sim.count) {
+            continue;
+        }
+        b = &session->sim.units[sidx];
+        if (!b->active || !war_sim_is_building(b) || !b->rally_set ||
+            !war_gameplay_is_controllable(session, b)) {
+            continue;
+        }
+        {
+            int fw = 1;
+            int fh = 1;
+            int bx;
+            int by;
+            int rx;
+            int ry;
+            SDL_Rect mark;
+
+            war_sim_unit_footprint(b->type, &fw, &fh);
+            bx = origin_x + (b->px + fw * 8 - war_session_view_px_x(session)) *
+                                scale;
+            by = origin_y + (b->py + fh * 8 - war_session_view_px_y(session)) *
+                                scale;
+            rx = origin_x +
+                 (b->rally_x * 16 + 8 - war_session_view_px_x(session)) * scale;
+            ry = origin_y +
+                 (b->rally_y * 16 + 8 - war_session_view_px_y(session)) * scale;
+            if (b->rally_kind == WAR_HARVEST_GOLD) {
+                SDL_SetRenderDrawColor(renderer, 252, 220, 48, 255);
+            } else if (b->rally_kind == WAR_HARVEST_LUMBER) {
+                SDL_SetRenderDrawColor(renderer, 80, 235, 90, 255);
+            } else {
+                SDL_SetRenderDrawColor(renderer, 80, 220, 255, 255);
+            }
+            SDL_RenderDrawLine(renderer, bx, by, rx, ry);
+            mark.x = rx - 3 * scale;
+            mark.y = ry - 3 * scale;
+            mark.w = 6 * scale;
+            mark.h = 6 * scale;
+            SDL_RenderDrawRect(renderer, &mark);
+            SDL_RenderDrawLine(renderer, rx, ry - 6 * scale, rx, ry + 3 * scale);
         }
     }
     SDL_RenderSetClipRect(renderer, NULL);

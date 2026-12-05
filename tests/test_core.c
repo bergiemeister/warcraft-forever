@@ -1359,6 +1359,7 @@ int main(int argc, char **argv)
                 select_session.sim.units[i].type = 4;
             }
             war_gameplay_init(&select_gameplay, &select_session);
+            war_gameplay_set_gameplay_mode(&select_gameplay, 0);
             war_gameplay_selection_add_unit(&select_gameplay, 1);
             war_gameplay_selection_add_unit(&select_gameplay, 2);
             if (!check(select_session.sim.selected_count == 2 &&
@@ -1544,6 +1545,7 @@ int main(int argc, char **argv)
                 free(war);
                 return 1;
             }
+            war_gameplay_set_gameplay_mode(&select_gameplay, 1);
             if (!check(war_controls_handle_key(&select_gameplay.controls,
                                                &select_gameplay, '1', 1) &&
                        select_gameplay.controls.group_counts[0] == 4,
@@ -1561,6 +1563,7 @@ int main(int argc, char **argv)
                 free(war);
                 return 1;
             }
+            war_gameplay_set_gameplay_mode(&select_gameplay, 0);
             war_gameplay_set_controls(&select_gameplay, 0);
             war_controls_handle_click(&select_gameplay.controls,
                                       &select_gameplay, WAR_GAMEPLAY_VIEW_X,
@@ -6129,7 +6132,7 @@ int main(int argc, char **argv)
                 SDL_Renderer *sw_rend;
 
                 memset(&zin, 0, sizeof(zin));
-                zin.scroll_dy = 4; /* 4 steps -> 100 -> 200 */
+                zin.wheel_dy = 4; /* 4 steps -> 100 -> 200 */
                 war_gameplay_set_graphics_mode(&ws_gp, 1);
                 war_gameplay_update(&ws_gp, &zin, 350, 200, 712, 400);
                 if (!check(war_session_zoom_percent(&ws_sess) == 200 &&
@@ -6173,7 +6176,7 @@ int main(int argc, char **argv)
                 if (sw_surf) {
                     SDL_FreeSurface(sw_surf);
                 }
-                zin.scroll_dy = -4;
+                zin.wheel_dy = -4;
                 war_gameplay_update(&ws_gp, &zin, 350, 200, 712, 400);
                 if (!check(war_session_zoom_percent(&ws_sess) == 100,
                            "mouse wheel up zooms back to 100pct")) {
@@ -6182,7 +6185,7 @@ int main(int argc, char **argv)
                     free(war);
                     return 1;
                 }
-                zin.scroll_dy = 2;
+                zin.wheel_dy = 2;
                 war_gameplay_update(&ws_gp, &zin, 350, 200, 712, 400);
                 war_gameplay_set_graphics_mode(&ws_gp, 0); /* CLASSIC resets zoom */
                 if (!check(war_session_zoom_percent(&ws_sess) == 100,
@@ -6371,10 +6374,10 @@ int main(int argc, char **argv)
                            strcmp(war_command_label(WAR_COMMAND_MOVE),
                                   "BEW") == 0 &&
                            strcmp(war_command_label_text(WAR_COMMAND_MOVE),
-                                  "bewegen (@1M@2)") == 0 &&
+                                  "bewegen") == 0 &&
                            strcmp(war_command_button_help_text(&btn_test),
                                   "baue @1F@2arm") == 0 &&
-                           strcmp(war_loc_translate_en("@1S@2ingle Player"),
+                           strcmp(war_loc_translate_en("@1S@2ingleplayer"),
                                   "@1E@2inzelspieler") == 0 &&
                            strcmp(war_loc_get("unit.name.00", "FOOTMAN"),
                                   "SOLDAT") == 0 &&
@@ -6385,17 +6388,400 @@ int main(int argc, char **argv)
                 free(war);
                 return 1;
             }
+            if (!check(war_loc_set_language(argv[1], "de") &&
+                           strcmp(war_loc_get("dlg.main.replay_intro", ""),
+                                  "Intro erneut abspielen") == 0 &&
+                           strcmp(war_loc_get("dlg.main.quit_dos", ""),
+                                  "Spiel beenden") == 0 &&
+                           strcmp(war_loc_get("dlg.game_menu.quit", ""),
+                                  "Beenden") == 0 &&
+                           strcmp(war_loc_get("ui.keys.building_0", ""),
+                                  "RATHAUS") == 0 &&
+                           strcmp(war_command_label(WAR_COMMAND_RALLY),
+                                  "SAMMELN") == 0,
+                       "de.json removes redundant hotkey hints and loads new keys")) {
+                war_loc_shutdown();
+                free(war);
+                return 1;
+            }
             if (!check(war_loc_set_language(argv[1], "en") &&
                            strcmp(war_command_label(WAR_COMMAND_MOVE),
                                   "MOVE") == 0 &&
                            strcmp(war_command_button_help_text(&btn_test),
-                                  "build @1f@2arm") == 0,
-                       "war_loc switches cleanly back to en.json")) {
+                                  "build @1f@2arm") == 0 &&
+                           !war_loc_find("dlg.main.replay_intro")->hotkey[0] &&
+                           !war_loc_find("dlg.main.quit_dos")->hotkey[0],
+                       "war_loc switches cleanly back to en.json and clears replay/quit hotkeys")) {
                 war_loc_shutdown();
                 free(war);
                 return 1;
             }
             war_loc_shutdown();
+        }
+        /* Playtest batch regression tests: 12-unit selection, double-click,
+         * scroll speed, arrow no-zoom, building keybinds, rally auto-harvest,
+         * and Spearman spear-throwing animation + projectile FX. */
+        {
+            WarSession pt_sess;
+            WarGameplay pt_gp;
+            WarInput pt_in;
+            const WarCommandCard *hall_card_new;
+            const WarCommandCard *hall_card_old;
+            int i;
+
+            if (!check(war_session_init(&pt_sess, war, war_size, 0xaa, 1, 0),
+                       "init session for playtest regression checks")) {
+                free(war);
+                return 1;
+            }
+            war_gameplay_enter(&pt_gp, &pt_sess, 1);
+            war_gameplay_set_gameplay_mode(&pt_gp, 1);
+            war_gameplay_set_graphics_mode(&pt_gp, 1);
+
+            /* 1. 12-unit drag selection in GAMEPLAY: NEW vs 4 in CLASSIC */
+            pt_sess.sim.count = 0;
+            for (i = 0; i < 14; i++) {
+                WarSimUnit *u = &pt_sess.sim.units[pt_sess.sim.count++];
+
+                memset(u, 0, sizeof(*u));
+                u->active = 1;
+                u->type = 0; /* Footman */
+                u->owner = 0;
+                u->hp = 60;
+                u->tx = (int16_t)(2 + (i % 7));
+                u->ty = (int16_t)(2 + (i / 7));
+                u->px = (int32_t)u->tx * 16;
+                u->py = (int32_t)u->ty * 16;
+                u->dest_x = u->tx;
+                u->dest_y = u->ty;
+                pt_sess.fog.visible[u->ty * 64 + u->tx] = 1;
+            }
+            war_session_scroll_px(&pt_sess, -4000, -4000);
+            pt_gp.drag.active = 1;
+            pt_gp.drag.dragged = 1;
+            pt_gp.drag.visible = 1;
+            pt_gp.drag.box_enabled = 1;
+            pt_gp.drag.start_x = WAR_GAMEPLAY_VIEW_X;
+            pt_gp.drag.start_y = WAR_GAMEPLAY_VIEW_Y;
+            pt_gp.drag.x = WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W;
+            pt_gp.drag.y = WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H;
+            war_gameplay_selection_finish(&pt_gp);
+            if (!check(pt_sess.sim.selected_count == 12 &&
+                           war_gameplay_hud_group_slot_at_count(10, 152, 12) == 0 &&
+                           war_gameplay_hud_group_slot_at_count(110, 210, 12) == 11,
+                       "gameplay new supports 12-unit selection and 4x3 hud hit test")) {
+                war_gameplay_leave(&pt_gp);
+                war_session_shutdown(&pt_sess);
+                free(war);
+                return 1;
+            }
+            war_gameplay_set_gameplay_mode(&pt_gp, 0);
+            pt_gp.drag.active = 1;
+            pt_gp.drag.dragged = 1;
+            pt_gp.drag.visible = 1;
+            pt_gp.drag.box_enabled = 1;
+            pt_gp.drag.start_x = WAR_GAMEPLAY_VIEW_X;
+            pt_gp.drag.start_y = WAR_GAMEPLAY_VIEW_Y;
+            pt_gp.drag.x = WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W;
+            pt_gp.drag.y = WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H;
+            war_gameplay_selection_finish(&pt_gp);
+            if (!check(pt_sess.sim.selected_count == 4,
+                       "gameplay classic keeps 4-unit selection limit")) {
+                war_gameplay_leave(&pt_gp);
+                war_session_shutdown(&pt_sess);
+                free(war);
+                return 1;
+            }
+
+            /* 2. Double-click unit in GAMEPLAY: NEW selects same visible type */
+            war_gameplay_set_gameplay_mode(&pt_gp, 1);
+            pt_sess.sim.units[1].type = 8; /* Archer - different type */
+            {
+                SDL_Rect ub;
+
+                war_gameplay_unit_screen_bounds(&pt_gp, &pt_sess.sim.units[0],
+                                                &ub);
+                war_sim_select(&pt_sess.sim, NULL, 0);
+                war_gameplay_selection_begin(&pt_gp, ub.x + ub.w / 2,
+                                             ub.y + ub.h / 2);
+                if (!check(pt_sess.sim.selected_count == 1 &&
+                               pt_sess.sim.selected[0] == 0,
+                           "single click selects one unit")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                war_gameplay_selection_begin(&pt_gp, ub.x + ub.w / 2,
+                                             ub.y + ub.h / 2);
+                if (!check(pt_sess.sim.selected_count == 12,
+                           "double-click selects all visible units of same type up to 12")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+            }
+
+            /* 3. Arrow tap (scroll_dy != 0, wheel_dy == 0) never zooms + scroll speed */
+            memset(&pt_in, 0, sizeof(pt_in));
+            pt_in.scroll_dy = 1;
+            war_gameplay_update(&pt_gp, &pt_in, 300, 200, 712, 400);
+            if (!check(war_session_zoom_percent(&pt_sess) == 100,
+                       "scroll_dy without wheel_dy never triggers camera zoom")) {
+                war_gameplay_leave(&pt_gp);
+                war_session_shutdown(&pt_sess);
+                free(war);
+                return 1;
+            }
+            war_session_scroll_px(&pt_sess, -4000, -4000);
+            war_gameplay_set_scroll_speed(&pt_gp, 100);
+            memset(&pt_in, 0, sizeof(pt_in));
+            pt_in.arrow_right = 1;
+            war_gameplay_update(&pt_gp, &pt_in, 300, 200, 712, 400);
+            if (!check(war_session_view_px_x(&pt_sess) == 8,
+                       "scroll speed 100 scrolls twice as fast as normal 50")) {
+                war_gameplay_leave(&pt_gp);
+                war_session_shutdown(&pt_sess);
+                free(war);
+                return 1;
+            }
+
+            /* 4. Rally point button + auto-harvest on gold mine & tree */
+            hall_card_old = war_command_card_ex(0x28, 0, 1, 0, 0);
+            hall_card_new = war_command_card_ex(0x28, 0, 1, 0, 1);
+            if (!check(hall_card_old && hall_card_old->count == 4 &&
+                           hall_card_new && hall_card_new->count == 5 &&
+                           hall_card_new->buttons[4].kind == WAR_COMMAND_RALLY,
+                       "rally button exposed only in GAMEPLAY: NEW")) {
+                war_gameplay_leave(&pt_gp);
+                war_session_shutdown(&pt_sess);
+                free(war);
+                return 1;
+            }
+            pt_sess.sim.count = 0;
+            {
+                WarSimUnit *hall = &pt_sess.sim.units[pt_sess.sim.count++];
+                WarSimUnit *hall2 = &pt_sess.sim.units[pt_sess.sim.count++];
+                WarSimUnit *mine = &pt_sess.sim.units[pt_sess.sim.count++];
+                uint16_t hsel[1] = {0};
+                int bkeys[WAR_BUILDING_BIND_COUNT] = {0};
+
+                memset(hall, 0, sizeof(*hall));
+                hall->active = 1;
+                hall->type = 0x28; /* Town Hall */
+                hall->owner = 0;
+                hall->hp = war_sim_unit_max_hp(0x28);
+                hall->tx = 4;
+                hall->ty = 4;
+                hall->px = 4 * 16;
+                hall->py = 4 * 16;
+
+                memset(hall2, 0, sizeof(*hall2));
+                hall2->active = 1;
+                hall2->type = 0x28;
+                hall2->owner = 0;
+                hall2->hp = war_sim_unit_max_hp(0x28);
+                hall2->tx = 20;
+                hall2->ty = 20;
+                hall2->px = 20 * 16;
+                hall2->py = 20 * 16;
+
+                memset(mine, 0, sizeof(*mine));
+                mine->active = 1;
+                mine->type = WAR_SIM_GOLD_MINE_TYPE;
+                mine->owner = 4;
+                mine->hp = 25500;
+                mine->gold = 5000;
+                mine->tx = 8;
+                mine->ty = 4;
+                mine->px = 8 * 16;
+                mine->py = 4 * 16;
+
+                war_sim_select(&pt_sess.sim, hsel, 1);
+                war_session_center_on_tile(&pt_sess, 10, 10);
+                war_controls_handle_click(&pt_gp.controls, &pt_gp,
+                                          WAR_GAMEPLAY_VIEW_X + 128,
+                                          WAR_GAMEPLAY_VIEW_Y + 128, 1, 0, 0);
+                war_session_frame(&pt_sess);
+                if (!check(hall->rally_set && hall->rally_kind == 0,
+                           "right click on ground with selected building sets rally point")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                war_packet_enqueue_order(&pt_sess.packets, 8, 4, 3,
+                                         WAR_ORDER_RALLY);
+                war_session_frame(&pt_sess);
+                if (!check(hall->rally_set &&
+                               hall->rally_kind == WAR_HARVEST_GOLD &&
+                               hall->rally_target_ref == 3,
+                           "rally order onto gold mine records gold harvest rally")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                war_sim_add_player_gold(&pt_sess.sim, 0, 1000);
+                pt_sess.sim.lumber[0] = 1000;
+                war_packet_enqueue_order(&pt_sess.packets, 2, 0, 0,
+                                         WAR_ORDER_TRAIN);
+                for (i = 0; i < 600 && pt_sess.sim.count == 3; i++) {
+                    war_session_frame(&pt_sess);
+                }
+                if (!check(pt_sess.sim.count == 4 &&
+                               pt_sess.sim.units[3].type == WAR_SIM_WORKER_TYPE &&
+                               pt_sess.sim.units[3].order == WAR_ORDER_HARVEST &&
+                               pt_sess.sim.units[3].target_ref == 3,
+                           "trained worker auto-harvests rallied gold mine")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+
+                /* 5. Building keybindings cycle Town Halls & center camera */
+                bkeys[0] = 'H';
+                war_gameplay_set_building_keys(&pt_gp, bkeys);
+                war_sim_select(&pt_sess.sim, NULL, 0);
+                if (!check(war_controls_handle_key(&pt_gp.controls, &pt_gp, 'H', 0) &&
+                               pt_sess.sim.selected_count == 1 &&
+                               pt_sess.sim.selected[0] == 0 &&
+                               war_controls_handle_key(&pt_gp.controls, &pt_gp, 'H', 0) &&
+                               pt_sess.sim.selected_count == 1 &&
+                               pt_sess.sim.selected[0] == 1,
+                           "building keybind cycles Town Halls and centers camera")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+            }
+
+            /* 6. Spearman (type 9) throw animation & spear projectile FX */
+            pt_sess.sim.count = 0;
+            memset(pt_sess.sim.effects, 0, sizeof(pt_sess.sim.effects));
+            {
+                WarSimUnit *sp = &pt_sess.sim.units[pt_sess.sim.count++];
+                WarSimUnit *tgt = &pt_sess.sim.units[pt_sess.sim.count++];
+                int saw_throw_frame = 0;
+                int saw_spear_fx = 0;
+
+                memset(sp, 0, sizeof(*sp));
+                sp->active = 1;
+                sp->type = 9; /* Spearman */
+                sp->owner = 0;
+                sp->hp = 60;
+                sp->tx = 5;
+                sp->ty = 5;
+                sp->px = 5 * 16;
+                sp->py = 5 * 16;
+                sp->order = WAR_ORDER_ATTACK;
+                sp->target_ref = 2;
+
+                memset(tgt, 0, sizeof(*tgt));
+                tgt->active = 1;
+                tgt->type = 0;
+                tgt->owner = 1;
+                tgt->hp = 200;
+                tgt->tx = 7;
+                tgt->ty = 5;
+                tgt->px = 7 * 16;
+                tgt->py = 5 * 16;
+
+                for (i = 0; i < 20; i++) {
+                    int f;
+
+                    war_sim_tick(&pt_sess.sim);
+                    if (sp->frame == 5 || sp->frame == 20) {
+                        saw_throw_frame = 1;
+                    }
+                    for (f = 0; f < WAR_SIM_MAX_EFFECTS; f++) {
+                        if (pt_sess.sim.effects[f].active &&
+                            pt_sess.sim.effects[f].kind == WAR_FX_PROJECTILE_SPEAR) {
+                            saw_spear_fx = 1;
+                        }
+                    }
+                }
+                if (!check(saw_throw_frame && saw_spear_fx,
+                           "spearman uses throw animation frames and spawns spear projectile")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                /* 6b. Archer (type 8) shoot animation & arrow sprite (0x15f) */
+                memset(pt_sess.sim.effects, 0, sizeof(pt_sess.sim.effects));
+                sp->type = 8;
+                sp->attack_cooldown = 0;
+                sp->anim_ip = 0;
+                sp->frame = 0;
+                tgt->hp = 200;
+                {
+                    int saw_aim = 0;
+                    int saw_fire = 0;
+                    int saw_arrow_fx = 0;
+
+                    for (i = 0; i < 20; i++) {
+                        int f;
+
+                        war_sim_tick(&pt_sess.sim);
+                        if (sp->frame == 5) {
+                            saw_aim = 1;
+                        }
+                        if (sp->frame == 10) {
+                            saw_fire = 1;
+                        }
+                        for (f = 0; f < WAR_SIM_MAX_EFFECTS; f++) {
+                            if (pt_sess.sim.effects[f].active &&
+                                pt_sess.sim.effects[f].kind == WAR_FX_PROJECTILE_ARROW) {
+                                saw_arrow_fx = 1;
+                            }
+                        }
+                    }
+                    if (!check(saw_aim && saw_fire && saw_arrow_fx &&
+                                   pt_sess.arrow_sprite.frame_count == 5,
+                               "archer uses shoot frames (5,10) and loads 5-dir arrow sprite")) {
+                        war_gameplay_leave(&pt_gp);
+                        war_session_shutdown(&pt_sess);
+                        free(war);
+                        return 1;
+                    }
+                }
+            }
+
+            /* 7. Settings persistence for scroll_speed and building_keys */
+            {
+                WarSettings ws;
+                WarSettings ws_loaded;
+                char spath[1024];
+
+                snprintf(spath, sizeof(spath),
+                         "%s\\..\\..\\saves\\test-playtest-settings.cfg",
+                         argv[1]);
+                war_settings_defaults(&ws);
+                ws.scroll_speed = 75;
+                ws.building_keys[0] = 'H';
+                ws.building_keys[1] = 'B';
+                if (!check(war_settings_save(&ws, spath) &&
+                               war_settings_load(&ws_loaded, spath) &&
+                               ws_loaded.scroll_speed == 75 &&
+                               ws_loaded.building_keys[0] == 'H' &&
+                               ws_loaded.building_keys[1] == 'B' &&
+                               ws_loaded.building_keys[2] == 0,
+                           "settings persist scroll_speed and building_keys")) {
+                    remove(spath);
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                remove(spath);
+            }
+
+            war_gameplay_leave(&pt_gp);
+            war_session_shutdown(&pt_sess);
         }
         free(war);
     }
