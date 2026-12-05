@@ -321,7 +321,11 @@ static void draw_selection(SDL_Renderer *renderer,
     }
     friendly = war_gameplay_is_friendly(session, unit);
     if (!friendly) {
-        SDL_SetRenderDrawColor(renderer, 255, 80, 80, 255);
+        if (unit->type == WAR_SIM_GOLD_MINE_TYPE) {
+            SDL_SetRenderDrawColor(renderer, 252, 232, 48, 255);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 255, 80, 80, 255);
+        }
         SDL_RenderDrawRect(renderer, &outline);
         return;
     }

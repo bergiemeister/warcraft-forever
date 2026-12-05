@@ -1,4 +1,4 @@
-# Warcraft: Orcs & Humans — Native Co-op & LAN Port (v0.1)
+# Warcraft: Orcs & Humans — Native Co-op & LAN Port (v0.1.1)
 
 Native Win32/SDL2 C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1.22h) with 2-player Campaign Co-op, LAN Skirmish, and synchronized UDP Save/Load.
 
@@ -18,10 +18,10 @@ Set `OPENCODE_TOOLCHAIN` (or `MINGW_GCC` and `SDL2_DIR`), then run:
 
 ```powershell
 .\build.ps1            # builds build\war-native.exe
-.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.1.exe
+.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.1.1.exe
 .\build-tests.ps1      # runs core unit/integration tests against your DATA\ folder
 ```
 
 ## Running
 
-Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.1.exe`. Saves and `native-settings.cfg` are written to `saves\`.
+Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.1.1.exe`. Saves and `native-settings.cfg` are written to `saves\`.

@@ -13,22 +13,7 @@
 
 static int unit_visible(const WarGameplay *gameplay, const WarSimUnit *unit)
 {
-    const WarSession *session;
-
-    if (!gameplay || !gameplay->session || !unit || !unit->active) {
-        return 0;
-    }
-    session = gameplay->session;
-    if (unit->invis_ticks > 0 && !war_gameplay_is_friendly(session, unit)) {
-        return 0;
-    }
-    if (unit->tx < session->scroll_x ||
-        unit->tx >= session->scroll_x + 15 ||
-        unit->ty < session->scroll_y ||
-        unit->ty >= session->scroll_y + 11) {
-        return 0;
-    }
-    return war_fog_in_sight(&session->fog, unit->tx, unit->ty);
+    return war_gameplay_unit_visible(gameplay, unit);
 }
 
 static int unit_selectable(const WarGameplay *gameplay, const WarSimUnit *unit)
@@ -375,6 +360,11 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
     }
     session = gameplay->session;
     if (session->sim.selected_count <= 0) {
+        return;
+    }
+    if (!war_gameplay_is_controllable(
+            session, &session->sim.units[session->sim.selected[0]])) {
+        gameplay->pending_order = 0;
         return;
     }
     for (i = 0; i < session->sim.selected_count; i++) {

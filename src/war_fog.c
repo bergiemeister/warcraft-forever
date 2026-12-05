@@ -362,7 +362,7 @@ int war_fog_visible(const WarFog *fog, int tile_x, int tile_y, int owner)
 
 static Uint8 fog_color(const uint8_t *palette, unsigned char index, int channel)
 {
-    if (!palette || index >= 0xc0) {
+    if (!palette) {
         return 0;
     }
     return (Uint8)((palette[(size_t)index * 3 + channel] << 2) |
@@ -375,12 +375,13 @@ static void draw_masked_minitile(SDL_Renderer *renderer,
                                  int x, int y)
 {
     size_t base = ((id & 0xffe0u) >> 5) * 64;
-    unsigned flip_x = (id & 1u) != 0;
-    unsigned flip_y = (id & 2u) != 0;
+    unsigned flip_x = (id & 2u) != 0;
+    unsigned flip_y = (id & 1u) != 0;
     int row;
     int col;
 
-    if (!terrain || !terrain->pixels || base + 64 > terrain->pixels_size) {
+    if (id == 0 || !terrain || !terrain->pixels ||
+        base + 64 > terrain->pixels_size) {
         return;
     }
     for (row = 0; row < 8; row++) {

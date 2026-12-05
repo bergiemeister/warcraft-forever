@@ -6233,7 +6233,7 @@ int main(int argc, char **argv)
                  "DATA\\DATA.WAR not found at:\n%s\n\nCopy your Warcraft DATA and DRIVERS folders next to this executable.",
                  war_path);
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                                 "Warcraft Co-op v0.1", msg, NULL);
+                                 "Warcraft Co-op v0.1.1", msg, NULL);
         return 1;
     }
     fprintf(stderr, "DATA.WAR: %u bytes\n", (unsigned)war_size);
@@ -6286,7 +6286,7 @@ int main(int argc, char **argv)
                               option_volumes[2], option_volumes[3]);
         war_audio_play_music(war, war_size, 0x1fu, 1);
     }
-    window = SDL_CreateWindow("Warcraft: Orcs & Humans Co-op v0.1",
+    window = SDL_CreateWindow("Warcraft: Orcs & Humans Co-op v0.1.1",
                               SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                               option_sizes[OPTION_SIZE_DEFAULT].w,
                               option_sizes[OPTION_SIZE_DEFAULT].h,

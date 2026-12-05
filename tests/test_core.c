@@ -4815,6 +4815,226 @@ int main(int argc, char **argv)
             war_session_shutdown(&dst_s);
             war_session_shutdown(&src_s);
         }
+        {
+            static WarSession gp_sess;
+            static WarGameplay gp;
+            WarPacket taken;
+            WarSim grp_sim;
+            uint16_t grp_sel[4] = {0, 1, 2, 3};
+            int k;
+
+            /* 1. LAN scenario 0x95 gold mines default to 40000 gold */
+            {
+                WarLanConfig lcfg;
+                int mine_found = 0;
+
+                memset(&lcfg, 0, sizeof(lcfg));
+                lcfg.active[0] = 1;
+                lcfg.active[1] = 1;
+                lcfg.team[1] = 1;
+                lcfg.seed = 42u;
+                memset(&gp_sess, 0, sizeof(gp_sess));
+                if (!check(war_session_init_lan(&gp_sess, war, war_size, 0x95u,
+                                                0, &lcfg, 0),
+                           "v0.1.1 lan 0x95 init")) {
+                    return 1;
+                }
+                for (k = 0; k < gp_sess.sim.count; k++) {
+                    if (gp_sess.sim.units[k].type == WAR_SIM_GOLD_MINE_TYPE) {
+                        mine_found = 1;
+                        if (!check(gp_sess.sim.units[k].gold == 40000u,
+                                   "v0.1.1 lan gold mine defaults to 40000 gold")) {
+                            war_session_shutdown(&gp_sess);
+                            free(war);
+                            return 1;
+                        }
+                    }
+                }
+                if (!check(mine_found, "v0.1.1 lan 0x95 has gold mines")) {
+                    war_session_shutdown(&gp_sess);
+                    free(war);
+                    return 1;
+                }
+                war_session_shutdown(&gp_sess);
+            }
+
+            /* 2. Group move spreads 4 units onto distinct tiles */
+            war_sim_init(&grp_sim, 1);
+            grp_sim.count = 4;
+            for (k = 0; k < 4; k++) {
+                grp_sim.units[k].active = 1;
+                grp_sim.units[k].owner = 0;
+                grp_sim.units[k].type = 0;
+                grp_sim.units[k].tx = (int16_t)(10 + k);
+                grp_sim.units[k].ty = 10;
+                grp_sim.units[k].px = (10 + k) * 16;
+                grp_sim.units[k].py = 10 * 16;
+                grp_sim.units[k].hp = 60;
+            }
+            war_sim_select(&grp_sim, grp_sel, 4);
+            war_sim_order(&grp_sim, 20, 20, 0, WAR_ORDER_MOVE);
+            for (k = 0; k < 400; k++) {
+                war_sim_tick(&grp_sim);
+            }
+            {
+                int overlap = 0;
+                int a;
+                int b;
+
+                for (a = 0; a < 4; a++) {
+                    for (b = a + 1; b < 4; b++) {
+                        if (grp_sim.units[a].tx == grp_sim.units[b].tx &&
+                            grp_sim.units[a].ty == grp_sim.units[b].ty) {
+                            overlap = 1;
+                        }
+                    }
+                }
+                if (!check(!overlap,
+                           "v0.1.1 group move places units side by side")) {
+                    free(war);
+                    return 1;
+                }
+            }
+
+            /* 3. Units surround and damage enemy building (including when top-left is in fog) */
+            memset(&gp_sess, 0, sizeof(gp_sess));
+            memset(&gp, 0, sizeof(gp));
+            war_packet_init(&gp_sess.packets);
+            gp_sess.fog_owner = 0;
+            gp_sess.scroll_x = 0;
+            gp_sess.scroll_y = 0;
+            gp_sess.sim.count = 4;
+            for (k = 0; k < 3; k++) {
+                gp_sess.sim.units[k].active = 1;
+                gp_sess.sim.units[k].owner = 0;
+                gp_sess.sim.units[k].type = 0;
+                gp_sess.sim.units[k].tx = (int16_t)(10 + k);
+                gp_sess.sim.units[k].ty = 9;
+                gp_sess.sim.units[k].px = (10 + k) * 16;
+                gp_sess.sim.units[k].py = 9 * 16;
+                gp_sess.sim.units[k].hp = 60;
+            }
+            gp_sess.sim.units[3].active = 1;
+            gp_sess.sim.units[3].owner = 1;
+            gp_sess.sim.units[3].type = WAR_SIM_TOWN_HALL_TYPE;
+            gp_sess.sim.units[3].tx = 10;
+            gp_sess.sim.units[3].ty = 5;
+            gp_sess.sim.units[3].px = 10 * 16;
+            gp_sess.sim.units[3].py = 5 * 16;
+            gp_sess.sim.units[3].hp = 1200;
+            /* Only bottom-right tile (12,7) of 3x3 building is in sight; (10,5) is in fog */
+            gp_sess.fog.visible[7 * WAR_MAP_SIZE + 12] = 1;
+            gp_sess.fog.map[7 * WAR_MAP_SIZE + 12] = 0;
+            gp.session = &gp_sess;
+            war_sim_select(&gp_sess.sim, grp_sel, 3);
+            if (!check(war_gameplay_find_command_target(&gp, 144 + 11 * 32,
+                                                        24 + 6 * 32) == 3,
+                       "v0.1.1 partially visible enemy building is attack target")) {
+                free(war);
+                return 1;
+            }
+            war_gameplay_issue_order(&gp, 144 + 11 * 32, 24 + 6 * 32);
+            if (!check(war_packet_take(&gp_sess.packets, &taken) &&
+                           taken.data[0] == WAR_PACKET_ORDER &&
+                           taken.data[9] == WAR_ORDER_ATTACK &&
+                           (taken.data[7] | (taken.data[8] << 8)) == 4,
+                       "v0.1.1 right click on building sends attack order")) {
+                free(war);
+                return 1;
+            }
+            war_sim_order(&gp_sess.sim, 10, 5, 4, WAR_ORDER_ATTACK);
+            for (k = 0; k < 200; k++) {
+                war_sim_tick(&gp_sess.sim);
+            }
+            {
+                int distinct = gp_sess.sim.units[0].tx != gp_sess.sim.units[1].tx ||
+                               gp_sess.sim.units[0].ty != gp_sess.sim.units[1].ty;
+
+                if (!check(gp_sess.sim.units[3].hp < 1200 && distinct,
+                           "v0.1.1 multiple units surround and damage building")) {
+                    free(war);
+                    return 1;
+                }
+            }
+
+            /* 4. Clicking explored gold mine selects it and blocks issuing orders */
+            memset(&gp_sess, 0, sizeof(gp_sess));
+            memset(&gp, 0, sizeof(gp));
+            war_packet_init(&gp_sess.packets);
+            gp_sess.fog_owner = 0;
+            gp_sess.scroll_x = 0;
+            gp_sess.scroll_y = 0;
+            gp_sess.sim.count = 1;
+            gp_sess.sim.units[0].active = 1;
+            gp_sess.sim.units[0].owner = 4;
+            gp_sess.sim.units[0].type = WAR_SIM_GOLD_MINE_TYPE;
+            gp_sess.sim.units[0].tx = 5;
+            gp_sess.sim.units[0].ty = 4;
+            gp_sess.sim.units[0].px = 5 * 16;
+            gp_sess.sim.units[0].py = 4 * 16;
+            gp_sess.sim.units[0].gold = 3000;
+            gp_sess.fog.map[4 * WAR_MAP_SIZE + 5] = 0;
+            gp.session = &gp_sess;
+            war_gameplay_selection_begin(&gp, 144 + 6 * 32, 24 + 5 * 32);
+            war_gameplay_selection_finish(&gp);
+            war_gameplay_issue_order(&gp, 144 + 2 * 32, 24 + 2 * 32);
+            if (!check(gp_sess.sim.selected_count == 1 &&
+                           gp_sess.sim.selected[0] == 0 &&
+                           gp_sess.packets.count == 0,
+                       "v0.1.1 clicking explored gold mine selects it without orders")) {
+                free(war);
+                return 1;
+            }
+
+            /* 5. Two workers auto-harvest until mine empties and collapses */
+            war_sim_init(&grp_sim, 2);
+            grp_sim.count = 4;
+            grp_sim.units[0].active = 1;
+            grp_sim.units[0].owner = 0;
+            grp_sim.units[0].type = 3;
+            grp_sim.units[0].tx = 12;
+            grp_sim.units[0].ty = 12;
+            grp_sim.units[0].px = 12 * 16;
+            grp_sim.units[0].py = 12 * 16;
+            grp_sim.units[0].hp = 40;
+            grp_sim.units[1].active = 1;
+            grp_sim.units[1].owner = 0;
+            grp_sim.units[1].type = 3;
+            grp_sim.units[1].tx = 13;
+            grp_sim.units[1].ty = 12;
+            grp_sim.units[1].px = 13 * 16;
+            grp_sim.units[1].py = 12 * 16;
+            grp_sim.units[1].hp = 40;
+            grp_sim.units[2].active = 1;
+            grp_sim.units[2].owner = 0;
+            grp_sim.units[2].type = WAR_SIM_TOWN_HALL_TYPE_ALT;
+            grp_sim.units[2].tx = 5;
+            grp_sim.units[2].ty = 10;
+            grp_sim.units[2].px = 5 * 16;
+            grp_sim.units[2].py = 10 * 16;
+            grp_sim.units[2].hp = 1200;
+            grp_sim.units[3].active = 1;
+            grp_sim.units[3].owner = 4;
+            grp_sim.units[3].type = WAR_SIM_GOLD_MINE_TYPE;
+            grp_sim.units[3].tx = 12;
+            grp_sim.units[3].ty = 8;
+            grp_sim.units[3].px = 12 * 16;
+            grp_sim.units[3].py = 8 * 16;
+            grp_sim.units[3].gold = 400;
+            war_sim_select(&grp_sim, grp_sel, 2);
+            war_sim_order(&grp_sim, 12, 8, 4, WAR_ORDER_HARVEST);
+            for (k = 0; k < 2500; k++) {
+                war_sim_tick(&grp_sim);
+            }
+            if (!check(grp_sim.units[2].gold == 400 &&
+                           !grp_sim.units[3].active &&
+                           grp_sim.units[0].order == WAR_ORDER_IDLE &&
+                           grp_sim.units[1].order == WAR_ORDER_IDLE,
+                       "v0.1.1 two workers auto-harvest full mine until collapse")) {
+                free(war);
+                return 1;
+            }
+        }
         free(war);
     }
 

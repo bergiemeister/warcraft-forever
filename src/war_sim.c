@@ -1374,6 +1374,11 @@ static int find_nearest_tree(const WarSim *sim, int cx, int cy, int *out_x,
     return 0;
 }
 
+static void nearest_footprint_tile(const WarSimUnit *target, int from_x,
+                                   int from_y, int *out_x, int *out_y);
+static void emit_sound(WarSim *sim, uint8_t kind, uint8_t unit_type,
+                       uint8_t owner, int16_t tx, int16_t ty);
+
 static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
 {
     WarSimUnit *mine;
@@ -1385,13 +1390,17 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         return;
     }
     if (unit->carry != 0) {
+        int dx;
+        int dy;
+
         depot = find_depot(sim, unit);
         if (!depot) {
             unit->order = WAR_ORDER_IDLE;
             return;
         }
-        unit->dest_x = depot->tx;
-        unit->dest_y = depot->ty;
+        nearest_footprint_tile(depot, unit->tx, unit->ty, &dx, &dy);
+        unit->dest_x = (int16_t)dx;
+        unit->dest_y = (int16_t)dy;
         unit->order = WAR_ORDER_RETURN;
         return;
     }
@@ -1441,8 +1450,14 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
             unit->order = WAR_ORDER_IDLE;
             return;
         }
-        unit->dest_x = depot->tx;
-        unit->dest_y = depot->ty;
+        {
+            int dx;
+            int dy;
+
+            nearest_footprint_tile(depot, unit->tx, unit->ty, &dx, &dy);
+            unit->dest_x = (int16_t)dx;
+            unit->dest_y = (int16_t)dy;
+        }
         unit->order = WAR_ORDER_RETURN;
         return;
     }
@@ -1473,6 +1488,13 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
     unit->harvest_flags = WAR_HARVEST_GOLD;
     amount = mine->gold < WAR_SIM_GOLD_LOAD ? mine->gold : WAR_SIM_GOLD_LOAD;
     mine->gold -= amount;
+    if (mine->gold == 0) {
+        mine->active = 0;
+        mine->selected = 0;
+        mine->coop_selected_mask = 0;
+        emit_sound(sim, WAR_SND_BLDG_DESTROY, mine->type, mine->owner,
+                   mine->tx, mine->ty);
+    }
     unit->carry = (uint16_t)amount;
     unit->carry_kind = WAR_HARVEST_GOLD;
     unit->work_ticks = WAR_SIM_HARVEST_TICKS;
@@ -1482,8 +1504,14 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         unit->order = WAR_ORDER_IDLE;
         return;
     }
-    unit->dest_x = depot->tx;
-    unit->dest_y = depot->ty;
+    {
+        int dx;
+        int dy;
+
+        nearest_footprint_tile(depot, unit->tx, unit->ty, &dx, &dy);
+        unit->dest_x = (int16_t)dx;
+        unit->dest_y = (int16_t)dy;
+    }
     unit->order = WAR_ORDER_RETURN;
 }
 
@@ -1499,9 +1527,18 @@ static void return_arrived(WarSim *sim, WarSimUnit *unit)
     depot = NULL;
     for (i = 0; i < sim->count; i++) {
         WarSimUnit *candidate = &sim->units[i];
-        if (candidate->active && is_gold_depot(candidate) &&
-            candidate->owner == unit->owner && candidate->tx == unit->dest_x &&
-            candidate->ty == unit->dest_y) {
+        int uw;
+        int uh;
+
+        if (!candidate->active || !is_gold_depot(candidate) ||
+            candidate->owner != unit->owner) {
+            continue;
+        }
+        war_sim_unit_footprint(candidate->type, &uw, &uh);
+        if (unit->dest_x >= candidate->tx &&
+            unit->dest_x < candidate->tx + uw &&
+            unit->dest_y >= candidate->ty &&
+            unit->dest_y < candidate->ty + uh) {
             depot = candidate;
             break;
         }
@@ -1512,8 +1549,14 @@ static void return_arrived(WarSim *sim, WarSimUnit *unit)
             unit->order = WAR_ORDER_IDLE;
             return;
         }
-        unit->dest_x = depot->tx;
-        unit->dest_y = depot->ty;
+        {
+            int dx;
+            int dy;
+
+            nearest_footprint_tile(depot, unit->tx, unit->ty, &dx, &dy);
+            unit->dest_x = (int16_t)dx;
+            unit->dest_y = (int16_t)dy;
+        }
         return;
     }
     if (unit->carry_kind == WAR_HARVEST_LUMBER) {
@@ -2041,22 +2084,201 @@ static int cast_spell_execute(WarSim *sim, WarSimUnit *caster,
     return 0;
 }
 
+static void build_unit_blocked(const WarSim *sim, const WarSimUnit *self,
+                               const unsigned char static_blocked[WAR_GRID_SIDE][WAR_GRID_SIDE],
+                               unsigned char out_blocked[WAR_GRID_SIDE][WAR_GRID_SIDE],
+                               int stationary_only)
+{
+    int i;
+
+    memcpy(out_blocked, static_blocked, WAR_GRID_SIDE * WAR_GRID_SIDE);
+    if (!sim) {
+        return;
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *other = &sim->units[i];
+        int is_stationary;
+
+        if (!other->active || other == self || war_sim_is_building(other) ||
+            other->type == WAR_SIM_CORPSE_TYPE) {
+            continue;
+        }
+        is_stationary =
+            other->order == WAR_ORDER_IDLE || other->order == WAR_ORDER_STOP ||
+            other->order == WAR_ORDER_ATTACK ||
+            other->order == WAR_ORDER_REPAIR ||
+            (other->order == WAR_ORDER_HARVEST &&
+             other->work_ticks < WAR_SIM_HARVEST_TICKS);
+        if (stationary_only && !is_stationary) {
+            continue;
+        }
+        if (other->tx >= 0 && other->tx < WAR_GRID_SIDE &&
+            other->ty >= 0 && other->ty < WAR_GRID_SIDE) {
+            out_blocked[other->ty][other->tx] = 1;
+        }
+    }
+}
+
+static int nearest_attack_goal(const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE],
+                               const WarSimUnit *target, int from_x, int from_y,
+                               int range, int *out_x, int *out_y)
+{
+    int fw;
+    int fh;
+    int min_x;
+    int max_x;
+    int min_y;
+    int max_y;
+    int best_score = 0x7fffffff;
+    int best_x = from_x;
+    int best_y = from_y;
+    int y;
+    int x;
+
+    war_sim_unit_footprint(target->type, &fw, &fh);
+    if (range < 1) {
+        range = 1;
+    }
+    min_x = target->tx - range;
+    max_x = target->tx + fw - 1 + range;
+    min_y = target->ty - range;
+    max_y = target->ty + fh - 1 + range;
+    if (min_x < 0) {
+        min_x = 0;
+    }
+    if (min_y < 0) {
+        min_y = 0;
+    }
+    if (max_x >= WAR_GRID_SIDE) {
+        max_x = WAR_GRID_SIDE - 1;
+    }
+    if (max_y >= WAR_GRID_SIDE) {
+        max_y = WAR_GRID_SIDE - 1;
+    }
+    for (y = min_y; y <= max_y; y++) {
+        for (x = min_x; x <= max_x; x++) {
+            int cx;
+            int cy;
+            int d;
+            int score;
+
+            if (blocked[y][x]) {
+                continue;
+            }
+            nearest_footprint_tile(target, x, y, &cx, &cy);
+            d = tile_distance_chebyshev(x, y, cx, cy);
+            if (d > range) {
+                continue;
+            }
+            score = (x - from_x) * (x - from_x) + (y - from_y) * (y - from_y);
+            if (score < best_score) {
+                best_score = score;
+                best_x = x;
+                best_y = y;
+            }
+        }
+    }
+    if (best_score != 0x7fffffff) {
+        *out_x = best_x;
+        *out_y = best_y;
+        return 1;
+    }
+    return 0;
+}
+
 static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
                             const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE])
 {
+    unsigned char unit_blocked[WAR_GRID_SIDE][WAR_GRID_SIDE];
+    unsigned char stat_blocked[WAR_GRID_SIDE][WAR_GRID_SIDE];
+    const WarSimUnit *atk_target = NULL;
+    int atk_range = 1;
     int goal_x = unit->dest_x;
     int goal_y = unit->dest_y;
     int next_x = 0;
     int next_y = 0;
+    int has_path = 0;
     int32_t target_x;
     int32_t target_y;
     int32_t step;
     int32_t dx;
     int32_t dy;
 
-    nearest_free_goal(blocked, goal_x, goal_y, &goal_x, &goal_y);
-    if (next_path_step(blocked, unit->tx, unit->ty, goal_x, goal_y,
-                       &next_x, &next_y)) {
+    if (unit->order == WAR_ORDER_ATTACK && unit->target_ref > 0 &&
+        unit->target_ref <= WAR_SIM_MAX_UNITS) {
+        const WarSimUnit *cand = &sim->units[unit->target_ref - 1];
+
+        if (cand->active) {
+            atk_target = cand;
+            atk_range = (int)war_sim_unit_range(unit->type);
+        }
+    }
+
+    build_unit_blocked(sim, unit, blocked, unit_blocked, 0);
+    if (atk_target) {
+        if (!nearest_attack_goal(unit_blocked, atk_target, unit->tx, unit->ty,
+                                 atk_range, &goal_x, &goal_y)) {
+            nearest_free_goal(unit_blocked, unit->dest_x, unit->dest_y,
+                              &goal_x, &goal_y);
+        }
+    } else {
+        nearest_free_goal(unit_blocked, unit->dest_x, unit->dest_y,
+                          &goal_x, &goal_y);
+    }
+    if (unit->tx == goal_x && unit->ty == goal_y) {
+        has_path = 1;
+        next_x = goal_x;
+        next_y = goal_y;
+    } else {
+        has_path = next_path_step(unit_blocked, unit->tx, unit->ty,
+                                  goal_x, goal_y, &next_x, &next_y);
+    }
+    if (!has_path) {
+        build_unit_blocked(sim, unit, blocked, stat_blocked, 1);
+        if (atk_target) {
+            if (!nearest_attack_goal(stat_blocked, atk_target, unit->tx,
+                                     unit->ty, atk_range, &goal_x, &goal_y)) {
+                nearest_free_goal(stat_blocked, unit->dest_x, unit->dest_y,
+                                  &goal_x, &goal_y);
+            }
+        } else {
+            nearest_free_goal(stat_blocked, unit->dest_x, unit->dest_y,
+                              &goal_x, &goal_y);
+        }
+        if (unit->tx == goal_x && unit->ty == goal_y) {
+            has_path = 1;
+            next_x = goal_x;
+            next_y = goal_y;
+        } else {
+            has_path = next_path_step(stat_blocked, unit->tx, unit->ty,
+                                      goal_x, goal_y, &next_x, &next_y);
+        }
+    }
+    if (!has_path) {
+        if (atk_target) {
+            if (!nearest_attack_goal(blocked, atk_target, unit->tx, unit->ty,
+                                     atk_range, &goal_x, &goal_y)) {
+                nearest_free_goal(blocked, unit->dest_x, unit->dest_y,
+                                  &goal_x, &goal_y);
+            }
+        } else {
+            nearest_free_goal(blocked, unit->dest_x, unit->dest_y,
+                              &goal_x, &goal_y);
+        }
+        if (unit->tx == goal_x && unit->ty == goal_y) {
+            has_path = 1;
+            next_x = goal_x;
+            next_y = goal_y;
+        } else {
+            has_path = next_path_step(blocked, unit->tx, unit->ty,
+                                      goal_x, goal_y, &next_x, &next_y);
+        }
+    }
+    if (unit->order == WAR_ORDER_MOVE && !unit_blocked[goal_y][goal_x]) {
+        unit->dest_x = (int16_t)goal_x;
+        unit->dest_y = (int16_t)goal_y;
+    }
+    if (has_path) {
         target_x = (int32_t)next_x * WAR_TILE_SIZE;
         target_y = (int32_t)next_y * WAR_TILE_SIZE;
     } else {
@@ -2352,6 +2574,38 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
         int range;
         int dist;
 
+        if (unit->target_ref == 0 && !building) {
+            int aggro = 5;
+            int best = -1;
+            int best_dist = aggro + 1;
+            int j;
+
+            for (j = 0; j < sim->count; j++) {
+                const WarSimUnit *cand = &sim->units[j];
+                int d;
+
+                if (!cand->active ||
+                    war_sim_are_allies(sim, unit->owner, cand->owner) ||
+                    cand->owner >= 4 || cand->invis_ticks > 0 ||
+                    cand->type == WAR_SIM_CORPSE_TYPE || is_gold_mine(cand)) {
+                    continue;
+                }
+                nearest_footprint_tile(cand, unit->tx, unit->ty, &cx, &cy);
+                d = tile_distance_chebyshev(unit->tx, unit->ty, cx, cy);
+                if (d <= aggro && d < best_dist) {
+                    best_dist = d;
+                    best = j;
+                }
+            }
+            if (best >= 0) {
+                unit->target_ref = (uint16_t)(best + 1);
+            } else {
+                if (move_toward_dest(sim, unit, blocked)) {
+                    unit->order = WAR_ORDER_IDLE;
+                }
+                return;
+            }
+        }
         if (unit->target_ref == 0 || unit->target_ref > WAR_SIM_MAX_UNITS) {
             unit->order = WAR_ORDER_IDLE;
             return;
@@ -2606,6 +2860,8 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
                                  int count, int16_t x, int16_t y,
                                  uint16_t target_ref, uint8_t order)
 {
+    unsigned char move_claimed[WAR_GRID_SIDE][WAR_GRID_SIDE];
+    int move_claimed_ready = 0;
     int i;
 
     if (!sim || !indices || count <= 0 ||
@@ -2616,6 +2872,35 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
          order != WAR_ORDER_SPELL && order != WAR_ORDER_RESEARCH &&
          order != WAR_ORDER_CANCEL)) {
         return;
+    }
+    if (order == WAR_ORDER_MOVE) {
+        unsigned char static_blocked[WAR_GRID_SIDE][WAR_GRID_SIDE];
+        int j;
+
+        build_blocked(sim, static_blocked);
+        memcpy(move_claimed, static_blocked, sizeof(move_claimed));
+        for (j = 0; j < sim->count; j++) {
+            const WarSimUnit *other = &sim->units[j];
+            int selected_in_batch = 0;
+            int k;
+
+            if (!other->active || war_sim_is_building(other) ||
+                other->type == WAR_SIM_CORPSE_TYPE) {
+                continue;
+            }
+            for (k = 0; k < count; k++) {
+                if (indices[k] == (uint16_t)j) {
+                    selected_in_batch = 1;
+                    break;
+                }
+            }
+            if (!selected_in_batch &&
+                other->tx >= 0 && other->tx < WAR_GRID_SIDE &&
+                other->ty >= 0 && other->ty < WAR_GRID_SIDE) {
+                move_claimed[other->ty][other->tx] = 1;
+            }
+        }
+        move_claimed_ready = 1;
     }
     for (i = 0; i < count; i++) {
         WarSimUnit *unit = &sim->units[indices[i]];
@@ -2926,8 +3211,14 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
                 unit->order = WAR_ORDER_IDLE;
                 continue;
             }
-            unit->dest_x = depot->tx;
-            unit->dest_y = depot->ty;
+            {
+                int dx;
+                int dy;
+
+                nearest_footprint_tile(depot, unit->tx, unit->ty, &dx, &dy);
+                unit->dest_x = (int16_t)dx;
+                unit->dest_y = (int16_t)dy;
+            }
             unit->order = WAR_ORDER_RETURN;
             unit->attack_cooldown = 0;
             unit->work_ticks = 0;
@@ -2940,6 +3231,23 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
             }
             x = target->tx;
             y = target->ty;
+        } else if (order == WAR_ORDER_MOVE && move_claimed_ready) {
+            int gx = x;
+            int gy = y;
+
+            nearest_free_goal(move_claimed, x, y, &gx, &gy);
+            if (gx >= 0 && gx < WAR_GRID_SIDE && gy >= 0 && gy < WAR_GRID_SIDE) {
+                move_claimed[gy][gx] = 1;
+            }
+            unit->dest_x = (int16_t)gx;
+            unit->dest_y = (int16_t)gy;
+            unit->order = order;
+            unit->target_ref = 0;
+            unit->harvest_flags = WAR_HARVEST_NONE;
+            unit->harvest_x = 0;
+            unit->harvest_y = 0;
+            unit->attack_cooldown = 0;
+            continue;
         }
         unit->dest_x = x;
         unit->dest_y = y;

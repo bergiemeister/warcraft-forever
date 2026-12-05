@@ -51,8 +51,8 @@ static void draw_minitile(SDL_Renderer *renderer, const WarTerrain *terrain,
                           uint16_t id, int x, int y)
 {
     size_t base = ((id & 0xffe0u) >> 5) * 64;
-    unsigned flip_y = (id & 2u) != 0;
-    unsigned flip_x = (id & 1u) != 0;
+    unsigned flip_x = (id & 2u) != 0;
+    unsigned flip_y = (id & 1u) != 0;
     int row;
     int col;
 
@@ -64,13 +64,10 @@ static void draw_minitile(SDL_Renderer *renderer, const WarTerrain *terrain,
         const unsigned char *src = terrain->pixels + base + source_row * 8;
 
         for (col = 0; col < 8; col++) {
-            int source_col = col;
+            int source_col = flip_x ? (7 - col) : col;
             unsigned char index;
             SDL_Rect r;
 
-            if (flip_x) {
-                source_col = (col < 4) ? (7 - col) : (3 - (col - 4));
-            }
             index = src[source_col];
             r.x = x + col * TILE_SCALE;
             r.y = y + row * TILE_SCALE;
@@ -516,13 +513,18 @@ static void parse_records(const unsigned char *scenario, size_t size,
         unsigned type = scenario[offset + 2];
         unsigned owner_index = scenario[offset + 3];
         uint32_t gold = 0;
+        int has_gold = 0;
 
         offset += 4;
         if (offset + 1 < size && scenario[offset] == 0xfe) {
             gold = (uint32_t)scenario[offset + 1] << 8;
+            has_gold = 1;
             offset += 2;
         }
         if (type == 0x32) {
+            if (!has_gold) {
+                gold = 40000u;
+            }
             gold -= gold % 100u;
         }
         if (out->count < WAR_MAX_UNITS && owner_index < owner_map_size) {
