@@ -5080,6 +5080,91 @@ int main(int argc, char **argv)
                 free(war);
                 return 1;
             }
+
+            /* 7. Held arrow keys scroll continuously in gameplay */
+            {
+                WarInput arrow_in;
+                SDL_Event aev;
+                int start_x;
+                int f;
+
+                memset(&gp_sess, 0, sizeof(gp_sess));
+                if (!check(war_session_init(&gp_sess, war, war_size, 0x78u, 0,
+                                            0),
+                           "held arrow session init")) {
+                    free(war);
+                    return 1;
+                }
+                war_gameplay_enter(&gp, &gp_sess, 1);
+                start_x = gp_sess.scroll_x;
+                memset(&arrow_in, 0, sizeof(arrow_in));
+                memset(&aev, 0, sizeof(aev));
+                aev.type = SDL_KEYDOWN;
+                aev.key.keysym.sym = SDLK_LEFT;
+                SDL_PushEvent(&aev);
+                war_input_begin(&arrow_in);
+                war_input_pump(&arrow_in);
+                for (f = 0; f < 6; f++) {
+                    if (f > 0) {
+                        war_input_begin(&arrow_in);
+                        war_input_pump(&arrow_in);
+                    }
+                    war_gameplay_update(&gp, &arrow_in, 320, 200, 640, 400);
+                }
+                if (!check(gp_sess.scroll_x <= start_x - 2,
+                           "held left arrow key scrolls continuously")) {
+                    war_gameplay_leave(&gp);
+                    war_session_shutdown(&gp_sess);
+                    free(war);
+                    return 1;
+                }
+                memset(&aev, 0, sizeof(aev));
+                aev.type = SDL_KEYUP;
+                aev.key.keysym.sym = SDLK_LEFT;
+                SDL_PushEvent(&aev);
+                war_input_begin(&arrow_in);
+                war_input_pump(&arrow_in);
+                if (!check(arrow_in.arrow_left == 0,
+                           "arrow keyup stops held scroll")) {
+                    war_gameplay_leave(&gp);
+                    war_session_shutdown(&gp_sess);
+                    free(war);
+                    return 1;
+                }
+                war_gameplay_leave(&gp);
+                war_session_shutdown(&gp_sess);
+            }
+
+            /* 8. Co-op campaign mines scale to >= 10000 gold */
+            {
+                WarSession coop_m;
+                int mine_ok = 0;
+
+                memset(&coop_m, 0, sizeof(coop_m));
+                if (!check(war_session_init_coop(&coop_m, war, war_size, 0x78u,
+                                                 0, 1u, WAR_AI_CLASSIC, 0),
+                           "coop mine scale session init")) {
+                    free(war);
+                    return 1;
+                }
+                for (k = 0; k < coop_m.sim.count; k++) {
+                    if (coop_m.sim.units[k].type == WAR_SIM_GOLD_MINE_TYPE) {
+                        mine_ok = 1;
+                        if (!check(coop_m.sim.units[k].gold >= 10000u,
+                                   "coop campaign gold mines have >= 10000 gold")) {
+                            war_session_shutdown(&coop_m);
+                            free(war);
+                            return 1;
+                        }
+                    }
+                }
+                if (!check(mine_ok, "coop 0x78 has gold mines")) {
+                    war_session_shutdown(&coop_m);
+                    free(war);
+                    return 1;
+                }
+                war_session_shutdown(&coop_m);
+            }
         }
         free(war);
     }

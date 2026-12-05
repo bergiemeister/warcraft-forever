@@ -20,6 +20,12 @@ typedef struct {
     int score_page_key;
     int scroll_dx;
     int scroll_dy;
+    int arrow_left;
+    int arrow_right;
+    int arrow_up;
+    int arrow_down;
+    int focus_lost;
+    int focus_gained;
     int quit;
 } WarInput;
 

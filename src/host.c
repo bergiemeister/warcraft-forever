@@ -1680,6 +1680,19 @@ static void option_present(SDL_Renderer *renderer)
     }
 }
 
+static void update_window_grab(SDL_Window *window)
+{
+    if (!window) {
+        return;
+    }
+    if (!getenv("WAR_NATIVE_TEST_EXIT_FRAME") &&
+        (option_mode == 1 || option_mode == 2)) {
+        SDL_SetWindowGrab(window, SDL_TRUE);
+    } else {
+        SDL_SetWindowGrab(window, SDL_FALSE);
+    }
+}
+
 static void apply_graphics_mode(SDL_Window *window, SDL_Renderer *renderer)
 {
     SDL_DisplayMode mode;
@@ -1728,6 +1741,7 @@ static void apply_graphics_mode(SDL_Window *window, SDL_Renderer *renderer)
     SDL_RenderSetLogicalSize(renderer, OPTION_WINDOW_W, OPTION_WINDOW_H);
     SDL_RenderSetIntegerScale(renderer, SDL_FALSE);
     option_update_screen_dest(window);
+    update_window_grab(window);
     SDL_GetWindowSize(window, &out_w, &out_h);
     fprintf(stderr,
             "graphics applied: mode=%s size=%dx%d window=%dx%d logical=%dx%d\n",
@@ -6449,6 +6463,11 @@ int main(int argc, char **argv)
         if (input.quit) {
             break;
         }
+        if (input.focus_lost) {
+            SDL_SetWindowGrab(window, SDL_FALSE);
+        } else if (input.focus_gained) {
+            update_window_grab(window);
+        }
         option_begin_render(renderer);
         if (getenv("WAR_NATIVE_TEST_INFO_LINE_CLICK") && session_active &&
             is_gameplay_ui_state(ui_state) && !info_click_test_done) {
@@ -6497,6 +6516,18 @@ int main(int argc, char **argv)
                     option_screen_dest.w;
         logical_y = (input.mouse_y - option_screen_dest.y) * OPTION_WINDOW_H /
                     option_screen_dest.h;
+        if (option_mode != 0 && input.mouse_seen) {
+            if (logical_x < 0) {
+                logical_x = 0;
+            } else if (logical_x >= OPTION_WINDOW_W) {
+                logical_x = OPTION_WINDOW_W - 1;
+            }
+            if (logical_y < 0) {
+                logical_y = 0;
+            } else if (logical_y >= OPTION_WINDOW_H) {
+                logical_y = OPTION_WINDOW_H - 1;
+            }
+        }
         gear_hover = ui_state == UI_STATE_MAIN &&
                      gear_hit(logical_x / UI_SCALE, logical_y / UI_SCALE);
         game_gear_hover = session_active && is_gameplay_ui_state(ui_state) &&
@@ -6551,6 +6582,8 @@ int main(int argc, char **argv)
             resume_game(&ui_state, &game_debug_return_state);
             input.debug_key = 0;
             input.key = 0;
+            input.click = 0;
+            input.right_click = 0;
         } else if (session_active && is_gameplay_ui_state(ui_state) &&
                    input.pause_key) {
             open_game_menu(&session, war, war_size, session_active, &ui_state,
@@ -6592,6 +6625,8 @@ int main(int argc, char **argv)
             }
             input.key = 0;
             input.pause_key = 0;
+            input.click = 0;
+            input.right_click = 0;
         }
         {
             const char *test_options = getenv("WAR_NATIVE_TEST_OPTIONS");
@@ -7122,7 +7157,13 @@ int main(int argc, char **argv)
                 }
             }
             if (input.score_page_key >= 1 && input.score_page_key <= 4) {
-                session.score.page = (uint8_t)(input.score_page_key - 1);
+                uint8_t target_page = (uint8_t)(input.score_page_key - 1);
+
+                if (target_page > 0 && session.score.page == target_page) {
+                    session.score.page = 0;
+                } else {
+                    session.score.page = target_page;
+                }
                 war_audio_play_sfx(war, war_size, 0x1e7u);
                 fprintf(stderr, "score page: %u\n", (unsigned)session.score.page);
                 input.score_page_key = 0;
@@ -7655,6 +7696,16 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_GAME_MENU &&
                        code == GAME_MENU_CODE_CONTINUE) {
                 resume_game(&ui_state, &game_menu_return_state);
+                if (session_active && is_gameplay_ui_state(ui_state)) {
+                    war_gameplay_render(renderer, &gameplay);
+                    draw_gameplay_cursor(renderer, &gameplay, &session,
+                                         cursors, cursors_ready, ui.palette,
+                                         logical_x, logical_y);
+                    option_present(renderer);
+                    SDL_Delay(16);
+                    frame++;
+                    continue;
+                }
             } else if (ui_state == UI_STATE_GAME_DEBUG &&
                        code == GAME_DEBUG_CODE_GOLD) {
                 if (session_active) {
@@ -7683,9 +7734,29 @@ int main(int argc, char **argv)
                     fprintf(stderr, "debug menu: win mission\n");
                 }
                 resume_game(&ui_state, &game_debug_return_state);
+                if (session_active && is_gameplay_ui_state(ui_state)) {
+                    war_gameplay_render(renderer, &gameplay);
+                    draw_gameplay_cursor(renderer, &gameplay, &session,
+                                         cursors, cursors_ready, ui.palette,
+                                         logical_x, logical_y);
+                    option_present(renderer);
+                    SDL_Delay(16);
+                    frame++;
+                    continue;
+                }
             } else if (ui_state == UI_STATE_GAME_DEBUG &&
                        code == GAME_DEBUG_CODE_CLOSE) {
                 resume_game(&ui_state, &game_debug_return_state);
+                if (session_active && is_gameplay_ui_state(ui_state)) {
+                    war_gameplay_render(renderer, &gameplay);
+                    draw_gameplay_cursor(renderer, &gameplay, &session,
+                                         cursors, cursors_ready, ui.palette,
+                                         logical_x, logical_y);
+                    option_present(renderer);
+                    SDL_Delay(16);
+                    frame++;
+                    continue;
+                }
             } else if (ui_state == UI_STATE_MISSION_VICTORY_DIALOG &&
                        code == 0) {
                 game_save_return_state = UI_STATE_MISSION_VICTORY_DIALOG;
@@ -8559,6 +8630,16 @@ int main(int argc, char **argv)
             }
         }
         highlight = hover >= 0 ? -1 : (current->count ? focus : -1);
+        if (session_active && is_gameplay_ui_state(ui_state)) {
+            war_gameplay_render(renderer, &gameplay);
+            draw_gameplay_cursor(renderer, &gameplay, &session, cursors,
+                                 cursors_ready, ui.palette, logical_x,
+                                 logical_y);
+            option_present(renderer);
+            SDL_Delay(16);
+            frame++;
+            continue;
+        }
         if (session_active && is_game_dialog_ui_state(ui_state)) {
             WarUiRenderer game_ui = ui;
 

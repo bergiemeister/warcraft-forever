@@ -33,6 +33,7 @@ typedef struct {
 struct WarGameplay {
     WarSession *session;
     int frame;
+    int arrow_hold_ticks;
     int scroll_acc_x;
     int scroll_acc_y;
     int scroll_x;

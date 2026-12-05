@@ -404,9 +404,7 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
     session = gameplay->session;
     if (session->score.page != 0 && war_hud_score_panel_hit(x, y)) {
         session->score.page = 0;
-        if (!war_hud_minimap_tile(x, y, &tile_x, &tile_y)) {
-            return 1;
-        }
+        return 1;
     }
     if (war_hud_minimap_tile(x, y, &tile_x, &tile_y)) {
         session->score.page = 0;

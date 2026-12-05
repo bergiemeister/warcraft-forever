@@ -560,6 +560,19 @@ int war_session_init_coop(WarSession *session, const unsigned char *war,
     }
     session->sim.coop_mode = 1;
     session->sim.local_seat = local_seat & 3u;
+    for (int i = 0; i < session->sim.count; i++) {
+        WarSimUnit *u = &session->sim.units[i];
+
+        if (u->active && u->type == WAR_SIM_GOLD_MINE_TYPE) {
+            uint32_t g = u->gold * 2u;
+
+            if (g < 10000u) {
+                g = 10000u;
+            }
+            g -= g % 100u;
+            u->gold = g;
+        }
+    }
     if (seed != 0) {
         session->sim.rng_state = seed;
     }

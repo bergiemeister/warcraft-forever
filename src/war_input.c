@@ -23,6 +23,8 @@ void war_input_begin(WarInput *input)
     input->score_page_key = 0;
     input->scroll_dx = 0;
     input->scroll_dy = 0;
+    input->focus_lost = 0;
+    input->focus_gained = 0;
     input->quit = 0;
 }
 
@@ -110,13 +112,25 @@ void war_input_pump(WarInput *input)
             } else if (key == SDLK_KP_PERIOD) {
                 input->key = '.';
             } else if (key == SDLK_LEFT) {
-                input->scroll_dx -= 1;
+                if (!event.key.repeat) {
+                    input->scroll_dx -= 1;
+                }
+                input->arrow_left = 1;
             } else if (key == SDLK_RIGHT) {
-                input->scroll_dx += 1;
+                if (!event.key.repeat) {
+                    input->scroll_dx += 1;
+                }
+                input->arrow_right = 1;
             } else if (key == SDLK_UP) {
-                input->scroll_dy -= 1;
+                if (!event.key.repeat) {
+                    input->scroll_dy -= 1;
+                }
+                input->arrow_up = 1;
             } else if (key == SDLK_DOWN) {
-                input->scroll_dy += 1;
+                if (!event.key.repeat) {
+                    input->scroll_dy += 1;
+                }
+                input->arrow_down = 1;
             } else {
                 if (key >= SDLK_a && key <= SDLK_z) {
                     key -= 32;
@@ -132,6 +146,14 @@ void war_input_pump(WarInput *input)
             input->shift_latched = 0;
             input->shift_held = 0;
             input->mouse_held = 0;
+            input->arrow_left = 0;
+            input->arrow_right = 0;
+            input->arrow_up = 0;
+            input->arrow_down = 0;
+            input->focus_lost = 1;
+        } else if (event.type == SDL_WINDOWEVENT &&
+                   event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
+            input->focus_gained = 1;
         } else if (event.type == SDL_KEYUP) {
             SDL_Keycode key = event.key.keysym.sym;
 
@@ -141,6 +163,14 @@ void war_input_pump(WarInput *input)
             } else if (key == SDLK_LSHIFT || key == SDLK_RSHIFT) {
                 input->shift_latched = 0;
                 input->shift_held = 0;
+            } else if (key == SDLK_LEFT) {
+                input->arrow_left = 0;
+            } else if (key == SDLK_RIGHT) {
+                input->arrow_right = 0;
+            } else if (key == SDLK_UP) {
+                input->arrow_up = 0;
+            } else if (key == SDLK_DOWN) {
+                input->arrow_down = 0;
             }
         }
     }

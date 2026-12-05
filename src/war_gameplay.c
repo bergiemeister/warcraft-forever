@@ -118,6 +118,25 @@ void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
     }
     dx = input ? input->scroll_dx : 0;
     dy = input ? input->scroll_dy : 0;
+    if (input) {
+        int held_dx = (input->arrow_right ? 1 : 0) - (input->arrow_left ? 1 : 0);
+        int held_dy = (input->arrow_down ? 1 : 0) - (input->arrow_up ? 1 : 0);
+
+        if (held_dx != 0 || held_dy != 0) {
+            gameplay->arrow_hold_ticks++;
+            if (gameplay->arrow_hold_ticks > 2 &&
+                (gameplay->arrow_hold_ticks % 3) == 0) {
+                if (dx == 0) {
+                    dx += held_dx;
+                }
+                if (dy == 0) {
+                    dy += held_dy;
+                }
+            }
+        } else {
+            gameplay->arrow_hold_ticks = 0;
+        }
+    }
     gameplay->mouse_x = logical_x;
     gameplay->mouse_y = logical_y;
     {

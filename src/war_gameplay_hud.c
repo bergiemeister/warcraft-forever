@@ -582,7 +582,10 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             draw_command_button(renderer, session, &card->buttons[slot], slot,
                                 gameplay->pending_order == card->buttons[slot].kind);
         }
-    } else {
+    } else if (!(session->sim.selected_count == 1 &&
+                 (unit->type == WAR_SIM_GOLD_MINE_TYPE ||
+                  unit->type == 0x20 || unit->type == 0x21 ||
+                  war_sim_is_caster(unit->type)))) {
         war_draw_text(renderer, "NO COMMAND", STATUS_X + 6 * HUD_SCALE,
                       STATUS_Y + 50 * HUD_SCALE, TEXT_SCALE);
     }
@@ -664,8 +667,10 @@ void war_gameplay_hud_render(SDL_Renderer *renderer,
         !gameplay->session->terrain_ready) {
         return;
     }
-    draw_minimap_points(renderer, gameplay);
-    draw_minimap_viewport(renderer, gameplay->session);
+    if (gameplay->session->score.page == 0) {
+        draw_minimap_points(renderer, gameplay);
+        draw_minimap_viewport(renderer, gameplay->session);
+    }
     draw_status(renderer, gameplay);
 }
 
