@@ -2109,6 +2109,20 @@ static int desired_logical_width(UiState state, int session_active)
             option_output_h * OPTION_WINDOW_W) {
         return OPTION_WINDOW_W;
     }
+    if (option_graphics_scale == WAR_GRAPHICS_SCALE_INTEGER) {
+        int scale_y = option_output_h / OPTION_WINDOW_H;
+
+        if (scale_y < 1) {
+            scale_y = 1;
+        }
+        w = (option_output_w / scale_y) & ~1;
+        if (w < OPTION_WINDOW_W) {
+            w = OPTION_WINDOW_W;
+        } else if (w > 960) {
+            w = 960;
+        }
+        return w;
+    }
     w = (option_output_w * OPTION_WINDOW_H + option_output_h / 2) /
         option_output_h;
     w = (w + 1) & ~1;

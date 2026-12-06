@@ -1584,17 +1584,23 @@ int war_vulkan_present(WarVulkan *vk, const void *rgba_pixels, int pitch,
     }
     if (vk->scale_mode == WAR_VK_SCALE_SHARP) {
         float pc[4];
+        float sx = vp.width / (float)frame_w;
+        float sy = vp.height / (float)frame_h;
 
+        if (sx < 1.0f) {
+            sx = 1.0f;
+        } else if (sx > 2.0f) {
+            sx = 2.0f;
+        }
+        if (sy < 1.0f) {
+            sy = 1.0f;
+        } else if (sy > 2.0f) {
+            sy = 2.0f;
+        }
         pc[0] = (float)frame_w;
         pc[1] = (float)frame_h;
-        pc[2] = vp.width / (float)frame_w;
-        pc[3] = vp.height / (float)frame_h;
-        if (pc[2] < 1.0f) {
-            pc[2] = 1.0f;
-        }
-        if (pc[3] < 1.0f) {
-            pc[3] = 1.0f;
-        }
+        pc[2] = sx;
+        pc[3] = sy;
         vk->vkCmdPushConstants(f->cmd, vk->pipe_layout,
                                VK_SHADER_STAGE_FRAGMENT_BIT, 0u, 16u, pc);
     }
