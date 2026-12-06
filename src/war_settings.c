@@ -40,7 +40,7 @@ void war_settings_defaults(WarSettings *settings)
     settings->graphics_mode = 2;
     settings->graphics_size = 4;
     settings->graphics_new = 1;
-    settings->graphics_scale = WAR_GRAPHICS_SCALE_NEAREST;
+    settings->graphics_scale = WAR_GRAPHICS_SCALE_OFF;
 }
 
 int war_settings_load(WarSettings *settings, const char *path)
@@ -99,7 +99,7 @@ int war_settings_load(WarSettings *settings, const char *path)
             settings->graphics_new = val ? 1 : 0;
         } else if (strcmp(line, "graphics_scale") == 0) {
             settings->graphics_scale = clamp_int(
-                val, WAR_GRAPHICS_SCALE_NEAREST, WAR_GRAPHICS_SCALE_LINEAR);
+                val, WAR_GRAPHICS_SCALE_OFF, WAR_GRAPHICS_SCALE_SHARP);
         } else if (strncmp(line, "key_building_", 13) == 0) {
             int idx = atoi(line + 13);
 
@@ -171,8 +171,8 @@ int war_settings_save(const WarSettings *settings, const char *path)
     fprintf(fp, "graphics_size=%d\n", clamp_int(settings->graphics_size, 0, 10));
     fprintf(fp, "graphics_new=%d\n", settings->graphics_new ? 1 : 0);
     fprintf(fp, "graphics_scale=%d\n",
-            clamp_int(settings->graphics_scale, WAR_GRAPHICS_SCALE_NEAREST,
-                      WAR_GRAPHICS_SCALE_LINEAR));
+            clamp_int(settings->graphics_scale, WAR_GRAPHICS_SCALE_OFF,
+                      WAR_GRAPHICS_SCALE_SHARP));
     {
         int i;
 

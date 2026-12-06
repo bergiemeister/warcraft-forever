@@ -657,13 +657,19 @@ typedef struct {
 } VkDescriptorSetLayoutCreateInfo;
 
 typedef struct {
+    VkFlags stageFlags;
+    uint32_t offset;
+    uint32_t size;
+} VkPushConstantRange;
+
+typedef struct {
     VkStructureType sType;
     const void *pNext;
     VkFlags flags;
     uint32_t setLayoutCount;
     const VkDescriptorSetLayout *pSetLayouts;
     uint32_t pushConstantRangeCount;
-    const void *pPushConstantRanges;
+    const VkPushConstantRange *pPushConstantRanges;
 } VkPipelineLayoutCreateInfo;
 
 typedef struct {
@@ -995,6 +1001,7 @@ typedef void (WAR_VKAPI_PTR *PFN_vkCmdBeginRenderPass)(VkCommandBuffer, const Vk
 typedef void (WAR_VKAPI_PTR *PFN_vkCmdEndRenderPass)(VkCommandBuffer);
 typedef void (WAR_VKAPI_PTR *PFN_vkCmdBindPipeline)(VkCommandBuffer, uint32_t, VkPipeline);
 typedef void (WAR_VKAPI_PTR *PFN_vkCmdBindDescriptorSets)(VkCommandBuffer, uint32_t, VkPipelineLayout, uint32_t, uint32_t, const VkDescriptorSet *, uint32_t, const uint32_t *);
+typedef void (WAR_VKAPI_PTR *PFN_vkCmdPushConstants)(VkCommandBuffer, VkPipelineLayout, VkFlags, uint32_t, uint32_t, const void *);
 typedef void (WAR_VKAPI_PTR *PFN_vkCmdSetViewport)(VkCommandBuffer, uint32_t, uint32_t, const VkViewport *);
 typedef void (WAR_VKAPI_PTR *PFN_vkCmdSetScissor)(VkCommandBuffer, uint32_t, uint32_t, const VkRect2D *);
 typedef void (WAR_VKAPI_PTR *PFN_vkCmdDraw)(VkCommandBuffer, uint32_t, uint32_t, uint32_t, uint32_t);

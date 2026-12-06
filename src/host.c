@@ -449,7 +449,7 @@ static int option_language;
 static int option_controls_new = 1;
 static int option_gameplay_new = 1;
 static int option_graphics_new = 1;
-static int option_graphics_scale = WAR_GRAPHICS_SCALE_NEAREST;
+static int option_graphics_scale = WAR_GRAPHICS_SCALE_OFF;
 static int option_difficulty = WAR_AI_CLASSIC;
 static int option_pop_limit = 100;
 static const int option_pop_presets[] = {25, 50, 100, 150, 200, 0};
@@ -1295,10 +1295,10 @@ static const char *graphics_scale_name(int mode)
     if (mode == WAR_GRAPHICS_SCALE_INTEGER) {
         return "INTEGER";
     }
-    if (mode == WAR_GRAPHICS_SCALE_LINEAR) {
-        return "LINEAR";
+    if (mode == WAR_GRAPHICS_SCALE_SHARP) {
+        return "SHARP";
     }
-    return "NEAREST";
+    return "OFF";
 }
 
 static const char *graphics_scale_loc_value(int mode)
@@ -1306,10 +1306,10 @@ static const char *graphics_scale_loc_value(int mode)
     if (mode == WAR_GRAPHICS_SCALE_INTEGER) {
         return war_loc_get("ui.options.scale_integer", "INTEGER");
     }
-    if (mode == WAR_GRAPHICS_SCALE_LINEAR) {
-        return war_loc_get("ui.options.scale_linear", "LINEAR");
+    if (mode == WAR_GRAPHICS_SCALE_SHARP) {
+        return war_loc_get("ui.options.scale_sharp", "SHARP");
     }
-    return war_loc_get("ui.options.scale_nearest", "NEAREST");
+    return war_loc_get("ui.options.scale_off", "OFF");
 }
 
 static void apply_sdl_scale_mode(SDL_Renderer *renderer, SDL_Texture *tex,
@@ -1322,8 +1322,8 @@ static void apply_sdl_scale_mode(SDL_Renderer *renderer, SDL_Texture *tex,
     }
     if (tex) {
         SDL_SetTextureScaleMode(
-            tex, scale_mode == WAR_GRAPHICS_SCALE_LINEAR
-                     ? SDL_ScaleModeLinear
+            tex, scale_mode == WAR_GRAPHICS_SCALE_SHARP
+                     ? SDL_ScaleModeBest
                      : SDL_ScaleModeNearest);
     }
 }
@@ -2369,8 +2369,7 @@ static void apply_graphics_mode(SDL_Window *window, SDL_Renderer *renderer)
     option_update_screen_dest(window);
     if (vk_presenter) {
         SDL_RenderSetIntegerScale(renderer, SDL_FALSE);
-        war_vulkan_set_filter(
-            vk_presenter, option_graphics_scale != WAR_GRAPHICS_SCALE_LINEAR);
+        war_vulkan_set_scale_mode(vk_presenter, option_graphics_scale);
         war_vulkan_resize_surface(vk_presenter);
     } else {
         apply_sdl_scale_mode(renderer, option_screen_texture,
@@ -7820,12 +7819,10 @@ int main(int argc, char **argv)
         SDL_RenderSetIntegerScale(renderer, SDL_FALSE);
         option_update_screen_dest(window);
         if (vk_presenter) {
-            war_vulkan_set_filter(
-                vk_presenter,
-                option_graphics_scale != WAR_GRAPHICS_SCALE_LINEAR);
-            fprintf(stderr, "graphics backend: Vulkan (%s, filter=%s)\n",
+            war_vulkan_set_scale_mode(vk_presenter, option_graphics_scale);
+            fprintf(stderr, "graphics backend: Vulkan (%s, scale=%s)\n",
                     war_vulkan_device_name(vk_presenter),
-                    war_vulkan_is_nearest(vk_presenter) ? "NEAREST" : "LINEAR");
+                    graphics_scale_name(war_vulkan_scale_mode(vk_presenter)));
         } else {
             option_screen_texture =
                 SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888,
@@ -9427,9 +9424,8 @@ int main(int argc, char **argv)
                 res_dropdown_open = 0;
                 option_graphics_scale = (option_graphics_scale + 1) % 3;
                 if (vk_presenter) {
-                    war_vulkan_set_filter(
-                        vk_presenter,
-                        option_graphics_scale != WAR_GRAPHICS_SCALE_LINEAR);
+                    war_vulkan_set_scale_mode(vk_presenter,
+                                              option_graphics_scale);
                 } else {
                     apply_sdl_scale_mode(renderer, option_screen_texture,
                                          option_graphics_scale);

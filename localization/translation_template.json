@@ -1892,18 +1892,18 @@
       "translation": "",
       "max_chars": 18,
       "placeholders": [
-        "%s (NEAREST, INTEGER, or LINEAR)"
+        "%s (OFF, INTEGER, or SHARP)"
       ],
       "notes": "Graphics scaling/filter mode toggle label",
       "hotkey": "S"
     },
-    "ui.options.scale_nearest": {
+    "ui.options.scale_off": {
       "category": "ui_options",
-      "en": "NEAREST",
+      "en": "OFF",
       "translation": "",
       "max_chars": 10,
       "placeholders": [],
-      "notes": "Nearest-Neighbor pixel scaling value"
+      "notes": "Default aspect-fit pixel scaling (Off)"
     },
     "ui.options.scale_integer": {
       "category": "ui_options",
@@ -1913,13 +1913,13 @@
       "placeholders": [],
       "notes": "Integer pixel-snap scaling value"
     },
-    "ui.options.scale_linear": {
+    "ui.options.scale_sharp": {
       "category": "ui_options",
-      "en": "LINEAR",
+      "en": "SHARP",
       "translation": "",
       "max_chars": 10,
       "placeholders": [],
-      "notes": "Linear smooth scaling value"
+      "notes": "Sharp bilinear subpixel-snapped scaling value"
     },
     "ui.options.gameplay_fmt": {
       "category": "ui_options",

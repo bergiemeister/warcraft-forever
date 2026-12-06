@@ -74,6 +74,69 @@ static const uint32_t war_vk_frag_spv[] = {
     0x00000012u, 0x000100fdu, 0x00010038u
 };
 
+/* Sharp-bilinear fragment shader with push_constant { vec2 tex_size; vec2 scale; } */
+static const uint32_t war_vk_frag_sharp_spv[] = {
+    0x07230203u, 0x00010000u, 0x00000000u, 0x00000035u, 0x00000000u,
+    0x00020011u, 0x00000001u, 0x0006000bu, 0x00000001u, 0x4c534c47u,
+    0x6474732eu, 0x3035342eu, 0x00000000u, 0x0003000eu, 0x00000000u,
+    0x00000001u, 0x0007000fu, 0x00000004u, 0x00000002u, 0x6e69616du,
+    0x00000000u, 0x0000001bu, 0x0000001cu, 0x00030010u, 0x00000002u,
+    0x00000007u, 0x00040047u, 0x0000001bu, 0x0000001eu, 0x00000000u,
+    0x00040047u, 0x0000001cu, 0x0000001eu, 0x00000000u, 0x00040047u,
+    0x0000001du, 0x00000022u, 0x00000000u, 0x00040047u, 0x0000001du,
+    0x00000021u, 0x00000000u, 0x00030047u, 0x0000000bu, 0x00000002u,
+    0x00050048u, 0x0000000bu, 0x00000000u, 0x00000023u, 0x00000000u,
+    0x00050048u, 0x0000000bu, 0x00000001u, 0x00000023u, 0x00000008u,
+    0x00020013u, 0x00000003u, 0x00030021u, 0x00000004u, 0x00000003u,
+    0x00030016u, 0x00000005u, 0x00000020u, 0x00040017u, 0x00000006u,
+    0x00000005u, 0x00000002u, 0x00040017u, 0x00000007u, 0x00000005u,
+    0x00000004u, 0x00040015u, 0x00000008u, 0x00000020u, 0x00000001u,
+    0x00090019u, 0x00000009u, 0x00000005u, 0x00000001u, 0x00000000u,
+    0x00000000u, 0x00000000u, 0x00000001u, 0x00000000u, 0x0003001bu,
+    0x0000000au, 0x00000009u, 0x0004001eu, 0x0000000bu, 0x00000006u,
+    0x00000006u, 0x00040020u, 0x0000000cu, 0x00000001u, 0x00000006u,
+    0x00040020u, 0x0000000du, 0x00000003u, 0x00000007u, 0x00040020u,
+    0x0000000eu, 0x00000000u, 0x0000000au, 0x00040020u, 0x0000000fu,
+    0x00000009u, 0x0000000bu, 0x00040020u, 0x00000010u, 0x00000009u,
+    0x00000006u, 0x0004002bu, 0x00000008u, 0x00000011u, 0x00000000u,
+    0x0004002bu, 0x00000008u, 0x00000012u, 0x00000001u, 0x0004002bu,
+    0x00000005u, 0x00000013u, 0x3f000000u, 0x0004002bu, 0x00000005u,
+    0x00000014u, 0x00000000u, 0x0004002bu, 0x00000005u, 0x00000015u,
+    0xbf000000u, 0x0004002bu, 0x00000005u, 0x00000016u, 0x3f800000u,
+    0x0005002cu, 0x00000006u, 0x00000017u, 0x00000013u, 0x00000013u,
+    0x0005002cu, 0x00000006u, 0x00000018u, 0x00000014u, 0x00000014u,
+    0x0005002cu, 0x00000006u, 0x00000019u, 0x00000015u, 0x00000015u,
+    0x0005002cu, 0x00000006u, 0x0000001au, 0x00000016u, 0x00000016u,
+    0x0004003bu, 0x0000000cu, 0x0000001bu, 0x00000001u, 0x0004003bu,
+    0x0000000du, 0x0000001cu, 0x00000003u, 0x0004003bu, 0x0000000eu,
+    0x0000001du, 0x00000000u, 0x0004003bu, 0x0000000fu, 0x0000001eu,
+    0x00000009u, 0x00050036u, 0x00000003u, 0x00000002u, 0x00000000u,
+    0x00000004u, 0x000200f8u, 0x0000001fu, 0x0004003du, 0x00000006u,
+    0x00000020u, 0x0000001bu, 0x00050041u, 0x00000010u, 0x00000021u,
+    0x0000001eu, 0x00000011u, 0x0004003du, 0x00000006u, 0x00000022u,
+    0x00000021u, 0x00050041u, 0x00000010u, 0x00000023u, 0x0000001eu,
+    0x00000012u, 0x0004003du, 0x00000006u, 0x00000024u, 0x00000023u,
+    0x00050085u, 0x00000006u, 0x00000025u, 0x00000020u, 0x00000022u,
+    0x0006000cu, 0x00000006u, 0x00000026u, 0x00000001u, 0x00000008u,
+    0x00000025u, 0x00050083u, 0x00000006u, 0x00000027u, 0x00000025u,
+    0x00000026u, 0x00050085u, 0x00000006u, 0x00000028u, 0x00000027u,
+    0x00000024u, 0x00050083u, 0x00000006u, 0x00000029u, 0x00000028u,
+    0x00000017u, 0x0008000cu, 0x00000006u, 0x0000002au, 0x00000001u,
+    0x0000002bu, 0x00000029u, 0x00000019u, 0x00000018u, 0x00050083u,
+    0x00000006u, 0x0000002bu, 0x00000027u, 0x0000001au, 0x00050085u,
+    0x00000006u, 0x0000002cu, 0x0000002bu, 0x00000024u, 0x00050081u,
+    0x00000006u, 0x0000002du, 0x0000002cu, 0x00000017u, 0x0008000cu,
+    0x00000006u, 0x0000002eu, 0x00000001u, 0x0000002bu, 0x0000002du,
+    0x00000018u, 0x00000017u, 0x00050081u, 0x00000006u, 0x0000002fu,
+    0x00000026u, 0x00000017u, 0x00050081u, 0x00000006u, 0x00000030u,
+    0x0000002fu, 0x0000002au, 0x00050081u, 0x00000006u, 0x00000031u,
+    0x00000030u, 0x0000002eu, 0x00050088u, 0x00000006u, 0x00000032u,
+    0x00000031u, 0x00000022u, 0x0004003du, 0x0000000au, 0x00000033u,
+    0x0000001du, 0x00050057u, 0x00000007u, 0x00000034u, 0x00000033u,
+    0x00000032u, 0x0003003eu, 0x0000001cu, 0x00000034u, 0x000100fdu,
+    0x00010038u
+};
+
 typedef struct {
     VkCommandBuffer cmd;
     VkSemaphore img_avail_sem;
@@ -158,6 +221,7 @@ struct WarVulkan {
     PFN_vkCmdEndRenderPass vkCmdEndRenderPass;
     PFN_vkCmdBindPipeline vkCmdBindPipeline;
     PFN_vkCmdBindDescriptorSets vkCmdBindDescriptorSets;
+    PFN_vkCmdPushConstants vkCmdPushConstants;
     PFN_vkCmdSetViewport vkCmdSetViewport;
     PFN_vkCmdSetScissor vkCmdSetScissor;
     PFN_vkCmdDraw vkCmdDraw;
@@ -196,6 +260,7 @@ struct WarVulkan {
     VkDescriptorSetLayout desc_layout;
     VkPipelineLayout pipe_layout;
     VkPipeline pipeline;
+    VkPipeline pipeline_sharp;
     VkSampler sampler_nearest;
     VkSampler sampler_linear;
     VkSampler sampler;
@@ -206,7 +271,7 @@ struct WarVulkan {
     uint32_t frame_cursor;
     int frame_w;
     int frame_h;
-    int filter_linear;
+    int scale_mode;
     int need_resize;
 };
 
@@ -413,9 +478,11 @@ static int create_render_pass_and_pipeline(WarVulkan *vk)
     VkRenderPassCreateInfo rpci;
     VkShaderModule vert_mod = WAR_VK_NULL_HANDLE;
     VkShaderModule frag_mod = WAR_VK_NULL_HANDLE;
+    VkShaderModule frag_sharp_mod = WAR_VK_NULL_HANDLE;
     VkShaderModuleCreateInfo smci;
     VkDescriptorSetLayoutBinding dslb;
     VkDescriptorSetLayoutCreateInfo dslci;
+    VkPushConstantRange pcr;
     VkPipelineLayoutCreateInfo plci;
     VkPipelineShaderStageCreateInfo stages[2];
     VkPipelineVertexInputStateCreateInfo vi;
@@ -481,10 +548,17 @@ static int create_render_pass_and_pipeline(WarVulkan *vk)
         return 0;
     }
 
+    memset(&pcr, 0, sizeof(pcr));
+    pcr.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    pcr.offset = 0u;
+    pcr.size = 16u;
+
     memset(&plci, 0, sizeof(plci));
     plci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     plci.setLayoutCount = 1u;
     plci.pSetLayouts = &vk->desc_layout;
+    plci.pushConstantRangeCount = 1u;
+    plci.pPushConstantRanges = &pcr;
     if (vk->vkCreatePipelineLayout(vk->device, &plci, NULL, &vk->pipe_layout) != VK_SUCCESS) {
         return 0;
     }
@@ -499,6 +573,13 @@ static int create_render_pass_and_pipeline(WarVulkan *vk)
     smci.codeSize = sizeof(war_vk_frag_spv);
     smci.pCode = war_vk_frag_spv;
     if (vk->vkCreateShaderModule(vk->device, &smci, NULL, &frag_mod) != VK_SUCCESS) {
+        vk->vkDestroyShaderModule(vk->device, vert_mod, NULL);
+        return 0;
+    }
+    smci.codeSize = sizeof(war_vk_frag_sharp_spv);
+    smci.pCode = war_vk_frag_sharp_spv;
+    if (vk->vkCreateShaderModule(vk->device, &smci, NULL, &frag_sharp_mod) != VK_SUCCESS) {
+        vk->vkDestroyShaderModule(vk->device, frag_mod, NULL);
         vk->vkDestroyShaderModule(vk->device, vert_mod, NULL);
         return 0;
     }
@@ -560,10 +641,23 @@ static int create_render_pass_and_pipeline(WarVulkan *vk)
 
     if (vk->vkCreateGraphicsPipelines(vk->device, WAR_VK_NULL_HANDLE, 1u,
                                       &gpci, NULL, &vk->pipeline) != VK_SUCCESS) {
+        vk->vkDestroyShaderModule(vk->device, frag_sharp_mod, NULL);
         vk->vkDestroyShaderModule(vk->device, frag_mod, NULL);
         vk->vkDestroyShaderModule(vk->device, vert_mod, NULL);
         return 0;
     }
+    stages[1].module = frag_sharp_mod;
+    if (vk->vkCreateGraphicsPipelines(vk->device, WAR_VK_NULL_HANDLE, 1u,
+                                      &gpci, NULL,
+                                      &vk->pipeline_sharp) != VK_SUCCESS) {
+        vk->vkDestroyPipeline(vk->device, vk->pipeline, NULL);
+        vk->pipeline = WAR_VK_NULL_HANDLE;
+        vk->vkDestroyShaderModule(vk->device, frag_sharp_mod, NULL);
+        vk->vkDestroyShaderModule(vk->device, frag_mod, NULL);
+        vk->vkDestroyShaderModule(vk->device, vert_mod, NULL);
+        return 0;
+    }
+    vk->vkDestroyShaderModule(vk->device, frag_sharp_mod, NULL);
     vk->vkDestroyShaderModule(vk->device, frag_mod, NULL);
     vk->vkDestroyShaderModule(vk->device, vert_mod, NULL);
     return 1;
@@ -822,6 +916,7 @@ static int load_vulkan_functions(WarVulkan *vk)
     ok &= load_inst_fn(vk, (void **)&vk->vkCmdEndRenderPass, "vkCmdEndRenderPass");
     ok &= load_inst_fn(vk, (void **)&vk->vkCmdBindPipeline, "vkCmdBindPipeline");
     ok &= load_inst_fn(vk, (void **)&vk->vkCmdBindDescriptorSets, "vkCmdBindDescriptorSets");
+    ok &= load_inst_fn(vk, (void **)&vk->vkCmdPushConstants, "vkCmdPushConstants");
     ok &= load_inst_fn(vk, (void **)&vk->vkCmdSetViewport, "vkCmdSetViewport");
     ok &= load_inst_fn(vk, (void **)&vk->vkCmdSetScissor, "vkCmdSetScissor");
     ok &= load_inst_fn(vk, (void **)&vk->vkCmdDraw, "vkCmdDraw");
@@ -1068,7 +1163,7 @@ WarVulkan *war_vulkan_create(SDL_Window *window, int frame_w, int frame_h)
         war_vulkan_destroy(vk);
         return NULL;
     }
-    vk->filter_linear = 0;
+    vk->scale_mode = WAR_VK_SCALE_OFF;
     vk->sampler = vk->sampler_nearest;
 
     memset(&dps, 0, sizeof(dps));
@@ -1178,6 +1273,9 @@ void war_vulkan_destroy(WarVulkan *vk)
             vk->vkDestroySampler(vk->device, vk->sampler_linear, NULL);
         }
         vk->sampler = WAR_VK_NULL_HANDLE;
+        if (vk->pipeline_sharp != WAR_VK_NULL_HANDLE) {
+            vk->vkDestroyPipeline(vk->device, vk->pipeline_sharp, NULL);
+        }
         if (vk->pipeline != WAR_VK_NULL_HANDLE) {
             vk->vkDestroyPipeline(vk->device, vk->pipeline, NULL);
         }
@@ -1235,19 +1333,26 @@ int war_vulkan_set_frame_size(WarVulkan *vk, int frame_w, int frame_h)
     return 1;
 }
 
-int war_vulkan_set_filter(WarVulkan *vk, int nearest)
+int war_vulkan_set_scale_mode(WarVulkan *vk, int scale_mode)
 {
-    int want_linear = nearest ? 0 : 1;
+    int clamped = scale_mode;
+    int want_linear;
+    int was_linear;
     uint32_t i;
 
     if (!vk || !vk->device) {
         return 0;
     }
-    if (vk->filter_linear == want_linear) {
+    if (clamped < WAR_VK_SCALE_OFF || clamped > WAR_VK_SCALE_SHARP) {
+        clamped = WAR_VK_SCALE_OFF;
+    }
+    was_linear = (vk->scale_mode == WAR_VK_SCALE_SHARP);
+    want_linear = (clamped == WAR_VK_SCALE_SHARP);
+    vk->scale_mode = clamped;
+    if (was_linear == want_linear) {
         return 1;
     }
     vk->vkDeviceWaitIdle(vk->device);
-    vk->filter_linear = want_linear;
     vk->sampler = want_linear ? vk->sampler_linear : vk->sampler_nearest;
     for (i = 0; i < WAR_VK_MAX_FRAMES; i++) {
         VkDescriptorImageInfo dii;
@@ -1274,9 +1379,9 @@ int war_vulkan_set_filter(WarVulkan *vk, int nearest)
     return 1;
 }
 
-int war_vulkan_is_nearest(const WarVulkan *vk)
+int war_vulkan_scale_mode(const WarVulkan *vk)
 {
-    return vk ? !vk->filter_linear : 0;
+    return vk ? vk->scale_mode : WAR_VK_SCALE_OFF;
 }
 
 int war_vulkan_present(WarVulkan *vk, const void *rgba_pixels, int pitch,
@@ -1290,6 +1395,8 @@ int war_vulkan_present(WarVulkan *vk, const void *rgba_pixels, int pitch,
     int row;
     int win_w = 0;
     int win_h = 0;
+    int draw_w = 0;
+    int draw_h = 0;
     VkCommandBufferBeginInfo cbbi;
     VkImageMemoryBarrier barrier;
     VkBufferImageCopy region;
@@ -1304,6 +1411,12 @@ int war_vulkan_present(WarVulkan *vk, const void *rgba_pixels, int pitch,
     if (!vk || !rgba_pixels || frame_w <= 0 || frame_h <= 0 ||
         pitch < frame_w * 4) {
         return 0;
+    }
+    SDL_Vulkan_GetDrawableSize(vk->window, &draw_w, &draw_h);
+    if (draw_w > 0 && draw_h > 0 &&
+        ((uint32_t)draw_w != vk->swap_extent.width ||
+         (uint32_t)draw_h != vk->swap_extent.height)) {
+        vk->need_resize = 1;
     }
     if (vk->need_resize) {
         if (!recreate_swapchain(vk)) {
@@ -1405,14 +1518,33 @@ int war_vulkan_present(WarVulkan *vk, const void *rgba_pixels, int pitch,
     rpbi.pClearValues = &clear_val;
     vk->vkCmdBeginRenderPass(f->cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
 
-    vk->vkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                          vk->pipeline);
+    vk->vkCmdBindPipeline(
+        f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+        vk->scale_mode == WAR_VK_SCALE_SHARP ? vk->pipeline_sharp : vk->pipeline);
     vk->vkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 vk->pipe_layout, 0u, 1u, &f->desc_set, 0u,
                                 NULL);
 
     SDL_GetWindowSize(vk->window, &win_w, &win_h);
-    if (dest_rect && win_w > 0 && win_h > 0) {
+    if (vk->scale_mode == WAR_VK_SCALE_INTEGER &&
+        vk->swap_extent.width >= (uint32_t)frame_w &&
+        vk->swap_extent.height >= (uint32_t)frame_h) {
+        int sx_int = (int)vk->swap_extent.width / frame_w;
+        int sy_int = (int)vk->swap_extent.height / frame_h;
+        int int_scale = sx_int < sy_int ? sx_int : sy_int;
+        int vw;
+        int vh;
+
+        if (int_scale < 1) {
+            int_scale = 1;
+        }
+        vw = frame_w * int_scale;
+        vh = frame_h * int_scale;
+        vp.x = (float)(((int)vk->swap_extent.width - vw) / 2);
+        vp.y = (float)(((int)vk->swap_extent.height - vh) / 2);
+        vp.width = (float)vw;
+        vp.height = (float)vh;
+    } else if (dest_rect && win_w > 0 && win_h > 0) {
         float sx = (float)vk->swap_extent.width / (float)win_w;
         float sy = (float)vk->swap_extent.height / (float)win_h;
         int vx = (int)((float)dest_rect->x * sx + 0.5f);
@@ -1449,6 +1581,22 @@ int war_vulkan_present(WarVulkan *vk, const void *rgba_pixels, int pitch,
         vp.y = 0.0f;
         vp.width = (float)vk->swap_extent.width;
         vp.height = (float)vk->swap_extent.height;
+    }
+    if (vk->scale_mode == WAR_VK_SCALE_SHARP) {
+        float pc[4];
+
+        pc[0] = (float)frame_w;
+        pc[1] = (float)frame_h;
+        pc[2] = vp.width / (float)frame_w;
+        pc[3] = vp.height / (float)frame_h;
+        if (pc[2] < 1.0f) {
+            pc[2] = 1.0f;
+        }
+        if (pc[3] < 1.0f) {
+            pc[3] = 1.0f;
+        }
+        vk->vkCmdPushConstants(f->cmd, vk->pipe_layout,
+                               VK_SHADER_STAGE_FRAGMENT_BIT, 0u, 16u, pc);
     }
     vp.minDepth = 0.0f;
     vp.maxDepth = 1.0f;

@@ -3872,8 +3872,8 @@ int main(int argc, char **argv)
         if (!check(s.speed == 30 && s.controls_new == 1 &&
                        s.difficulty == WAR_AI_CLASSIC &&
                        s.graphics_mode == 2 && s.graphics_new == 1 &&
-                       s.graphics_scale == WAR_GRAPHICS_SCALE_NEAREST,
-                   "default settings use classic speed 30, borderless new graphics and nearest scale")) {
+                       s.graphics_scale == WAR_GRAPHICS_SCALE_OFF,
+                   "default settings use classic speed 30, borderless new graphics and scale off")) {
             return 1;
         }
         s.speed = 65;
@@ -3912,20 +3912,20 @@ int main(int argc, char **argv)
         {
             int dx = -1, dy = -1, dw = -1, dh = -1;
 
-            /* 1280x800 with 640x400 -> exact 2x2 in NEAREST and INTEGER */
+            /* 1280x800 with 640x400 -> exact 2x2 in OFF and INTEGER */
             war_settings_compute_viewport(1280, 800, 640, 400,
-                                          WAR_GRAPHICS_SCALE_NEAREST,
+                                          WAR_GRAPHICS_SCALE_OFF,
                                           &dx, &dy, &dw, &dh);
             if (!check(dx == 0 && dy == 0 && dw == 1280 && dh == 800,
-                       "nearest viewport exact 2x2 at 1280x800")) {
+                       "off viewport exact 2x2 at 1280x800")) {
                 return 1;
             }
-            /* 1920x1080 with 640x400: NEAREST aspect-fits 1728x1080, INTEGER snaps to 2x2 1280x800 */
+            /* 1920x1080 with 640x400: OFF aspect-fits 1728x1080, INTEGER snaps to 2x2 1280x800 */
             war_settings_compute_viewport(1920, 1080, 640, 400,
-                                          WAR_GRAPHICS_SCALE_NEAREST,
+                                          WAR_GRAPHICS_SCALE_OFF,
                                           &dx, &dy, &dw, &dh);
             if (!check(dx == 96 && dy == 0 && dw == 1728 && dh == 1080,
-                       "nearest viewport aspect-fits 640x400 at 1080p")) {
+                       "off viewport aspect-fits 640x400 at 1080p")) {
                 return 1;
             }
             war_settings_compute_viewport(1920, 1080, 640, 400,
@@ -3935,12 +3935,12 @@ int main(int argc, char **argv)
                        "integer viewport snaps 640x400 to 2x2 at 1080p")) {
                 return 1;
             }
-            /* 1920x1080 ingame 16:9 (712x400): NEAREST fills 1920x1080, INTEGER snaps to 2x2 1424x800 */
+            /* 1920x1080 ingame 16:9 (712x400): OFF/SHARP fill 1920x1080, INTEGER snaps to 2x2 1424x800 */
             war_settings_compute_viewport(1920, 1080, 712, 400,
-                                          WAR_GRAPHICS_SCALE_NEAREST,
+                                          WAR_GRAPHICS_SCALE_SHARP,
                                           &dx, &dy, &dw, &dh);
             if (!check(dx == 0 && dy == 0 && dw == 1920 && dh == 1080,
-                       "nearest viewport fills 16:9 712x400 at 1080p")) {
+                       "sharp viewport fills 16:9 712x400 at 1080p")) {
                 return 1;
             }
             war_settings_compute_viewport(1920, 1080, 712, 400,
@@ -6046,19 +6046,26 @@ int main(int argc, char **argv)
                                        war_vulkan_device_name(vk)[0] != '\0' &&
                                        war_vulkan_swapchain_width(vk) > 0 &&
                                        war_vulkan_swapchain_height(vk) > 0 &&
-                                       war_vulkan_is_nearest(vk) == 1 &&
+                                       war_vulkan_scale_mode(vk) == WAR_VK_SCALE_OFF &&
                                        war_vulkan_present(vk, px, 640 * 4, 640,
                                                           400, &dst) &&
-                                       war_vulkan_set_filter(vk, 0) &&
-                                       war_vulkan_is_nearest(vk) == 0 &&
+                                       war_vulkan_set_scale_mode(
+                                           vk, WAR_VK_SCALE_INTEGER) &&
+                                       war_vulkan_scale_mode(vk) == WAR_VK_SCALE_INTEGER &&
+                                       war_vulkan_present(vk, px, 640 * 4, 640,
+                                                          400, &dst) &&
+                                       war_vulkan_set_scale_mode(
+                                           vk, WAR_VK_SCALE_SHARP) &&
+                                       war_vulkan_scale_mode(vk) == WAR_VK_SCALE_SHARP &&
                                        war_vulkan_set_frame_size(vk, 712, 400) &&
                                        war_vulkan_present(vk, px, 712 * 4, 712,
                                                           400, &dst) &&
-                                       war_vulkan_set_filter(vk, 1) &&
-                                       war_vulkan_is_nearest(vk) == 1 &&
+                                       war_vulkan_set_scale_mode(
+                                           vk, WAR_VK_SCALE_OFF) &&
+                                       war_vulkan_scale_mode(vk) == WAR_VK_SCALE_OFF &&
                                        war_vulkan_present(vk, px, 712 * 4, 712,
                                                           400, &dst),
-                                   "vulkan create present resize and filter toggle")) {
+                                   "vulkan create present resize and scale mode toggle")) {
                             free(px);
                             war_vulkan_destroy(vk);
                             SDL_DestroyWindow(vk_win);
@@ -6292,13 +6299,13 @@ int main(int argc, char **argv)
                 war_settings_defaults(&ws);
                 ws.graphics_new = 0;
                 ws.graphics_size = 10; /* 3840x2160 4K */
-                ws.graphics_scale = WAR_GRAPHICS_SCALE_LINEAR;
+                ws.graphics_scale = WAR_GRAPHICS_SCALE_SHARP;
                 if (!check(war_settings_save(&ws, spath) &&
                                war_settings_load(&ws_loaded, spath) &&
                                ws_loaded.graphics_new == 0 &&
                                ws_loaded.graphics_size == 10 &&
-                               ws_loaded.graphics_scale == WAR_GRAPHICS_SCALE_LINEAR,
-                           "settings persists graphics_new=0, 4K graphics_size=10 and graphics_scale=LINEAR")) {
+                               ws_loaded.graphics_scale == WAR_GRAPHICS_SCALE_SHARP,
+                           "settings persists graphics_new=0, 4K graphics_size=10 and graphics_scale=SHARP")) {
                     war_gameplay_leave(&ws_gp);
                     war_session_shutdown(&ws_sess);
                     free(war);
@@ -6461,14 +6468,14 @@ int main(int argc, char **argv)
                                   "RATHAUS") == 0 &&
                            strcmp(war_command_label(WAR_COMMAND_RALLY),
                                   "SAMMELN") == 0 &&
-                           strcmp(war_loc_get("ui.options.scale_nearest", ""),
-                                  "PIXEL") == 0 &&
+                           strcmp(war_loc_get("ui.options.scale_off", ""),
+                                  "AUS") == 0 &&
                            strcmp(war_loc_get("ui.options.scale_integer", ""),
-                                  "GANZZAHL") == 0 &&
-                           strcmp(war_loc_get("ui.options.scale_linear", ""),
-                                  "WEICH") == 0 &&
-                           war_font_text_width("SKALA: GANZZAHL", 1) <= 101 &&
-                           war_font_text_width("SCALE: NEAREST", 1) <= 101,
+                                  "INTEGER") == 0 &&
+                           strcmp(war_loc_get("ui.options.scale_sharp", ""),
+                                  "SCHARF") == 0 &&
+                           war_font_text_width("SKALA: INTEGER", 1) <= 101 &&
+                           war_font_text_width("SCALE: INTEGER", 1) <= 101,
                        "de.json removes redundant hotkey hints and loads new keys")) {
                 war_loc_shutdown();
                 free(war);
