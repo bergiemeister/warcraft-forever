@@ -40,6 +40,7 @@ void war_settings_defaults(WarSettings *settings)
     settings->graphics_mode = 2;
     settings->graphics_size = 4;
     settings->graphics_new = 1;
+    settings->graphics_scale = WAR_GRAPHICS_SCALE_NEAREST;
 }
 
 int war_settings_load(WarSettings *settings, const char *path)
@@ -96,6 +97,9 @@ int war_settings_load(WarSettings *settings, const char *path)
             settings->graphics_size = clamp_int(val, 0, 10);
         } else if (strcmp(line, "graphics_new") == 0) {
             settings->graphics_new = val ? 1 : 0;
+        } else if (strcmp(line, "graphics_scale") == 0) {
+            settings->graphics_scale = clamp_int(
+                val, WAR_GRAPHICS_SCALE_NEAREST, WAR_GRAPHICS_SCALE_LINEAR);
         } else if (strncmp(line, "key_building_", 13) == 0) {
             int idx = atoi(line + 13);
 
@@ -166,6 +170,9 @@ int war_settings_save(const WarSettings *settings, const char *path)
     fprintf(fp, "graphics_mode=%d\n", clamp_int(settings->graphics_mode, 0, 2));
     fprintf(fp, "graphics_size=%d\n", clamp_int(settings->graphics_size, 0, 10));
     fprintf(fp, "graphics_new=%d\n", settings->graphics_new ? 1 : 0);
+    fprintf(fp, "graphics_scale=%d\n",
+            clamp_int(settings->graphics_scale, WAR_GRAPHICS_SCALE_NEAREST,
+                      WAR_GRAPHICS_SCALE_LINEAR));
     {
         int i;
 
@@ -179,4 +186,101 @@ int war_settings_save(const WarSettings *settings, const char *path)
     }
     fclose(fp);
     return 1;
+}
+
+void war_settings_compute_viewport(int out_w, int out_h,
+                                   int logical_w, int logical_h,
+                                   int scale_mode,
+                                   int *dest_x, int *dest_y,
+                                   int *dest_w, int *dest_h)
+{
+    int x = 0;
+    int y = 0;
+    int w = out_w;
+    int h = out_h;
+    float scale;
+
+    if (out_w <= 0 || out_h <= 0 || logical_w <= 0 || logical_h <= 0) {
+        return;
+    }
+    if (scale_mode == WAR_GRAPHICS_SCALE_INTEGER) {
+        int int_scale = out_w / logical_w;
+
+        if (out_h / logical_h < int_scale) {
+            int_scale = out_h / logical_h;
+        }
+        if (int_scale >= 1) {
+            w = logical_w * int_scale;
+            h = logical_h * int_scale;
+            x = (out_w - w) / 2;
+            y = (out_h - h) / 2;
+            if (dest_x) {
+                *dest_x = x;
+            }
+            if (dest_y) {
+                *dest_y = y;
+            }
+            if (dest_w) {
+                *dest_w = w;
+            }
+            if (dest_h) {
+                *dest_h = h;
+            }
+            return;
+        }
+    }
+    if (logical_w > 640) {
+        int diff = logical_w * out_h - out_w * logical_h;
+
+        if (diff < 0) {
+            diff = -diff;
+        }
+        if (diff <= out_h * 2) {
+            if (dest_x) {
+                *dest_x = 0;
+            }
+            if (dest_y) {
+                *dest_y = 0;
+            }
+            if (dest_w) {
+                *dest_w = out_w;
+            }
+            if (dest_h) {
+                *dest_h = out_h;
+            }
+            return;
+        }
+    }
+    scale = (float)out_w / (float)logical_w;
+    if ((float)out_h / (float)logical_h < scale) {
+        scale = (float)out_h / (float)logical_h;
+    }
+    w = (int)((float)logical_w * scale + 0.5f);
+    h = (int)((float)logical_h * scale + 0.5f);
+    if (w < 1) {
+        w = 1;
+    }
+    if (h < 1) {
+        h = 1;
+    }
+    if (w > out_w) {
+        w = out_w;
+    }
+    if (h > out_h) {
+        h = out_h;
+    }
+    x = (out_w - w) / 2;
+    y = (out_h - h) / 2;
+    if (dest_x) {
+        *dest_x = x;
+    }
+    if (dest_y) {
+        *dest_y = y;
+    }
+    if (dest_w) {
+        *dest_w = w;
+    }
+    if (dest_h) {
+        *dest_h = h;
+    }
 }

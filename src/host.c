@@ -68,6 +68,7 @@
 #define OPTION_GAMEPLAY_MODE_CODE 0x53
 #define OPTION_GRAPHICS_STYLE_CODE 0x54
 #define OPTION_SCROLL_SPEED_CODE 0x55
+#define OPTION_GRAPHICS_SCALE_CODE 0x56
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
 #define WAR_FOREVER_TITLE "Warcraft - Forever v0.2.2"
@@ -448,6 +449,7 @@ static int option_language;
 static int option_controls_new = 1;
 static int option_gameplay_new = 1;
 static int option_graphics_new = 1;
+static int option_graphics_scale = WAR_GRAPHICS_SCALE_NEAREST;
 static int option_difficulty = WAR_AI_CLASSIC;
 static int option_pop_limit = 100;
 static const int option_pop_presets[] = {25, 50, 100, 150, 200, 0};
@@ -728,6 +730,7 @@ static void save_host_settings(void)
     settings.graphics_mode = option_mode;
     settings.graphics_size = option_size;
     settings.graphics_new = option_graphics_new ? 1 : 0;
+    settings.graphics_scale = option_graphics_scale;
     for (i = 0; i < WAR_BUILDING_BIND_COUNT; i++) {
         settings.building_keys[i] = option_building_keys[i];
     }
@@ -764,6 +767,7 @@ static void load_host_settings(void)
     option_mode = settings.graphics_mode;
     option_size = settings.graphics_size;
     option_graphics_new = settings.graphics_new ? 1 : 0;
+    option_graphics_scale = settings.graphics_scale;
     for (i = 0; i < WAR_BUILDING_BIND_COUNT; i++) {
         option_building_keys[i] = settings.building_keys[i];
     }
@@ -1286,6 +1290,44 @@ static void build_options_dialog(void)
     fprintf(stderr, "options menu: %d items\n", options_dialog.count);
 }
 
+static const char *graphics_scale_name(int mode)
+{
+    if (mode == WAR_GRAPHICS_SCALE_INTEGER) {
+        return "INTEGER";
+    }
+    if (mode == WAR_GRAPHICS_SCALE_LINEAR) {
+        return "LINEAR";
+    }
+    return "NEAREST";
+}
+
+static const char *graphics_scale_loc_value(int mode)
+{
+    if (mode == WAR_GRAPHICS_SCALE_INTEGER) {
+        return war_loc_get("ui.options.scale_integer", "INTEGER");
+    }
+    if (mode == WAR_GRAPHICS_SCALE_LINEAR) {
+        return war_loc_get("ui.options.scale_linear", "LINEAR");
+    }
+    return war_loc_get("ui.options.scale_nearest", "NEAREST");
+}
+
+static void apply_sdl_scale_mode(SDL_Renderer *renderer, SDL_Texture *tex,
+                                 int scale_mode)
+{
+    if (renderer) {
+        SDL_RenderSetIntegerScale(
+            renderer,
+            scale_mode == WAR_GRAPHICS_SCALE_INTEGER ? SDL_TRUE : SDL_FALSE);
+    }
+    if (tex) {
+        SDL_SetTextureScaleMode(
+            tex, scale_mode == WAR_GRAPHICS_SCALE_LINEAR
+                     ? SDL_ScaleModeLinear
+                     : SDL_ScaleModeNearest);
+    }
+}
+
 static void build_graphics_dialog(void)
 {
     unsigned char *data = (unsigned char *)malloc(1024);
@@ -1302,15 +1344,15 @@ static void build_graphics_dialog(void)
                     war_loc_get("ui.options.graphics", "GRAPHICS"));
     snprintf(text, sizeof(text), "%s %s", option_mark(option_mode == 0),
              war_loc_get("ui.options.windowed", "WINDOWED"));
-    option_add_styled_item(&graphics_dialog, data, &used, 40, 28,
+    option_add_styled_item(&graphics_dialog, data, &used, 40, 24,
                            OPTION_MODE_BASE + 0, 'W', text, 112);
     snprintf(text, sizeof(text), "%s %s", option_mark(option_mode == 1),
              war_loc_get("ui.options.fullscreen", "FULLSCREEN"));
-    option_add_styled_item(&graphics_dialog, data, &used, 40, 48,
+    option_add_styled_item(&graphics_dialog, data, &used, 40, 42,
                            OPTION_MODE_BASE + 1, 'F', text, 112);
     snprintf(text, sizeof(text), "%s %s", option_mark(option_mode == 2),
              war_loc_get("ui.options.borderless", "BORDERLESS"));
-    option_add_styled_item(&graphics_dialog, data, &used, 40, 68,
+    option_add_styled_item(&graphics_dialog, data, &used, 40, 60,
                            OPTION_MODE_BASE + 2, 'D', text, 112);
     snprintf(text, sizeof(text), "%d X %d %s",
              option_sizes[option_size].w, option_sizes[option_size].h,
@@ -1326,15 +1368,22 @@ static void build_graphics_dialog(void)
              option_graphics_new ? "NEW" : "CLASSIC");
     option_add_styled_item(&graphics_dialog, data, &used, 168, 68,
                            OPTION_GRAPHICS_STYLE_CODE, 'M', text, 112);
+    snprintf(text, sizeof(text),
+             war_loc_get("ui.options.scale_fmt", "SCALE: %s"),
+             graphics_scale_loc_value(option_graphics_scale));
+    option_add_styled_item(&graphics_dialog, data, &used, 40, 80,
+                           OPTION_GRAPHICS_SCALE_CODE, 'S', text, 112);
     option_add_styled_item(&graphics_dialog, data, &used, 133, 104,
                            OPTION_BACK_CODE, 'B',
                            war_loc_get("ui.common.back", "BACK"), 54);
     graphics_dialog.size = used;
     graphics_ready = 1;
-    fprintf(stderr, "graphics menu: mode=%s size=%dx%d style=%s items=%d\n",
+    fprintf(stderr,
+            "graphics menu: mode=%s size=%dx%d style=%s scale=%s items=%d\n",
             option_mode_names[option_mode], option_sizes[option_size].w,
             option_sizes[option_size].h,
-            option_graphics_new ? "NEW" : "CLASSIC", graphics_dialog.count);
+            option_graphics_new ? "NEW" : "CLASSIC",
+            graphics_scale_name(option_graphics_scale), graphics_dialog.count);
 }
 
 static void build_resolution_dialog(void)
@@ -1631,36 +1680,43 @@ static void build_game_graphics_dialog(void)
                     war_loc_get("ui.options.graphics", "GRAPHICS"));
     snprintf(text, sizeof(text), "%s %s", option_mark(option_mode == 0),
              war_loc_get("ui.options.windowed", "WINDOWED"));
-    option_add_game_item(&game_graphics_dialog, data, &used, 21, 20,
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 19,
                          OPTION_MODE_BASE + 0, 'W', text, 112);
     snprintf(text, sizeof(text), "%s %s", option_mark(option_mode == 1),
              war_loc_get("ui.options.fullscreen", "FULLSCREEN"));
-    option_add_game_item(&game_graphics_dialog, data, &used, 21, 36,
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 34,
                          OPTION_MODE_BASE + 1, 'F', text, 112);
     snprintf(text, sizeof(text), "%s %s", option_mark(option_mode == 2),
              war_loc_get("ui.options.borderless", "BORDERLESS"));
-    option_add_game_item(&game_graphics_dialog, data, &used, 21, 52,
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 49,
                          OPTION_MODE_BASE + 2, 'D', text, 112);
     snprintf(text, sizeof(text), "%d X %d %s",
              option_sizes[option_size].w, option_sizes[option_size].h,
              res_dropdown_open ? "^" : "v");
-    option_add_game_item(&game_graphics_dialog, data, &used, 21, 68,
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 64,
                          OPTION_RESOLUTION_CODE, 'R', text, 112);
     snprintf(text, sizeof(text),
              war_loc_get("ui.options.mode_fmt", "MODE: %s"),
              option_graphics_new ? "NEW" : "CLASSIC");
-    option_add_game_item(&game_graphics_dialog, data, &used, 21, 84,
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 79,
                          OPTION_GRAPHICS_STYLE_CODE, 'M', text, 112);
+    snprintf(text, sizeof(text),
+             war_loc_get("ui.options.scale_fmt", "SCALE: %s"),
+             graphics_scale_loc_value(option_graphics_scale));
+    option_add_game_item(&game_graphics_dialog, data, &used, 21, 94,
+                         OPTION_GRAPHICS_SCALE_CODE, 'S', text, 112);
     option_add_game_item(&game_graphics_dialog, data, &used, 49, 113,
                          OPTION_BACK_CODE, 'B',
                          war_loc_get("ui.common.back", "BACK"), 54);
     game_graphics_dialog.size = used;
     prepare_game_options_dialog(&game_graphics_dialog);
     game_graphics_ready = 1;
-    fprintf(stderr, "game graphics menu: mode=%s size=%dx%d style=%s items=%d\n",
+    fprintf(stderr,
+            "game graphics menu: mode=%s size=%dx%d style=%s scale=%s items=%d\n",
             option_mode_names[option_mode], option_sizes[option_size].w,
             option_sizes[option_size].h,
             option_graphics_new ? "NEW" : "CLASSIC",
+            graphics_scale_name(option_graphics_scale),
             game_graphics_dialog.count);
 }
 
@@ -2021,7 +2077,6 @@ static void option_update_screen_dest(SDL_Window *window)
 {
     int out_w = OPTION_WINDOW_W;
     int out_h = OPTION_WINDOW_H;
-    float scale;
 
     if (!window) {
         return;
@@ -2029,28 +2084,10 @@ static void option_update_screen_dest(SDL_Window *window)
     SDL_GetWindowSize(window, &out_w, &out_h);
     option_output_w = out_w;
     option_output_h = out_h;
-    if (out_w > 0 && out_h > 0 && current_logical_w > OPTION_WINDOW_W) {
-        int diff = current_logical_w * out_h - out_w * current_logical_h;
-
-        if (diff < 0) {
-            diff = -diff;
-        }
-        if (diff <= out_h * 2) {
-            option_screen_dest.x = 0;
-            option_screen_dest.y = 0;
-            option_screen_dest.w = out_w;
-            option_screen_dest.h = out_h;
-            return;
-        }
-    }
-    scale = (float)out_w / (float)current_logical_w;
-    if ((float)out_h / (float)current_logical_h < scale) {
-        scale = (float)out_h / (float)current_logical_h;
-    }
-    option_screen_dest.w = (int)(current_logical_w * scale);
-    option_screen_dest.h = (int)(current_logical_h * scale);
-    option_screen_dest.x = (out_w - option_screen_dest.w) / 2;
-    option_screen_dest.y = (out_h - option_screen_dest.h) / 2;
+    war_settings_compute_viewport(
+        out_w, out_h, current_logical_w, current_logical_h,
+        option_graphics_scale, &option_screen_dest.x, &option_screen_dest.y,
+        &option_screen_dest.w, &option_screen_dest.h);
 }
 
 static int is_gameplay_ui_state(UiState state);
@@ -2139,6 +2176,8 @@ static void sync_logical_frame_size(SDL_Window *window,
         if (new_tex) {
             SDL_DestroyTexture(option_screen_texture);
             option_screen_texture = new_tex;
+            apply_sdl_scale_mode(*renderer_ptr, option_screen_texture,
+                                 option_graphics_scale);
         }
     }
     if (renderer_ptr && *renderer_ptr) {
@@ -2327,17 +2366,25 @@ static void apply_graphics_mode(SDL_Window *window, SDL_Renderer *renderer)
                               SDL_WINDOWPOS_CENTERED);
     }
     SDL_RenderSetLogicalSize(renderer, current_logical_w, current_logical_h);
-    SDL_RenderSetIntegerScale(renderer, SDL_FALSE);
     option_update_screen_dest(window);
     if (vk_presenter) {
+        SDL_RenderSetIntegerScale(renderer, SDL_FALSE);
+        war_vulkan_set_filter(
+            vk_presenter, option_graphics_scale != WAR_GRAPHICS_SCALE_LINEAR);
         war_vulkan_resize_surface(vk_presenter);
+    } else {
+        apply_sdl_scale_mode(renderer, option_screen_texture,
+                             option_graphics_scale);
     }
     update_window_grab(window);
     SDL_GetWindowSize(window, &out_w, &out_h);
     fprintf(stderr,
-            "graphics applied: mode=%s size=%dx%d window=%dx%d logical=%dx%d\n",
+            "graphics applied: mode=%s size=%dx%d window=%dx%d logical=%dx%d scale=%s dest=%d,%d %dx%d\n",
             option_mode_names[option_mode], w, h, out_w, out_h,
-            current_logical_w, current_logical_h);
+            current_logical_w, current_logical_h,
+            graphics_scale_name(option_graphics_scale),
+            option_screen_dest.x, option_screen_dest.y,
+            option_screen_dest.w, option_screen_dest.h);
 }
 
 static void res_dropdown_layout(const WarDialog *dialog, int *rx, int *ry,
@@ -2350,7 +2397,7 @@ static void res_dropdown_layout(const WarDialog *dialog, int *rx, int *ry,
         *rx = (dialog ? dialog->x : 0) + (game ? 21 : 168);
     }
     if (ry) {
-        *ry = (dialog ? dialog->y : 0) + (game ? 82 : 50);
+        *ry = (dialog ? dialog->y : 0) + (game ? 78 : 50);
     }
     if (rw) {
         *rw = 112;
@@ -7773,8 +7820,12 @@ int main(int argc, char **argv)
         SDL_RenderSetIntegerScale(renderer, SDL_FALSE);
         option_update_screen_dest(window);
         if (vk_presenter) {
-            fprintf(stderr, "graphics backend: Vulkan (%s)\n",
-                    war_vulkan_device_name(vk_presenter));
+            war_vulkan_set_filter(
+                vk_presenter,
+                option_graphics_scale != WAR_GRAPHICS_SCALE_LINEAR);
+            fprintf(stderr, "graphics backend: Vulkan (%s, filter=%s)\n",
+                    war_vulkan_device_name(vk_presenter),
+                    war_vulkan_is_nearest(vk_presenter) ? "NEAREST" : "LINEAR");
         } else {
             option_screen_texture =
                 SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888,
@@ -7782,8 +7833,12 @@ int main(int argc, char **argv)
                                   OPTION_WINDOW_W, OPTION_WINDOW_H);
             if (!option_screen_texture) {
                 fprintf(stderr, "screen texture: %s\n", SDL_GetError());
+            } else {
+                apply_sdl_scale_mode(renderer, option_screen_texture,
+                                     option_graphics_scale);
             }
-            fprintf(stderr, "graphics backend: SDL software\n");
+            fprintf(stderr, "graphics backend: SDL software (scale=%s)\n",
+                    graphics_scale_name(option_graphics_scale));
         }
         apply_graphics_mode(window, renderer);
     }
@@ -9367,6 +9422,29 @@ int main(int argc, char **argv)
                 rebuild_graphics_dialog();
                 fprintf(stderr, "graphics mode style: %s\n",
                         option_graphics_new ? "NEW" : "CLASSIC");
+            } else if (ui_state == UI_STATE_OPTIONS_GRAPHICS &&
+                       code == OPTION_GRAPHICS_SCALE_CODE) {
+                res_dropdown_open = 0;
+                option_graphics_scale = (option_graphics_scale + 1) % 3;
+                if (vk_presenter) {
+                    war_vulkan_set_filter(
+                        vk_presenter,
+                        option_graphics_scale != WAR_GRAPHICS_SCALE_LINEAR);
+                } else {
+                    apply_sdl_scale_mode(renderer, option_screen_texture,
+                                         option_graphics_scale);
+                }
+                option_update_screen_dest(window);
+                sync_logical_frame_size(
+                    window, &renderer,
+                    desired_logical_width(ui_state, session_active),
+                    &session, session_active);
+                save_host_settings();
+                rebuild_graphics_dialog();
+                fprintf(stderr, "graphics scaling: %s (dest=%d,%d %dx%d)\n",
+                        graphics_scale_name(option_graphics_scale),
+                        option_screen_dest.x, option_screen_dest.y,
+                        option_screen_dest.w, option_screen_dest.h);
             } else if (ui_state == UI_STATE_OPTIONS_RESOLUTION &&
                        code == OPTION_BACK_CODE) {
                 ui_state = UI_STATE_OPTIONS_GRAPHICS;

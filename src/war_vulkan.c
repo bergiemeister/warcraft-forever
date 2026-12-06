@@ -196,6 +196,8 @@ struct WarVulkan {
     VkDescriptorSetLayout desc_layout;
     VkPipelineLayout pipe_layout;
     VkPipeline pipeline;
+    VkSampler sampler_nearest;
+    VkSampler sampler_linear;
     VkSampler sampler;
     VkDescriptorPool desc_pool;
     VkCommandPool cmd_pool;
@@ -204,6 +206,7 @@ struct WarVulkan {
     uint32_t frame_cursor;
     int frame_w;
     int frame_h;
+    int filter_linear;
     int need_resize;
 };
 
@@ -834,6 +837,30 @@ static int load_vulkan_functions(WarVulkan *vk)
     return ok;
 }
 
+static int create_sampler(WarVulkan *vk, int linear, VkSampler *out_sampler)
+{
+    VkSamplerCreateInfo sci;
+
+    memset(&sci, 0, sizeof(sci));
+    sci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    sci.magFilter = linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    sci.minFilter = linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    sci.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sci.anisotropyEnable = VK_FALSE;
+    sci.maxAnisotropy = 1.0f;
+    sci.compareEnable = VK_FALSE;
+    sci.compareOp = VK_COMPARE_OP_ALWAYS;
+    sci.minLod = 0.0f;
+    sci.maxLod = 0.0f;
+    sci.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+    sci.unnormalizedCoordinates = VK_FALSE;
+    return vk->vkCreateSampler(vk->device, &sci, NULL, out_sampler) ==
+           VK_SUCCESS;
+}
+
 static int pick_physical_device(WarVulkan *vk)
 {
     VkPhysicalDevice devs[16];
@@ -923,7 +950,6 @@ WarVulkan *war_vulkan_create(SDL_Window *window, int frame_w, int frame_h)
     const char *dev_exts[1] = {"VK_KHR_swapchain"};
     float qprio = 1.0f;
     uint32_t q_count = 1u;
-    VkSamplerCreateInfo sci;
     VkDescriptorPoolSize dps;
     VkDescriptorPoolCreateInfo dpci;
     VkCommandPoolCreateInfo cpci;
@@ -1037,20 +1063,13 @@ WarVulkan *war_vulkan_create(SDL_Window *window, int frame_w, int frame_h)
         return NULL;
     }
 
-    memset(&sci, 0, sizeof(sci));
-    sci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    sci.magFilter = VK_FILTER_NEAREST;
-    sci.minFilter = VK_FILTER_NEAREST;
-    sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    sci.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sci.compareOp = VK_COMPARE_OP_ALWAYS;
-    sci.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
-    if (vk->vkCreateSampler(vk->device, &sci, NULL, &vk->sampler) != VK_SUCCESS) {
+    if (!create_sampler(vk, 0, &vk->sampler_nearest) ||
+        !create_sampler(vk, 1, &vk->sampler_linear)) {
         war_vulkan_destroy(vk);
         return NULL;
     }
+    vk->filter_linear = 0;
+    vk->sampler = vk->sampler_nearest;
 
     memset(&dps, 0, sizeof(dps));
     dps.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -1152,9 +1171,13 @@ void war_vulkan_destroy(WarVulkan *vk)
         if (vk->desc_pool != WAR_VK_NULL_HANDLE) {
             vk->vkDestroyDescriptorPool(vk->device, vk->desc_pool, NULL);
         }
-        if (vk->sampler != WAR_VK_NULL_HANDLE) {
-            vk->vkDestroySampler(vk->device, vk->sampler, NULL);
+        if (vk->sampler_nearest != WAR_VK_NULL_HANDLE) {
+            vk->vkDestroySampler(vk->device, vk->sampler_nearest, NULL);
         }
+        if (vk->sampler_linear != WAR_VK_NULL_HANDLE) {
+            vk->vkDestroySampler(vk->device, vk->sampler_linear, NULL);
+        }
+        vk->sampler = WAR_VK_NULL_HANDLE;
         if (vk->pipeline != WAR_VK_NULL_HANDLE) {
             vk->vkDestroyPipeline(vk->device, vk->pipeline, NULL);
         }
@@ -1210,6 +1233,50 @@ int war_vulkan_set_frame_size(WarVulkan *vk, int frame_w, int frame_h)
         }
     }
     return 1;
+}
+
+int war_vulkan_set_filter(WarVulkan *vk, int nearest)
+{
+    int want_linear = nearest ? 0 : 1;
+    uint32_t i;
+
+    if (!vk || !vk->device) {
+        return 0;
+    }
+    if (vk->filter_linear == want_linear) {
+        return 1;
+    }
+    vk->vkDeviceWaitIdle(vk->device);
+    vk->filter_linear = want_linear;
+    vk->sampler = want_linear ? vk->sampler_linear : vk->sampler_nearest;
+    for (i = 0; i < WAR_VK_MAX_FRAMES; i++) {
+        VkDescriptorImageInfo dii;
+        VkWriteDescriptorSet wds;
+
+        if (vk->frames[i].tex_view == WAR_VK_NULL_HANDLE ||
+            vk->frames[i].desc_set == WAR_VK_NULL_HANDLE) {
+            continue;
+        }
+        memset(&dii, 0, sizeof(dii));
+        dii.sampler = vk->sampler;
+        dii.imageView = vk->frames[i].tex_view;
+        dii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+        memset(&wds, 0, sizeof(wds));
+        wds.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        wds.dstSet = vk->frames[i].desc_set;
+        wds.dstBinding = 0u;
+        wds.descriptorCount = 1u;
+        wds.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        wds.pImageInfo = &dii;
+        vk->vkUpdateDescriptorSets(vk->device, 1u, &wds, 0u, NULL);
+    }
+    return 1;
+}
+
+int war_vulkan_is_nearest(const WarVulkan *vk)
+{
+    return vk ? !vk->filter_linear : 0;
 }
 
 int war_vulkan_present(WarVulkan *vk, const void *rgba_pixels, int pitch,
@@ -1348,11 +1415,35 @@ int war_vulkan_present(WarVulkan *vk, const void *rgba_pixels, int pitch,
     if (dest_rect && win_w > 0 && win_h > 0) {
         float sx = (float)vk->swap_extent.width / (float)win_w;
         float sy = (float)vk->swap_extent.height / (float)win_h;
+        int vx = (int)((float)dest_rect->x * sx + 0.5f);
+        int vy = (int)((float)dest_rect->y * sy + 0.5f);
+        int vw = (int)((float)dest_rect->w * sx + 0.5f);
+        int vh = (int)((float)dest_rect->h * sy + 0.5f);
 
-        vp.x = (float)dest_rect->x * sx;
-        vp.y = (float)dest_rect->y * sy;
-        vp.width = (float)dest_rect->w * sx;
-        vp.height = (float)dest_rect->h * sy;
+        if (vx < 0) {
+            vw += vx;
+            vx = 0;
+        }
+        if (vy < 0) {
+            vh += vy;
+            vy = 0;
+        }
+        if (vx + vw > (int)vk->swap_extent.width) {
+            vw = (int)vk->swap_extent.width - vx;
+        }
+        if (vy + vh > (int)vk->swap_extent.height) {
+            vh = (int)vk->swap_extent.height - vy;
+        }
+        if (vw < 1) {
+            vw = 1;
+        }
+        if (vh < 1) {
+            vh = 1;
+        }
+        vp.x = (float)vx;
+        vp.y = (float)vy;
+        vp.width = (float)vw;
+        vp.height = (float)vh;
     } else {
         vp.x = 0.0f;
         vp.y = 0.0f;

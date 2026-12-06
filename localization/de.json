@@ -4,7 +4,7 @@
     "language": "de",
     "language_name": "Deutsch (Test)",
     "notes": "Vollstaendige deutsche Test-Lokalisierung fuer Warcraft - Forever (ASCII-kompatibel fuer die Original-Bitmap-Fonts 0xd7/0xd8). Leere Felder fallen automatisch auf 'en' zurueck.",
-    "entry_count": 543
+    "entry_count": 547
   },
   "entries": {
     "cmd.short.move": {
@@ -1885,6 +1885,41 @@
       ],
       "notes": "Graphics mode toggle label",
       "hotkey": "M"
+    },
+    "ui.options.scale_fmt": {
+      "category": "ui_options",
+      "en": "SCALE: %s",
+      "translation": "SKALA: %s",
+      "max_chars": 18,
+      "placeholders": [
+        "%s (NEAREST, INTEGER, or LINEAR)"
+      ],
+      "notes": "Graphics scaling/filter mode toggle label",
+      "hotkey": "S"
+    },
+    "ui.options.scale_nearest": {
+      "category": "ui_options",
+      "en": "NEAREST",
+      "translation": "PIXEL",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Nearest-Neighbor pixel scaling value"
+    },
+    "ui.options.scale_integer": {
+      "category": "ui_options",
+      "en": "INTEGER",
+      "translation": "GANZZAHL",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Integer pixel-snap scaling value"
+    },
+    "ui.options.scale_linear": {
+      "category": "ui_options",
+      "en": "LINEAR",
+      "translation": "WEICH",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Linear smooth scaling value"
     },
     "ui.options.gameplay_fmt": {
       "category": "ui_options",

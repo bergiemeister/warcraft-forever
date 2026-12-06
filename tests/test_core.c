@@ -3871,8 +3871,9 @@ int main(int argc, char **argv)
         war_settings_defaults(&s);
         if (!check(s.speed == 30 && s.controls_new == 1 &&
                        s.difficulty == WAR_AI_CLASSIC &&
-                       s.graphics_mode == 2 && s.graphics_new == 1,
-                   "default settings use classic speed 30 and borderless new graphics")) {
+                       s.graphics_mode == 2 && s.graphics_new == 1 &&
+                       s.graphics_scale == WAR_GRAPHICS_SCALE_NEAREST,
+                   "default settings use classic speed 30, borderless new graphics and nearest scale")) {
             return 1;
         }
         s.speed = 65;
@@ -3882,6 +3883,7 @@ int main(int argc, char **argv)
         s.language = 1;
         s.graphics_mode = 2;
         s.graphics_size = 5;
+        s.graphics_scale = WAR_GRAPHICS_SCALE_INTEGER;
         {
             FILE *probe_fp;
 
@@ -3900,12 +3902,63 @@ int main(int argc, char **argv)
                        loaded.speed == 65 && loaded.controls_new == 0 &&
                        loaded.difficulty == WAR_AI_HARD &&
                        loaded.volumes[0] == 55 && loaded.language == 1 &&
-                       loaded.graphics_mode == 2 && loaded.graphics_size == 5,
+                       loaded.graphics_mode == 2 && loaded.graphics_size == 5 &&
+                       loaded.graphics_scale == WAR_GRAPHICS_SCALE_INTEGER,
                    "settings save and load roundtrip")) {
             remove(cfg_path);
             return 1;
         }
         remove(cfg_path);
+        {
+            int dx = -1, dy = -1, dw = -1, dh = -1;
+
+            /* 1280x800 with 640x400 -> exact 2x2 in NEAREST and INTEGER */
+            war_settings_compute_viewport(1280, 800, 640, 400,
+                                          WAR_GRAPHICS_SCALE_NEAREST,
+                                          &dx, &dy, &dw, &dh);
+            if (!check(dx == 0 && dy == 0 && dw == 1280 && dh == 800,
+                       "nearest viewport exact 2x2 at 1280x800")) {
+                return 1;
+            }
+            /* 1920x1080 with 640x400: NEAREST aspect-fits 1728x1080, INTEGER snaps to 2x2 1280x800 */
+            war_settings_compute_viewport(1920, 1080, 640, 400,
+                                          WAR_GRAPHICS_SCALE_NEAREST,
+                                          &dx, &dy, &dw, &dh);
+            if (!check(dx == 96 && dy == 0 && dw == 1728 && dh == 1080,
+                       "nearest viewport aspect-fits 640x400 at 1080p")) {
+                return 1;
+            }
+            war_settings_compute_viewport(1920, 1080, 640, 400,
+                                          WAR_GRAPHICS_SCALE_INTEGER,
+                                          &dx, &dy, &dw, &dh);
+            if (!check(dx == 320 && dy == 140 && dw == 1280 && dh == 800,
+                       "integer viewport snaps 640x400 to 2x2 at 1080p")) {
+                return 1;
+            }
+            /* 1920x1080 ingame 16:9 (712x400): NEAREST fills 1920x1080, INTEGER snaps to 2x2 1424x800 */
+            war_settings_compute_viewport(1920, 1080, 712, 400,
+                                          WAR_GRAPHICS_SCALE_NEAREST,
+                                          &dx, &dy, &dw, &dh);
+            if (!check(dx == 0 && dy == 0 && dw == 1920 && dh == 1080,
+                       "nearest viewport fills 16:9 712x400 at 1080p")) {
+                return 1;
+            }
+            war_settings_compute_viewport(1920, 1080, 712, 400,
+                                          WAR_GRAPHICS_SCALE_INTEGER,
+                                          &dx, &dy, &dw, &dh);
+            if (!check(dx == 248 && dy == 140 && dw == 1424 && dh == 800,
+                       "integer viewport snaps 16:9 712x400 to 2x2 at 1080p")) {
+                return 1;
+            }
+            /* 3840x2160 4K ingame 16:9 (712x400): INTEGER snaps to 5x5 3560x2000 */
+            war_settings_compute_viewport(3840, 2160, 712, 400,
+                                          WAR_GRAPHICS_SCALE_INTEGER,
+                                          &dx, &dy, &dw, &dh);
+            if (!check(dx == 140 && dy == 80 && dw == 3560 && dh == 2000,
+                       "integer viewport snaps 16:9 712x400 to 5x5 at 4K")) {
+                return 1;
+            }
+        }
     }
 
     {
@@ -4405,8 +4458,8 @@ int main(int argc, char **argv)
                 war_session_shutdown(&cg);
 
                 {
-                    WarSession host_s;
-                    WarSession client_s;
+                    static WarSession host_s;
+                    static WarSession client_s;
                     uint16_t h_sel[1];
                     uint16_t c_sel[1];
                     int h_bldg = -1;
@@ -4540,9 +4593,9 @@ int main(int argc, char **argv)
 
                 {
                     WarLanConfig lcfg;
-                    WarSession lan_h;
-                    WarSession lan_c;
-                    WarSession lan_saved;
+                    static WarSession lan_h;
+                    static WarSession lan_c;
+                    static WarSession lan_saved;
                     unsigned char lbuf[16384];
                     size_t llen;
                     unsigned int sc_id;
@@ -5353,7 +5406,7 @@ int main(int argc, char **argv)
 
             /* 12. Shift-queued build finishes current lumber cycle then builds */
             {
-                WarSession qsess;
+                static WarSession qsess;
                 int qworker = -1;
                 int qhall = -1;
                 int qtree_x = -1;
@@ -5427,7 +5480,7 @@ int main(int argc, char **argv)
 
             /* 13. Pop limit clamp & status bar training failure notice */
             {
-                WarSession psess;
+                static WarSession psess;
                 WarGameplay pgp;
                 char st[128];
                 int hall_idx = -1;
@@ -5993,12 +6046,19 @@ int main(int argc, char **argv)
                                        war_vulkan_device_name(vk)[0] != '\0' &&
                                        war_vulkan_swapchain_width(vk) > 0 &&
                                        war_vulkan_swapchain_height(vk) > 0 &&
+                                       war_vulkan_is_nearest(vk) == 1 &&
                                        war_vulkan_present(vk, px, 640 * 4, 640,
                                                           400, &dst) &&
+                                       war_vulkan_set_filter(vk, 0) &&
+                                       war_vulkan_is_nearest(vk) == 0 &&
                                        war_vulkan_set_frame_size(vk, 712, 400) &&
                                        war_vulkan_present(vk, px, 712 * 4, 712,
+                                                          400, &dst) &&
+                                       war_vulkan_set_filter(vk, 1) &&
+                                       war_vulkan_is_nearest(vk) == 1 &&
+                                       war_vulkan_present(vk, px, 712 * 4, 712,
                                                           400, &dst),
-                                   "vulkan create present resize")) {
+                                   "vulkan create present resize and filter toggle")) {
                             free(px);
                             war_vulkan_destroy(vk);
                             SDL_DestroyWindow(vk_win);
@@ -6232,11 +6292,13 @@ int main(int argc, char **argv)
                 war_settings_defaults(&ws);
                 ws.graphics_new = 0;
                 ws.graphics_size = 10; /* 3840x2160 4K */
+                ws.graphics_scale = WAR_GRAPHICS_SCALE_LINEAR;
                 if (!check(war_settings_save(&ws, spath) &&
                                war_settings_load(&ws_loaded, spath) &&
                                ws_loaded.graphics_new == 0 &&
-                               ws_loaded.graphics_size == 10,
-                           "settings persists graphics_new=0 and 4K graphics_size=10")) {
+                               ws_loaded.graphics_size == 10 &&
+                               ws_loaded.graphics_scale == WAR_GRAPHICS_SCALE_LINEAR,
+                           "settings persists graphics_new=0, 4K graphics_size=10 and graphics_scale=LINEAR")) {
                     war_gameplay_leave(&ws_gp);
                     war_session_shutdown(&ws_sess);
                     free(war);
@@ -6398,7 +6460,15 @@ int main(int argc, char **argv)
                            strcmp(war_loc_get("ui.keys.building_0", ""),
                                   "RATHAUS") == 0 &&
                            strcmp(war_command_label(WAR_COMMAND_RALLY),
-                                  "SAMMELN") == 0,
+                                  "SAMMELN") == 0 &&
+                           strcmp(war_loc_get("ui.options.scale_nearest", ""),
+                                  "PIXEL") == 0 &&
+                           strcmp(war_loc_get("ui.options.scale_integer", ""),
+                                  "GANZZAHL") == 0 &&
+                           strcmp(war_loc_get("ui.options.scale_linear", ""),
+                                  "WEICH") == 0 &&
+                           war_font_text_width("SKALA: GANZZAHL", 1) <= 101 &&
+                           war_font_text_width("SCALE: NEAREST", 1) <= 101,
                        "de.json removes redundant hotkey hints and loads new keys")) {
                 war_loc_shutdown();
                 free(war);
@@ -6422,7 +6492,7 @@ int main(int argc, char **argv)
          * scroll speed, arrow no-zoom, building keybinds, rally auto-harvest,
          * and Spearman spear-throwing animation + projectile FX. */
         {
-            WarSession pt_sess;
+            static WarSession pt_sess;
             WarGameplay pt_gp;
             WarInput pt_in;
             const WarCommandCard *hall_card_new;

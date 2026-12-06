@@ -4,7 +4,7 @@
     "language": "xx",
     "language_name": "YOUR_LANGUAGE_NAME",
     "notes": "Complete translation template for Warcraft - Forever. Copy to localization/<lang>.json (e.g. de.json), fill in \"translation\" for any entry you want localized (leave empty to fall back to \"en\"), keep @1...@2 hotkey markers and %s/%d/%u/%lu placeholders intact, and respect max_chars (ASCII recommended for original 0xd7/0xd8 fonts).",
-    "entry_count": 543
+    "entry_count": 547
   },
   "entries": {
     "cmd.short.move": {
@@ -1885,6 +1885,41 @@
       ],
       "notes": "Graphics mode toggle label",
       "hotkey": "M"
+    },
+    "ui.options.scale_fmt": {
+      "category": "ui_options",
+      "en": "SCALE: %s",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "%s (NEAREST, INTEGER, or LINEAR)"
+      ],
+      "notes": "Graphics scaling/filter mode toggle label",
+      "hotkey": "S"
+    },
+    "ui.options.scale_nearest": {
+      "category": "ui_options",
+      "en": "NEAREST",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Nearest-Neighbor pixel scaling value"
+    },
+    "ui.options.scale_integer": {
+      "category": "ui_options",
+      "en": "INTEGER",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Integer pixel-snap scaling value"
+    },
+    "ui.options.scale_linear": {
+      "category": "ui_options",
+      "en": "LINEAR",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Linear smooth scaling value"
     },
     "ui.options.gameplay_fmt": {
       "category": "ui_options",
