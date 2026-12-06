@@ -1589,13 +1589,13 @@ int war_vulkan_present(WarVulkan *vk, const void *rgba_pixels, int pitch,
 
         if (sx < 1.0f) {
             sx = 1.0f;
-        } else if (sx > 2.0f) {
-            sx = 2.0f;
+        } else if (sx > 1.75f) {
+            sx = 1.75f;
         }
         if (sy < 1.0f) {
             sy = 1.0f;
-        } else if (sy > 2.0f) {
-            sy = 2.0f;
+        } else if (sy > 1.75f) {
+            sy = 1.75f;
         }
         pc[0] = (float)frame_w;
         pc[1] = (float)frame_h;
