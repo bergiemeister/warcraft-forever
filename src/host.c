@@ -3176,7 +3176,7 @@ static int start_campaign_briefing(const char *data_dir,
     war_audio_play_music(war, war_size, 0x1du, 1);
     if (level < 12) {
         war_audio_stop_voices();
-        war_audio_play_voice(war, war_size, (orc ? 0x229u : 0x235u) + level);
+        war_audio_play_voice(war, war_size, (orc ? 0x235u : 0x229u) + level);
     }
     fprintf(stderr,
             "briefing start: race=%s scenario=%04x level=%u flic=%s text=%04x bytes=%u "
