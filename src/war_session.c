@@ -422,6 +422,10 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
     }
     session->player_race = player_race;
     session->enemy_race = enemy_race;
+    snprintf(session->player_names[0], sizeof(session->player_names[0]), "P1");
+    snprintf(session->player_names[1], sizeof(session->player_names[1]), "P2");
+    snprintf(session->player_names[2], sizeof(session->player_names[2]), "AI 1");
+    snprintf(session->player_names[3], sizeof(session->player_names[3]), "AI 2");
 
     session->terrain_ready = war_terrain_load(&session->terrain, war, war_size,
                                               data, size);
@@ -718,6 +722,10 @@ int war_session_init_lan(WarSession *session, const unsigned char *war,
     enemy_race = mixed_races ? (uint8_t)(player_race ^ 1u) : player_race;
     session->player_race = player_race;
     session->enemy_race = enemy_race;
+    snprintf(session->player_names[0], sizeof(session->player_names[0]), "P1");
+    snprintf(session->player_names[1], sizeof(session->player_names[1]), "P2");
+    snprintf(session->player_names[2], sizeof(session->player_names[2]), "AI 1");
+    snprintf(session->player_names[3], sizeof(session->player_names[3]), "AI 2");
 
     session->terrain_ready = war_terrain_load(&session->terrain, war, war_size,
                                               data, size);
@@ -743,6 +751,10 @@ int war_session_init_lan(WarSession *session, const unsigned char *war,
     session->sim.ai_player_mask = ai_mask;
     war_sim_set_ai_enabled(&session->sim, ai_mask != 0);
     war_sim_set_difficulty(&session->sim, config->difficulty);
+    for (slot = 0; slot < 4; slot++) {
+        war_sim_set_owner_difficulty(&session->sim, (uint8_t)slot,
+                                     config->slot_diff[slot]);
+    }
     if (session->terrain_ready) {
         war_sim_bind_terrain(&session->sim, &session->terrain);
     }
@@ -863,6 +875,10 @@ void war_session_apply_races(WarSession *session, uint8_t player_race,
     }
     session->player_race = player_race;
     session->enemy_race = enemy_race;
+    snprintf(session->player_names[0], sizeof(session->player_names[0]), "P1");
+    snprintf(session->player_names[1], sizeof(session->player_names[1]), "P2");
+    snprintf(session->player_names[2], sizeof(session->player_names[2]), "AI 1");
+    snprintf(session->player_names[3], sizeof(session->player_names[3]), "AI 2");
     free(session->palette);
     session->palette = war_scenario_palette_load_race(
         session->war, session->war_size, session->data, session->size,

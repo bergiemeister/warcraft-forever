@@ -18,6 +18,7 @@
 #include "war_hud.h"
 #include "war_loc.h"
 #include "war_mission.h"
+#include "war_mp_ui.h"
 #include "war_music.h"
 #include "war_packet.h"
 #include "war_render.h"
@@ -4794,7 +4795,8 @@ int main(int argc, char **argv)
                 0,
                 0,
                 WAR_AI_CLASSIC,
-                0x99887766u
+                0x99887766u,
+                {0, 0, 0, 0}
             };
             unsigned int sc4 = war_lan_resolve_scenario(&cfg4, cfg4.seed);
 
@@ -6841,13 +6843,15 @@ int main(int argc, char **argv)
                 ws.scroll_speed = 75;
                 ws.building_keys[0] = 'H';
                 ws.building_keys[1] = 'B';
+                snprintf(ws.player_name, sizeof(ws.player_name), "TOBIAS");
                 if (!check(war_settings_save(&ws, spath) &&
                                war_settings_load(&ws_loaded, spath) &&
                                ws_loaded.scroll_speed == 75 &&
                                ws_loaded.building_keys[0] == 'H' &&
                                ws_loaded.building_keys[1] == 'B' &&
-                               ws_loaded.building_keys[2] == 0,
-                           "settings persist scroll_speed and building_keys")) {
+                               ws_loaded.building_keys[2] == 0 &&
+                               strcmp(ws_loaded.player_name, "TOBIAS") == 0,
+                           "settings persist scroll_speed, keys and player_name")) {
                     remove(spath);
                     war_gameplay_leave(&pt_gp);
                     war_session_shutdown(&pt_sess);
@@ -6855,6 +6859,179 @@ int main(int argc, char **argv)
                     return 1;
                 }
                 remove(spath);
+            }
+            /* 8. Modernized Multiplayer & Co-op Lobby UI helpers */
+            {
+                static WarMpLobbyState mp_st;
+                static WarMpMapPreview mp_prev_coop;
+                static WarMpMapPreview mp_prev_lan;
+                static WarMpMapPreview mp_prev_rnd;
+                static WarMpAssets mp_ast;
+                WarLanConfig lcfg;
+                int ci;
+
+                war_mp_lobby_state_reset(&mp_st);
+                war_mp_lobby_set_name(&mp_st, 0, "TOBIAS");
+                war_mp_lobby_set_name(&mp_st, 1, "MARCUS");
+                if (!check(strcmp(mp_st.slot_names[0], "TOBIAS") == 0 &&
+                               strcmp(mp_st.slot_names[1], "MARCUS") == 0,
+                           "mp lobby stores slot player names")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                for (ci = 0; ci < 7; ci++) {
+                    char msg[32];
+
+                    snprintf(msg, sizeof(msg), "msg_%d\n\t", ci);
+                    war_mp_lobby_chat_push(&mp_st, (uint8_t)(ci % 3), msg);
+                }
+                if (!check(mp_st.chat_count == WAR_MP_CHAT_MAX_LINES &&
+                               strcmp(mp_st.chat[0].text, "msg_2  ") == 0 &&
+                               strcmp(mp_st.chat[WAR_MP_CHAT_MAX_LINES - 1].text,
+                                      "msg_6  ") == 0,
+                           "mp lobby chat rolls buffer and sanitizes control chars")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                war_mp_lobby_scan_add(&mp_st, "192.168.1.10", 17771, "ORC 01",
+                                      100);
+                war_mp_lobby_scan_add(&mp_st, "192.168.1.10", 17771, "ORC 02",
+                                      200);
+                war_mp_lobby_scan_add(&mp_st, "192.168.1.20", 17771, "HUM 03",
+                                      300);
+                if (!check(mp_st.scan_count == 2 &&
+                               strcmp(mp_st.scan_hosts[0].label, "ORC 02") == 0 &&
+                               strcmp(mp_st.scan_hosts[1].ip, "192.168.1.20") == 0,
+                           "mp lobby scan list deduplicates hosts and updates labels")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                if (!check(war_mp_assets_init(&mp_ast, war, war_size) &&
+                               mp_ast.ready && mp_ast.icons.frame_count >= 10,
+                           "mp assets load command icons 0x16b and palette")) {
+                    war_mp_assets_free(&mp_ast);
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                war_mp_assets_free(&mp_ast);
+
+                memset(&lcfg, 0, sizeof(lcfg));
+                lcfg.active[0] = 1;
+                lcfg.active[1] = 1;
+                lcfg.race[1] = 1;
+                if (!check(war_mp_map_preview_load(&mp_prev_coop, war, war_size,
+                                                   0x78u, 0, 0, NULL) &&
+                               mp_prev_coop.loaded &&
+                               mp_prev_coop.mine_count > 0 &&
+                               mp_prev_coop.unit_count > 0 &&
+                               war_mp_map_preview_load(&mp_prev_lan, war,
+                                                       war_size, 0x95u, 1, 0,
+                                                       &lcfg) &&
+                               mp_prev_lan.loaded &&
+                               mp_prev_lan.mine_count > 0 &&
+                               war_mp_map_preview_load(&mp_prev_rnd, war,
+                                                       war_size, 0, 1, 1,
+                                                       &lcfg) &&
+                               mp_prev_rnd.loaded && mp_prev_rnd.is_random,
+                           "mp map preview loads co-op campaign, lan skirmish and random")) {
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                if (!check(war_loc_init(argv[1], "de") &&
+                               strcmp(war_loc_get("ui.mp_ui.hub_coop_title", ""),
+                                      "KOOP-KAMPAGNE") == 0 &&
+                               strcmp(war_loc_get("ui.mp_ui.ready", ""),
+                                      "BEREIT") == 0 &&
+                               strcmp(war_loc_get("ui.mp_ui.slot_open", ""),
+                                      "Offen") == 0 &&
+                               strcmp(war_loc_get("ui.mp_ui.locked_title", ""),
+                                      "SPIEL (FEST)") == 0,
+                           "mp ui de.json entries load cleanly")) {
+                    war_loc_shutdown();
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                war_loc_shutdown();
+                {
+                    static WarSession slot_sess;
+
+                    memset(&lcfg, 0, sizeof(lcfg));
+                    lcfg.active[0] = 1;
+                    lcfg.active[1] = 1;
+                    lcfg.is_ai[1] = 1;
+                    lcfg.active[2] = 1;
+                    lcfg.is_ai[2] = 1;
+                    lcfg.team[0] = 0;
+                    lcfg.team[1] = 1;
+                    lcfg.team[2] = 2;
+                    lcfg.slot_diff[1] = WAR_AI_EASY;
+                    lcfg.slot_diff[2] = WAR_AI_HARD;
+                    lcfg.army[0] = 1;
+                    if (!check(war_session_init_lan(&slot_sess, war, war_size,
+                                                    0x95u, 0, &lcfg, 0) &&
+                                   war_sim_ai_difficulty(&slot_sess.sim, 1) ==
+                                       WAR_AI_EASY &&
+                                   war_sim_ai_difficulty(&slot_sess.sim, 2) ==
+                                       WAR_AI_HARD &&
+                                   slot_sess.sim.team[2] == 2,
+                               "lan session preserves per-slot AI difficulty and team")) {
+                        war_session_shutdown(&slot_sess);
+                        war_gameplay_leave(&pt_gp);
+                        war_session_shutdown(&pt_sess);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&slot_sess);
+                }
+                {
+                    static WarSession pause_sess;
+
+                    memset(&pause_sess, 0, sizeof(pause_sess));
+                    if (!check(war_session_init_coop(&pause_sess, war, war_size,
+                                                     0x78u, 1, 0x1234u,
+                                                     WAR_AI_CLASSIC, 0),
+                               "coop pause test session init")) {
+                        war_session_shutdown(&pause_sess);
+                        war_gameplay_leave(&pt_gp);
+                        war_session_shutdown(&pt_sess);
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_order_for(&pause_sess.sim, 1, 0, 0, 0,
+                                      WAR_ORDER_PAUSE);
+                    if (!check(pause_sess.sim.paused == 1 &&
+                                   pause_sess.sim.pause_by == 1,
+                               "WAR_ORDER_PAUSE pauses coop sim and records seat")) {
+                        war_session_shutdown(&pause_sess);
+                        war_gameplay_leave(&pt_gp);
+                        war_session_shutdown(&pt_sess);
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_order_for(&pause_sess.sim, 0, 0, 0, 0,
+                                      WAR_ORDER_PAUSE);
+                    if (!check(pause_sess.sim.paused == 0,
+                               "WAR_ORDER_PAUSE unpauses coop sim")) {
+                        war_session_shutdown(&pause_sess);
+                        war_gameplay_leave(&pt_gp);
+                        war_session_shutdown(&pt_sess);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&pause_sess);
+                }
             }
 
             war_gameplay_leave(&pt_gp);

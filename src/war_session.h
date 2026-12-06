@@ -39,6 +39,7 @@ typedef struct {
     uint8_t map_index;
     uint8_t difficulty;
     uint32_t seed;
+    uint8_t slot_diff[4];
 } WarLanConfig;
 
 typedef struct WarSession {
@@ -60,6 +61,7 @@ typedef struct WarSession {
     uint8_t enemy_race;
     uint8_t lan_races[4];
     uint8_t lan_active[4];
+    char player_names[4][16];
     int has_custom_config;
     WarCustomConfig custom_config;
     WarGrp command_icons;

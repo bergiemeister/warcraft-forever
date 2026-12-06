@@ -21,6 +21,7 @@
 #define WAR_ORDER_RESEARCH 11
 #define WAR_ORDER_CANCEL 12
 #define WAR_ORDER_RALLY 13
+#define WAR_ORDER_PAUSE 14
 #define WAR_ORDER_QUEUE_FLAG 0x80u
 #define WAR_SIM_ORDER_QUEUE_CAP 8
 #define WAR_SIM_TRAIN_QUEUE_CAP 15
@@ -204,6 +205,9 @@ typedef struct {
     uint8_t upgrades[5][10];
     uint8_t ai_enabled;
     uint8_t ai_difficulty;
+    uint8_t ai_difficulties[4];
+    uint16_t ai_wave_timers[4];
+    uint16_t ai_macro_timers[4];
     uint8_t ai_player_mask;
     uint8_t spawn_corpses;
     uint32_t disabled_train_mask;
@@ -237,6 +241,8 @@ typedef struct {
     int selected_count;
     uint8_t coop_mode;
     uint8_t local_seat;
+    uint8_t paused;
+    uint8_t pause_by;
     uint16_t coop_selected[4][WAR_SIM_MAX_SELECTED];
     int coop_selected_count[4];
 } WarSim;
@@ -257,6 +263,8 @@ void war_sim_init(WarSim *sim, uint32_t seed);
 int war_sim_are_allies(const WarSim *sim, uint8_t owner_a, uint8_t owner_b);
 void war_sim_set_ai_enabled(WarSim *sim, int enabled);
 void war_sim_set_difficulty(WarSim *sim, uint8_t difficulty);
+void war_sim_set_owner_difficulty(WarSim *sim, uint8_t owner, uint8_t difficulty);
+uint8_t war_sim_ai_difficulty(const WarSim *sim, uint8_t owner);
 void war_sim_set_pop_limit(WarSim *sim, uint16_t pop_limit);
 void war_sim_set_gameplay_new(WarSim *sim, int gameplay_new);
 void war_sim_player_income_per_min(const WarSim *sim, uint8_t owner,

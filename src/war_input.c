@@ -28,6 +28,7 @@ void war_input_begin(WarInput *input)
     input->focus_gained = 0;
     input->resized = 0;
     input->quit = 0;
+    input->text_input[0] = '\0';
 }
 
 void war_input_pump(WarInput *input)
@@ -80,6 +81,22 @@ void war_input_pump(WarInput *input)
             input->scroll_dx += event.wheel.x;
             input->scroll_dy -= event.wheel.y;
             input->wheel_dy -= event.wheel.y;
+        } else if (event.type == SDL_TEXTINPUT) {
+            size_t cur = 0;
+            const char *src = event.text.text;
+
+            while (cur < sizeof(input->text_input) - 1 &&
+                   input->text_input[cur] != '\0') {
+                cur++;
+            }
+            while (*src && cur < sizeof(input->text_input) - 1) {
+                unsigned char ch = (unsigned char)*src++;
+
+                if (ch >= 32 && ch < 127) {
+                    input->text_input[cur++] = (char)ch;
+                }
+            }
+            input->text_input[cur] = '\0';
         } else if (event.type == SDL_KEYDOWN) {
             SDL_Keycode key = event.key.keysym.sym;
             if (key == SDLK_LCTRL || key == SDLK_RCTRL) {

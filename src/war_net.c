@@ -41,7 +41,13 @@ int war_net_init(WarNet *net, WarNetMode mode, const char *host,
         return 0;
     }
     ioctlsocket(sock, FIONBIO, &nonblocking);
-    {
+    if (mode == WAR_NET_MODE_HOST) {
+#ifdef SO_EXCLUSIVEADDRUSE
+        BOOL excl = TRUE;
+        setsockopt(sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&excl,
+                   sizeof(excl));
+#endif
+    } else {
         BOOL reuse = TRUE;
         setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (const char *)&reuse,
                    sizeof(reuse));
@@ -56,10 +62,18 @@ int war_net_init(WarNet *net, WarNetMode mode, const char *host,
         return 0;
     }
     if (mode == WAR_NET_MODE_CLIENT) {
+        const char *target = (host && *host) ? host : "127.0.0.1";
+        unsigned long ip_val = inet_addr(target);
+
+        if (ip_val == INADDR_NONE && strcmp(target, "255.255.255.255") != 0) {
+            closesocket(sock);
+            WSACleanup();
+            return 0;
+        }
         memset(&addr, 0, sizeof(addr));
         addr.sin_family = AF_INET;
         addr.sin_port = htons((u_short)port);
-        addr.sin_addr.s_addr = inet_addr(host ? host : "127.0.0.1");
+        addr.sin_addr.s_addr = ip_val;
         if (!set_peer(net, &addr)) {
             closesocket(sock);
             WSACleanup();

@@ -1,31 +1,25 @@
-# Warcraft: Orcs & Humans — Warcraft - Forever (v0.2.2)
+# Warcraft: Orcs & Humans — Warcraft - Forever (v0.3)
 
-Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1.22h) with 2-player Campaign Co-op, LAN Skirmish, synchronized UDP Save/Load, Vulkan presentation, optional 16:9 ingame widescreen & 2x zoom (`GRAPHICS: NEW`), and optional modern RTS gameplay enhancements (`GAMEPLAY: NEW`).
+Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1.22h) with 2-player Campaign Co-op, LAN Skirmish, synchronized UDP Save/Load, Vulkan presentation (`OFF` / `INTEGER` / `SHARP`), optional 16:9 ingame widescreen & 2x zoom (`GRAPHICS: NEW`), and optional modern RTS gameplay enhancements (`GAMEPLAY: NEW`).
 
 **No copyrighted game assets are included in this repository.** You must supply `DATA\` and `DRIVERS\` from your own legal copy of *Warcraft: Orcs & Humans* (DOS CD v1.22h, with patched `DATA.WAR` for the 5-button Multiplayer main menu).
 
-## Features in v0.2.2
+## Features in v0.3
 
-- **Application & Window/Taskbar Icon:** Multi-resolution Windows `.ico` (`16`–`256` px, `assets/warcraft_forever.ico` embedded via `src/war_icon.rc`) and runtime window/taskbar icon (`SDL_SetWindowIcon` + Win32 `WM_SETICON`).
-- **JSON Localization & Command Metadata (`localization/`):** `localization/en.json` (`543` structured entries), `localization/translation_template.json`, and clean German translation `localization/de.json` (redundant `(X)` hotkey hints stripped while preserving `(KI)`/`(AI)`/`(CPU)`/`(F10)` tags) cover all commands, unit/building names, ranks, campaign mission names/briefings/objectives, DATA.WAR dialogs, Custom Game/Co-op/LAN lobbies, Save/Load, HUD notices, and Options menus (`en`, `translation`, `max_chars`, `hotkey`, `placeholders`, and `command` metadata), loaded by `src/war_loc.c/.h` with automatic fallback to English/compiled defaults (`Options -> Language`).
-- **`GAMEPLAY: NEW` & Options Enhancements:**
-  - **12-Unit Selection & Double-Click Selection:** Raises the selection cap to `12` in `GAMEPLAY: NEW` with dynamically scaled `3x2`/`3x3`/`4x3` portraits in the status panel (`4` in `GAMEPLAY: CLASSIC`), plus double-clicking a unit selects all visible friendly units of the same type.
-  - **Building Rally Points (`Y` / Right-Click):** Production buildings support Rally Points via command button or direct right-click on the map/minimap (persisted in saves `RALY`); setting a rally point on a gold mine or tree makes newly trained workers automatically harvest that resource.
-  - **Camera Scroll Speed & Building Keybindings (`Options -> Other`):** Adds a `SCROLL` speed slider (`5..100` in steps of `5`, normal `50`) and 6 initially unbound building keybindings (`TOWN HALL`, `BARRACKS`, `LUMBER MILL`, `BLACKSMITH`, `CHURCH/TEMPLE`, `TOWER`) to cycle and center the camera on your buildings, persisted in `native-settings.cfg`.
-- **v0.2.2 Polish, Animations, Briefings & Stability Fixes:**
-  - Fixed swapped campaign briefing voiceovers (`0x235..0x240` for Orc, `0x229..0x234` for Human), paced briefing background animations (`64ms`) and text scroll (`56ms`) with voice-completion sync across all missions.
-  - Main menu button aligned to `Singleplayer`, `R`/`Q` hotkeys removed from `Replay introduction` and `Quit to DOS`, EndScreen `"CLICK OR ENTER"` prompt removed, and ingame/victory/defeat dialogs centered over the `16:9` playable viewport.
-  - Fixed Archer (`0x121`) shooting/walking animations with real `0x15f` 5-direction arrow sprites and `0x167` magic projectiles, plus Spearman (`0x122`) spear-throwing animations and directional spear projectiles.
-  - Separated mouse-wheel zoom (`wheel_dy`) strictly from arrow-key camera scrolling, prevented double-step/runaway arrow scrolling and stale dropdown state in `Options -> Graphics`, synchronized `16:9` logical frame size immediately on display-mode changes, guarded minimized (`0x0`) window resize/mouse mapping, clamped the minimap viewport frame at 2x zoom, and fixed `"bldg:"` on the `F6` stats panel.
-- **Vulkan Renderer & Graphics Modes (`Options -> Graphics`):**
+- **Modernized Multiplayer Hub, Co-op & LAN Skirmish Lobbies (`src/war_mp_ui.h/.c`, `src/war_input.h/.c`, `src/host.c`):**
+  - **640x400 Compact Refresh over Warcraft Artwork:** Keeps the original Warcraft banner/stone backdrop (`0x104` + `0xf5`) behind translucent gold-framed panels, compatible with `OFF` / `INTEGER` / `SHARP` Vulkan scaling.
+  - **Player Names (`NAME:`):** Editable and persisted player name in the Multiplayer Hub (`settings.cfg` `player_name=`), synced over UDP (`HELLO`/`WELCOME`/`START`/`CLIENT_PREFS`) and shown in lobby cards, lobby chat, and ingame HUD badges instead of `P1`/`P2`.
+  - **Live Minimap Previews (`war_mp_map_preview_load`):** Real-time 64x64 terrain, gold mine, and starting position previews for every Co-op campaign mission and LAN Skirmish map (plus Random).
+  - **Auto-Host, Port `25565`, Chat & 10s Ready Countdown:** Entering Co-op or LAN Skirmish automatically starts hosting on UDP `25565` (`SO_EXCLUSIVEADDRUSE`); lobby chat supports `SDL_TEXTINPUT` (`[T]` / click), announces all Host setting changes (`[SYS] HOST SET ...`), blocks Start unless all players are Ready (`Need Ready`), and automatically runs a 10-second start countdown once all players are Ready (cancelling immediately if anyone un-readies or settings change).
+  - **Host Gameplay Options & Ingame Lock:** Host-only `Options` button inside Co-op & LAN lobbies syncs Speed, Pop Limit, and Gameplay Mode (`NEW`/`CLASSIC`) and locks them ingame for all players (`GAMEPLAY (LOCKED)`).
+  - **Co-op Cutscene Briefing, Objectives Sync, `P` Pause & Synced Restart:** Co-op launches into the animated mission briefing cutscene followed by a synchronized Mission Objectives screen showing both players' `Start Mission` readiness; `P` toggles lockstep pause (`WAR_ORDER_PAUSE`, Co-op only, opening menus/options never pauses Co-op/LAN); ingame `Restart` requests partner approval (`ACCEPT` / `DECLINE`) and restarts both players with a shared seed and 5-second pause countdown (`RESTARTING IN 5...`).
+  - **LAN Skirmish 4-Slot Roster (`Open` / `AI` / `Closed`):** Configurable slot modes, `T1..T4` teams for every slot (including AI), individual 4-level AI difficulty per AI slot (`CLASSIC`/`EASY`/`NORMAL`/`HARD`), and strict P2 self-selection (Host cannot alter connected P2's race/team).
+- **Vulkan Renderer & Scaling Modes (`SCALE: OFF / INTEGER / SHARP`):**
   - Encapsulated Vulkan 1.0 presenter via `SDL_Vulkan_CreateSurface` (portable across Windows & Linux, embedded SPIR-V 1.0 shaders, swapchain resize handling, automatic SDL software fallback).
-  - **Scaling Modes (`SCALE: OFF / INTEGER / SHARP`):** Configurable in `Options -> Graphics` (main menu & ingame `F10`, hotkey `S`, persisted as `graphics_scale` in `native-settings.cfg`). `OFF` (default) uses `VK_FILTER_NEAREST` with standard aspect-fit / 16:9 viewport; `INTEGER` computes exact integer `scale = max(1, min(floor(w / base_w), floor(h / base_h)))` centered in swapchain pixels; `SHARP` uses a Vulkan Sharp-Bilinear fragment shader (`war_vk_frag_sharp_spv` + push constants with `VK_FILTER_LINEAR`) for crisp pixel blocks with subpixel edge antialiasing across the full viewport.
-  - **`MODE: NEW / CLASSIC`** (`graphics_new`, default `NEW`), **`BORDERLESS`** default display mode (`graphics_mode = 2`), and direct **Resolution Dropdown up to 4K (`3840x2160`)** with mouse-wheel & scrollbar support.
-  - **Ingame-only 16:9 Widescreen (`GRAPHICS: NEW`):** Expands the playable viewport (`712x400`, `552x352` map view) to eliminate black bars ingame with seamlessly extended HUD bars and dynamic minimap camera box, while keeping menus, intro, briefings, help, and end screen in classic `640x400` aspect ratio.
-  - **2x Mouse-Wheel Zoom (`GRAPHICS: NEW`):** Zoom out smoothly in 25% steps (`100%`–`200%`, up to `34.5 x 22` visible tiles) around the cursor while keeping the HUD crisp at full scale.
-- **Full Startup Intro & `Replay Introduction`:** Plays the original multi-scene FLIC + voiceover introduction (`HINTRO1/2`, `OINTRO1/2/3`, `CAVE1/2/3`, `TITLE.WAR`) on launch and from the Main Menu (`R`), skippable anytime via `ESC`/`Space`/`Enter`/click.
-- **Unit Info, AI Difficulty & Player Assignment:** Enemy/allied/neutral selections replace `"NO COMMAND"` with owner/role (`ENEMY`, `P2 (AI)`, `P1/P2/AI 1/AI 2 (ALLY/ENEMY)`, `NEUTRAL`), faction (`HUMAN`/`ORC`/`MONSTER`), and active AI difficulty (`CLASSIC`/`EASY`/`NORMAL`/`HARD` or `HUMAN PLAYER` + `TEAM 1/2`), plus a player badge next to unit portraits in Custom Game & Multiplayer.
-- **Single Player, Co-op Campaign & LAN Skirmish:** Full Human & Orc campaigns, Custom Game, 2-player Campaign Co-op (`17771`/`17772`), 4-slot LAN Skirmish + `vs AI` (`17773`/`17774`), 7-slot SP/MP UDP Save/Load, `GAMEPLAY: NEW` (15-item queue, global production bar, live `+/m` income, pop limit, group badges, singleplayer `P` pause, gold mine queue), and 12-channel audio + XMIDI music.
+  - `OFF` (default) uses `VK_FILTER_NEAREST` with standard aspect-fit / 16:9 viewport; `INTEGER` computes exact integer `scale = max(1, min(floor(w / base_w), floor(h / base_h)))` centered in swapchain pixels (adapting 16:9 width cleanly e.g. `768x400 -> 3840x2000` at 4K); `SHARP` uses a Vulkan Sharp-Bilinear fragment shader (`war_vk_frag_sharp_spv` with `min(vp / tex, 1.75)`) for crisp pixel blocks with subpixel edge antialiasing.
+  - **`MODE: NEW / CLASSIC`**, **`BORDERLESS`** default display mode, **Resolution Dropdown up to 4K (`3840x2160`)**, **Ingame-only 16:9 Widescreen**, and **2x Mouse-Wheel Zoom** (`100%`–`200%`).
+- **JSON Localization (`localization/`):** `579` structured entries across `en.json`, `translation_template.json`, and `de.json`.
+- **Single Player, Co-op, LAN & Audio:** Full Human & Orc campaigns with full intro & briefing voiceovers, Custom Game, 7-slot SP/MP UDP Save/Load, `GAMEPLAY: NEW` (12-unit selection, double-click type select, rally points, 15-item queue, global production bar, live `+/m` income, pop limit, building keybindings, scroll speed), and 12-channel audio + XMIDI music.
 
 ## Building (Windows / MinGW-w64 + SDL2)
 
@@ -33,10 +27,10 @@ Set `OPENCODE_TOOLCHAIN` (or `MINGW_GCC` and `SDL2_DIR`), then run:
 
 ```powershell
 .\build.ps1            # builds build\war-native.exe (with embedded icon)
-.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.2.2.exe (with embedded icon)
+.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.3.exe (with embedded icon)
 .\build-tests.ps1      # runs core unit/integration tests against your DATA\ folder
 ```
 
 ## Running
 
-Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.2.2.exe`. Saves and `native-settings.cfg` are written to `saves\`.
+Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.3.exe`. Saves and `native-settings.cfg` are written to `saves\`.

@@ -4,7 +4,7 @@
     "language": "en",
     "language_name": "English",
     "notes": "Complete English localization and command metadata for Warcraft - Forever. Keep @1...@2 hotkey markers, %s/%d/%u/%lu placeholders, \\t tabs, and \\n line breaks intact. Respect max_chars so strings fit UI panels.",
-    "entry_count": 547
+    "entry_count": 579
   },
   "entries": {
     "cmd.short.move": {
@@ -5582,6 +5582,262 @@
       "max_chars": 8,
       "placeholders": [],
       "notes": "Unbound key indicator"
+    },
+    "ui.mp_ui.map_preview": {
+      "category": "ui_mp",
+      "en": "MAP PREVIEW",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Map preview header"
+    },
+    "ui.mp_ui.chat_empty": {
+      "category": "ui_mp",
+      "en": "LOBBY CHAT READY - SAY HI!",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [],
+      "notes": "Empty lobby chat notice"
+    },
+    "ui.mp_ui.chat_prompt": {
+      "category": "ui_mp",
+      "en": "CLICK OR [T] TO CHAT...",
+      "translation": "",
+      "max_chars": 32,
+      "placeholders": [],
+      "notes": "Chat input placeholder"
+    },
+    "ui.mp_ui.hub_coop_title": {
+      "category": "ui_mp",
+      "en": "CO-OP CAMPAIGN",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Multiplayer hub Co-op card title"
+    },
+    "ui.mp_ui.hub_online_title": {
+      "category": "ui_mp",
+      "en": "ONLINE (SOON)",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Multiplayer hub Online card title"
+    },
+    "ui.mp_ui.hub_lan_title": {
+      "category": "ui_mp",
+      "en": "LAN SKIRMISH",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Multiplayer hub LAN card title"
+    },
+    "ui.mp_ui.hub_ranked_title": {
+      "category": "ui_mp",
+      "en": "RANKED (SOON)",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Multiplayer hub Ranked card title"
+    },
+    "ui.mp_ui.hub_coop_badge": {
+      "category": "ui_mp",
+      "en": "2P TEAM",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Co-op hub card badge"
+    },
+    "ui.mp_ui.hub_soon_badge": {
+      "category": "ui_mp",
+      "en": "SOON",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Coming soon card badge"
+    },
+    "ui.mp_ui.hub_lan_badge": {
+      "category": "ui_mp",
+      "en": "UP TO 4 SLOTS",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "LAN hub card badge"
+    },
+    "ui.mp_ui.hub_coop_d1": {
+      "category": "ui_mp",
+      "en": "PLAY BOTH CAMPAIGNS",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Co-op card description line 1"
+    },
+    "ui.mp_ui.hub_online_d1": {
+      "category": "ui_mp",
+      "en": "INTERNET MATCHMAKING",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Online card description line 1"
+    },
+    "ui.mp_ui.hub_lan_d1": {
+      "category": "ui_mp",
+      "en": "CUSTOM 4-SLOT SKIRMISH",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "LAN card description line 1"
+    },
+    "ui.mp_ui.hub_ranked_d1": {
+      "category": "ui_mp",
+      "en": "SEASONAL 1V1 & 2V2",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Ranked card description line 1"
+    },
+    "ui.mp_ui.hub_coop_d2": {
+      "category": "ui_mp",
+      "en": "TOGETHER IN LOCKSTEP",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Co-op card description line 2"
+    },
+    "ui.mp_ui.hub_online_d2": {
+      "category": "ui_mp",
+      "en": "AND RELAY LOBBIES",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Online card description line 2"
+    },
+    "ui.mp_ui.hub_lan_d2": {
+      "category": "ui_mp",
+      "en": "2P + 2 AI OR SOLO VS AI",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "LAN card description line 2"
+    },
+    "ui.mp_ui.hub_ranked_d2": {
+      "category": "ui_mp",
+      "en": "COMPETITIVE LADDER",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Ranked card description line 2"
+    },
+    "ui.mp_ui.host_tab": {
+      "category": "ui_mp",
+      "en": "Host",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Lobby Host role tab"
+    },
+    "ui.mp_ui.join_tab": {
+      "category": "ui_mp",
+      "en": "Join",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Lobby Join role tab"
+    },
+    "ui.mp_ui.ready": {
+      "category": "ui_mp",
+      "en": "READY",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Lobby Ready active badge/button"
+    },
+    "ui.mp_ui.ready_q": {
+      "category": "ui_mp",
+      "en": "Ready?",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Lobby Ready toggle button"
+    },
+    "ui.mp_ui.standby": {
+      "category": "ui_mp",
+      "en": "STANDBY",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Lobby Host standby badge"
+    },
+    "ui.mp_ui.empty": {
+      "category": "ui_mp",
+      "en": "NO PEER",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Lobby empty peer slot badge"
+    },
+    "ui.mp_ui.not_ready": {
+      "category": "ui_mp",
+      "en": "NOT READY",
+      "translation": "",
+      "max_chars": 14,
+      "placeholders": [],
+      "notes": "Lobby peer not ready badge"
+    },
+    "ui.mp_ui.name_label": {
+      "category": "ui_mp",
+      "en": "NAME:",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Multiplayer player name field label"
+    },
+    "ui.mp_ui.locked_title": {
+      "category": "ui_mp",
+      "en": "GAMEPLAY (LOCKED)",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Locked gameplay options header in MP match"
+    },
+    "ui.mp_ui.slot_open": {
+      "category": "ui_mp",
+      "en": "Open",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "LAN Skirmish open slot label"
+    },
+    "ui.mp_ui.slot_ai": {
+      "category": "ui_mp",
+      "en": "AI",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "LAN Skirmish AI slot label"
+    },
+    "ui.mp_ui.slot_closed": {
+      "category": "ui_mp",
+      "en": "Closed",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "LAN Skirmish closed slot label"
+    },
+    "ui.mp_ui.waiting_p2": {
+      "category": "ui_mp",
+      "en": "Waiting P2...",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Lobby primary button while hosting and waiting for P2"
+    },
+    "ui.mp_ui.need_ready": {
+      "category": "ui_mp",
+      "en": "Need Ready",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Lobby Start button while a player is not ready"
     }
   }
 }

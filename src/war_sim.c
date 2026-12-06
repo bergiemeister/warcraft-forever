@@ -265,6 +265,9 @@ void war_sim_init(WarSim *sim, uint32_t seed)
     sim->rng_state = seed ? seed : 1u;
     sim->ai_player_mask = 0x0eu;
     sim->ai_difficulty = WAR_AI_CLASSIC;
+    for (i = 0; i < 4; i++) {
+        sim->ai_difficulties[i] = WAR_AI_CLASSIC;
+    }
     sim->gameplay_new = 1;
     for (i = 0; i < 5; i++) {
         sim->team[i] = (uint8_t)i;
@@ -299,6 +302,7 @@ void war_sim_set_difficulty(WarSim *sim, uint8_t difficulty)
 {
     uint16_t wave_cap;
     uint16_t macro_cap;
+    int i;
 
     if (!sim) {
         return;
@@ -323,6 +327,59 @@ void war_sim_set_difficulty(WarSim *sim, uint8_t difficulty)
     if (sim->ai_macro_timer == 0 || sim->ai_macro_timer > macro_cap) {
         sim->ai_macro_timer = macro_cap;
     }
+    for (i = 0; i < 4; i++) {
+        sim->ai_difficulties[i] = difficulty;
+        if (sim->ai_wave_timers[i] == 0 || sim->ai_wave_timers[i] > wave_cap) {
+            sim->ai_wave_timers[i] = wave_cap;
+        }
+        if (sim->ai_macro_timers[i] == 0 ||
+            sim->ai_macro_timers[i] > macro_cap) {
+            sim->ai_macro_timers[i] = macro_cap;
+        }
+    }
+}
+
+void war_sim_set_owner_difficulty(WarSim *sim, uint8_t owner, uint8_t difficulty)
+{
+    uint16_t wave_cap;
+    uint16_t macro_cap;
+
+    if (!sim || owner >= 4) {
+        return;
+    }
+    if (difficulty > WAR_AI_HARD) {
+        difficulty = WAR_AI_CLASSIC;
+    }
+    sim->ai_difficulties[owner] = difficulty;
+    wave_cap = difficulty == WAR_AI_EASY
+                   ? 3600u
+                   : (difficulty == WAR_AI_MEDIUM
+                          ? 1440u
+                          : (difficulty == WAR_AI_HARD ? 960u : 1800u));
+    macro_cap = difficulty == WAR_AI_EASY
+                    ? 360u
+                    : (difficulty == WAR_AI_MEDIUM
+                           ? 140u
+                           : (difficulty == WAR_AI_HARD ? 80u : 180u));
+    if (sim->ai_wave_timers[owner] == 0 ||
+        sim->ai_wave_timers[owner] > wave_cap) {
+        sim->ai_wave_timers[owner] = wave_cap;
+    }
+    if (sim->ai_macro_timers[owner] == 0 ||
+        sim->ai_macro_timers[owner] > macro_cap) {
+        sim->ai_macro_timers[owner] = macro_cap;
+    }
+}
+
+uint8_t war_sim_ai_difficulty(const WarSim *sim, uint8_t owner)
+{
+    if (!sim) {
+        return WAR_AI_CLASSIC;
+    }
+    if (owner < 4 && sim->ai_difficulties[owner] <= WAR_AI_HARD) {
+        return sim->ai_difficulties[owner];
+    }
+    return sim->ai_difficulty;
 }
 
 void war_sim_set_pop_limit(WarSim *sim, uint16_t pop_limit)
@@ -3152,12 +3209,14 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                                (int16_t)cx, (int16_t)cy);
                 }
                 if (sim->ai_enabled && unit->owner >= 1 && unit->owner <= 3) {
-                    if (sim->ai_difficulty == WAR_AI_EASY) {
+                    uint8_t udiff = war_sim_ai_difficulty(sim, unit->owner);
+
+                    if (udiff == WAR_AI_EASY) {
                         cd = (uint8_t)(cd + 16u);
                         if (dmg > 2) {
                             dmg = (uint16_t)(dmg - dmg / 4u);
                         }
-                    } else if (sim->ai_difficulty == WAR_AI_HARD && cd > 24u) {
+                    } else if (udiff == WAR_AI_HARD && cd > 24u) {
                         cd = (uint8_t)(cd - 8u);
                     }
                 }
@@ -3620,7 +3679,7 @@ static void order_selected_units(WarSim *sim, const uint16_t *indices,
     int i;
 
     order = (uint8_t)(order & (uint8_t)~WAR_ORDER_QUEUE_FLAG);
-    if (!sim || !indices || count <= 0 ||
+    if (!sim || sim->paused || !indices || count <= 0 ||
         (order != WAR_ORDER_STOP && order != WAR_ORDER_MOVE &&
          order != WAR_ORDER_ATTACK && order != WAR_ORDER_TRAIN &&
          order != WAR_ORDER_HARVEST && order != WAR_ORDER_RETURN &&
@@ -3942,6 +4001,13 @@ void war_sim_order(WarSim *sim, int16_t x, int16_t y, uint16_t target_ref,
     if (!sim) {
         return;
     }
+    if ((order & (uint8_t)~WAR_ORDER_QUEUE_FLAG) == WAR_ORDER_PAUSE) {
+        if (sim->coop_mode || sim->lan_mode) {
+            sim->paused = sim->paused ? 0u : 1u;
+            sim->pause_by = sim->local_seat & 3u;
+        }
+        return;
+    }
     order_selected_units(sim, sim->selected, sim->selected_count, x, y,
                          target_ref, order);
 }
@@ -3954,6 +4020,13 @@ void war_sim_order_for(WarSim *sim, uint8_t seat, int16_t x, int16_t y,
     }
     if (seat >= 4u) {
         seat = 0;
+    }
+    if ((order & (uint8_t)~WAR_ORDER_QUEUE_FLAG) == WAR_ORDER_PAUSE) {
+        if (sim->coop_mode || sim->lan_mode) {
+            sim->paused = sim->paused ? 0u : 1u;
+            sim->pause_by = seat;
+        }
+        return;
     }
     order_selected_units(sim, sim->coop_selected[seat],
                          sim->coop_selected_count[seat], x, y, target_ref,
@@ -3970,6 +4043,8 @@ uint32_t war_sim_checksum(const WarSim *sim)
     }
     h = (h ^ sim->tick) * 16777619u;
     h = (h ^ sim->rng_state) * 16777619u;
+    h = (h ^ ((uint32_t)sim->paused | ((uint32_t)sim->pause_by << 8))) *
+        16777619u;
     h = (h ^ (uint32_t)sim->count) * 16777619u;
     for (i = 0; i < 5; i++) {
         h = (h ^ sim->lumber[i]) * 16777619u;
@@ -4118,6 +4193,9 @@ void war_sim_tick(WarSim *sim)
         return;
     }
     sim->tick++;
+    if (sim->paused) {
+        return;
+    }
     sim->income_refresh_ticks++;
     if (sim->income_refresh_ticks >= 33u) {
         sim->income_refresh_ticks = 0;

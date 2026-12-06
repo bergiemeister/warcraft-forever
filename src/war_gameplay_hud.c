@@ -491,11 +491,19 @@ int war_gameplay_hud_unit_info(const WarSession *session,
         int ally = war_sim_are_allies(&session->sim, viewer, unit->owner);
         static const char *const short_tags[4] = {"P1", "P2", "AI1", "AI2"};
         static const char *const full_tags[4] = {"P1", "P2", "AI 1", "AI 2"};
+        const char *tag_name =
+            (unit->owner < 4 && session->player_names[unit->owner][0])
+                ? session->player_names[unit->owner]
+                : (unit->owner < 4 ? short_tags[unit->owner] : "NEUT");
+        const char *full_name =
+            (unit->owner < 4 && session->player_names[unit->owner][0])
+                ? session->player_names[unit->owner]
+                : (unit->owner < 4 ? full_tags[unit->owner] : "NEUTRAL");
 
         out->show_player_badge = 1;
         if (unit->owner < 4) {
             snprintf(out->badge_top, sizeof(out->badge_top), "%s T%u",
-                     short_tags[unit->owner],
+                     tag_name,
                      (unsigned)session->sim.team[unit->owner] + 1u);
             if (unit->owner == viewer) {
                 snprintf(out->badge_sub, sizeof(out->badge_sub), "%s",
@@ -521,13 +529,15 @@ int war_gameplay_hud_unit_info(const WarSession *session,
                      war_loc_get("hud.info.race_fmt", "RACE: %s"), faction);
             if (unit->owner < 4) {
                 snprintf(out->owner_line, sizeof(out->owner_line), "%s (%s)",
-                         full_tags[unit->owner],
+                         full_name,
                          ally ? war_loc_get("hud.badge.ally", "ALLY")
                               : war_loc_get("hud.badge.enemy", "ENEMY"));
                 if (is_ai) {
                     snprintf(out->detail_line, sizeof(out->detail_line),
                              war_loc_get("hud.info.ai_fmt", "AI: %s"),
-                             war_ai_difficulty_name(session->sim.ai_difficulty));
+                             war_ai_difficulty_name(
+                                 war_sim_ai_difficulty(&session->sim,
+                                                       unit->owner)));
                 } else if ((session->sim.ai_player_mask &
                             (1u << unit->owner)) != 0) {
                     snprintf(out->detail_line, sizeof(out->detail_line), "%s",
@@ -548,8 +558,16 @@ int war_gameplay_hud_unit_info(const WarSession *session,
     } else if (session->sim.coop_mode) {
         out->show_player_badge = 1;
         if (unit->owner == 0) {
+            const char *n0 = session->player_names[0][0]
+                                 ? session->player_names[0]
+                                 : "P1";
+            const char *n1 = session->player_names[1][0]
+                                 ? session->player_names[1]
+                                 : "P2";
+
             snprintf(out->badge_top, sizeof(out->badge_top), "CO-OP");
-            snprintf(out->badge_sub, sizeof(out->badge_sub), "P1+P2");
+            snprintf(out->badge_sub, sizeof(out->badge_sub), "%.7s+%.7s", n0,
+                     n1);
             out->badge_highlight = 1;
         } else if (unit->owner == 4) {
             snprintf(out->badge_top, sizeof(out->badge_top), "%s",
@@ -586,7 +604,9 @@ int war_gameplay_hud_unit_info(const WarSession *session,
     } else if (session->custom_game) {
         out->show_player_badge = 1;
         if (unit->owner == 0) {
-            snprintf(out->badge_top, sizeof(out->badge_top), "P1");
+            snprintf(out->badge_top, sizeof(out->badge_top), "%s",
+                     session->player_names[0][0] ? session->player_names[0]
+                                                 : "P1");
             snprintf(out->badge_sub, sizeof(out->badge_sub), "%s",
                      war_loc_get("hud.badge.you", "YOU"));
             out->badge_highlight = 1;

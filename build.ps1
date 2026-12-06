@@ -25,7 +25,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $sdl "include\SDL2\SDL.h"))) {
 
 $outDir = Join-Path $here "build"
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-$exeName = if ($Gui) { "Warcraft-Coop-v0.2.2.exe" } else { "war-native.exe" }
+$exeName = if ($Gui) { "Warcraft-Coop-v0.3.exe" } else { "war-native.exe" }
 $out = Join-Path $outDir $exeName
 $sources = Get-ChildItem -LiteralPath (Join-Path $here "src") -Filter "*.c" | ForEach-Object { $_.FullName }
 $rcPath = Join-Path $here "src\war_icon.rc"

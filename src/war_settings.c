@@ -41,6 +41,35 @@ void war_settings_defaults(WarSettings *settings)
     settings->graphics_size = 4;
     settings->graphics_new = 1;
     settings->graphics_scale = WAR_GRAPHICS_SCALE_OFF;
+    snprintf(settings->player_name, sizeof(settings->player_name), "PLAYER");
+}
+
+static void sanitize_player_name(char *dst, size_t cap, const char *src)
+{
+    size_t j = 0;
+
+    if (!dst || cap == 0) {
+        return;
+    }
+    if (src) {
+        while (*src && j + 1 < cap) {
+            unsigned char ch = (unsigned char)*src++;
+
+            if (ch == '\r' || ch == '\n' || ch == '\t') {
+                continue;
+            }
+            if (ch >= 32 && ch < 127) {
+                dst[j++] = (char)ch;
+            }
+        }
+    }
+    while (j > 0 && dst[j - 1] == ' ') {
+        j--;
+    }
+    dst[j] = '\0';
+    if (j == 0) {
+        snprintf(dst, cap, "PLAYER");
+    }
 }
 
 int war_settings_load(WarSettings *settings, const char *path)
@@ -100,6 +129,9 @@ int war_settings_load(WarSettings *settings, const char *path)
         } else if (strcmp(line, "graphics_scale") == 0) {
             settings->graphics_scale = clamp_int(
                 val, WAR_GRAPHICS_SCALE_OFF, WAR_GRAPHICS_SCALE_SHARP);
+        } else if (strcmp(line, "player_name") == 0) {
+            sanitize_player_name(settings->player_name,
+                                 sizeof(settings->player_name), eq + 1);
         } else if (strncmp(line, "key_building_", 13) == 0) {
             int idx = atoi(line + 13);
 
@@ -173,6 +205,13 @@ int war_settings_save(const WarSettings *settings, const char *path)
     fprintf(fp, "graphics_scale=%d\n",
             clamp_int(settings->graphics_scale, WAR_GRAPHICS_SCALE_OFF,
                       WAR_GRAPHICS_SCALE_SHARP));
+    {
+        char clean_name[WAR_PLAYER_NAME_MAX + 1];
+
+        sanitize_player_name(clean_name, sizeof(clean_name),
+                             settings->player_name);
+        fprintf(fp, "player_name=%s\n", clean_name);
+    }
     {
         int i;
 

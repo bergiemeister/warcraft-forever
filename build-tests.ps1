@@ -50,6 +50,7 @@ $sources = @(
     (Join-Path $here "src\war_loc.c"),
     (Join-Path $here "src\war_map.c"),
     (Join-Path $here "src\war_mission.c"),
+    (Join-Path $here "src\war_mp_ui.c"),
     (Join-Path $here "src\war_session.c"),
     (Join-Path $here "src\war_sim.c"),
     (Join-Path $here "src\war_ai.c"),

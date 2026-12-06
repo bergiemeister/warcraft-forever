@@ -29,6 +29,7 @@ typedef struct {
     int focus_gained;
     int resized;
     int quit;
+    char text_input[32];
 } WarInput;
 
 void war_input_begin(WarInput *input);

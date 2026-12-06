@@ -27,6 +27,7 @@
 #define WAR_SAVE_LANR_TAG 0x4c414e52u
 #define WAR_SAVE_TERR_TAG 0x54455252u
 #define WAR_SAVE_RALY_TAG 0x52414c59u
+#define WAR_SAVE_NAME_TAG 0x4e414d45u
 
 static const unsigned char save_magic[8] = {
     'W', 'A', 'R', 'N', 'A', 'T', 'S', '2'
@@ -330,6 +331,18 @@ size_t war_save_serialize(const WarSession *session, unsigned char *buf,
                 off = put16(buf, off, (uint16_t)unit->rally_y);
                 off = put16(buf, off, unit->rally_target_ref);
             }
+        }
+    }
+    if ((session->sim.lan_mode || session->sim.coop_mode) &&
+        off + 72u <= cap) {
+        off = put32(buf, off, WAR_SAVE_NAME_TAG);
+        for (i = 0; i < 4; i++) {
+            buf[off++] = session->sim.ai_difficulties[i];
+        }
+        for (i = 0; i < 4; i++) {
+            memcpy(buf + off, session->player_names[i], 16u);
+            buf[off + 15u] = '\0';
+            off += 16u;
         }
     }
     return off;
@@ -691,6 +704,21 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
             off += 2;
             unit->rally_target_ref = rd16(buf + off);
             off += 2;
+        }
+    }
+    if (off < size && rd32(buf + off) == WAR_SAVE_NAME_TAG) {
+        if (off + 72u > size) {
+            war_session_shutdown(session);
+            return 0;
+        }
+        off += 4;
+        for (i = 0; i < 4; i++) {
+            session->sim.ai_difficulties[i] = buf[off++];
+        }
+        for (i = 0; i < 4; i++) {
+            memcpy(session->player_names[i], buf + off, 16u);
+            session->player_names[i][15] = '\0';
+            off += 16u;
         }
     }
     if (off != size) {

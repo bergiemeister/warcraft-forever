@@ -49,6 +49,7 @@ struct WarGameplay {
     int graphics_new;
     int camera_scroll_speed;
     int paused;
+    int restart_countdown_sec;
     uint32_t last_click_ms;
     int last_click_unit;
     int last_click_x;

@@ -2,6 +2,7 @@
 #define WAR_SETTINGS_H
 
 #define WAR_BUILDING_BIND_COUNT 6
+#define WAR_PLAYER_NAME_MAX 12
 
 enum {
     WAR_GRAPHICS_SCALE_OFF = 0,
@@ -23,6 +24,7 @@ typedef struct {
     int graphics_new;
     int graphics_scale;
     int building_keys[WAR_BUILDING_BIND_COUNT];
+    char player_name[WAR_PLAYER_NAME_MAX + 1];
 } WarSettings;
 
 void war_settings_defaults(WarSettings *settings);

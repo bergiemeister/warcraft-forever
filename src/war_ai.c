@@ -164,6 +164,11 @@ void war_ai_reset(WarSim *sim)
     sim->ai_macro_timer = 40;
     sim->ai_attack_x = -1;
     sim->ai_attack_y = -1;
+    for (i = 0; i < 4; i++) {
+        sim->ai_wave_timers[i] =
+            difficulty_wave_interval(war_sim_ai_difficulty(sim, (uint8_t)i));
+        sim->ai_macro_timers[i] = 40;
+    }
     for (i = 0; i < 5; i++) {
         sim->ai_home_x[i] = -1;
         sim->ai_home_y[i] = -1;
@@ -414,8 +419,9 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u)
             return;
         }
     }
-    if ((sim->ai_difficulty == WAR_AI_MEDIUM ||
-         sim->ai_difficulty == WAR_AI_HARD) &&
+    uint8_t udiff = war_sim_ai_difficulty(sim, u->owner);
+
+    if ((udiff == WAR_AI_MEDIUM || udiff == WAR_AI_HARD) &&
         sim->lumber[u->owner] < 350 && (u->tx + (int)sim->tick) % 3 == 0) {
         int tx = 0;
         int ty = 0;
@@ -447,13 +453,14 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u)
 
 static int ai_spellcaster_step(WarSim *sim, WarSimUnit *u)
 {
+    uint8_t udiff = war_sim_ai_difficulty(sim, u->owner);
     int i;
 
     if (u->order != WAR_ORDER_IDLE || !war_sim_is_caster(u->type)) {
         return 0;
     }
     if (u->type == 0x0c) {
-        if (sim->ai_difficulty != WAR_AI_EASY &&
+        if (udiff != WAR_AI_EASY &&
             war_sim_can_cast_spell(sim, u, 0x13) && u->mana >= 125) {
             for (i = 0; i < sim->count; i++) {
                 const WarSimUnit *f = &sim->units[i];
@@ -497,7 +504,7 @@ static int ai_spellcaster_step(WarSim *sim, WarSimUnit *u)
             }
         }
     } else if (u->type == 0x0d) {
-        if (sim->ai_difficulty != WAR_AI_EASY &&
+        if (udiff != WAR_AI_EASY &&
             war_sim_can_cast_spell(sim, u, 0x15) && u->mana >= 125) {
             for (i = 0; i < sim->count; i++) {
                 const WarSimUnit *f = &sim->units[i];
@@ -531,7 +538,7 @@ static int ai_spellcaster_step(WarSim *sim, WarSimUnit *u)
         uint8_t major_spell = u->type == 0x0a ? 0x16u : 0x17u;
         int enemy = ai_find_best_target(sim, u, 7);
 
-        if (sim->ai_difficulty != WAR_AI_EASY && enemy >= 0 &&
+        if (udiff != WAR_AI_EASY && enemy >= 0 &&
             war_sim_can_cast_spell(sim, u, aoe_spell) &&
             u->mana >= war_sim_spell_mana_cost(aoe_spell)) {
             if (war_sim_unit_cast(sim, u, aoe_spell, sim->units[enemy].tx,
@@ -539,7 +546,7 @@ static int ai_spellcaster_step(WarSim *sim, WarSimUnit *u)
                 return 1;
             }
         }
-        if (sim->ai_difficulty != WAR_AI_EASY &&
+        if (udiff != WAR_AI_EASY &&
             war_sim_can_cast_spell(sim, u, major_spell) &&
             u->mana >= war_sim_spell_mana_cost(major_spell) && enemy >= 0) {
             if (war_sim_unit_cast(sim, u, major_spell, u->tx, u->ty, 0)) {
@@ -558,7 +565,7 @@ static int ai_spellcaster_step(WarSim *sim, WarSimUnit *u)
 
 static void ai_combat_step(WarSim *sim, WarSimUnit *u)
 {
-    int aggro = difficulty_aggro_radius(sim->ai_difficulty);
+    int aggro = difficulty_aggro_radius(war_sim_ai_difficulty(sim, u->owner));
     int target;
     int i;
 
@@ -650,6 +657,7 @@ static int ai_try_build(WarSim *sim, uint8_t owner, uint8_t btype)
 
 static void ai_macro_owner(WarSim *sim, uint8_t owner)
 {
+    uint8_t odiff = war_sim_ai_difficulty(sim, owner);
     int workers = 0;
     int combat = 0;
     int casters = 0;
@@ -657,8 +665,8 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
     int is_orc = 0;
     int food;
     int used;
-    int worker_cap = difficulty_worker_cap(sim->ai_difficulty);
-    int army_cap = difficulty_army_cap(sim->ai_difficulty);
+    int worker_cap = difficulty_worker_cap(odiff);
+    int army_cap = difficulty_army_cap(odiff);
     int i;
 
     for (i = 0; i < sim->count; i++) {
@@ -684,12 +692,12 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
     }
     food = war_sim_player_food(sim, owner);
     used = war_sim_player_used_food(sim, owner);
-    if (used >= food && sim->ai_difficulty != WAR_AI_EASY) {
+    if (used >= food && odiff != WAR_AI_EASY) {
         if (ai_try_build(sim, owner, is_orc ? 0x21u : 0x20u)) {
             return;
         }
     }
-    if (!has_barracks && sim->ai_difficulty != WAR_AI_EASY) {
+    if (!has_barracks && odiff != WAR_AI_EASY) {
         if (ai_try_build(sim, owner, is_orc ? 0x23u : 0x22u)) {
             return;
         }
@@ -715,10 +723,10 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
             if (roll == 1 &&
                 war_sim_can_train_type(sim, owner, is_orc ? 9u : 8u)) {
                 pick = is_orc ? 9u : 8u;
-            } else if (roll == 2 && sim->ai_difficulty >= WAR_AI_MEDIUM &&
+            } else if (roll == 2 && odiff >= WAR_AI_MEDIUM &&
                        war_sim_can_train_type(sim, owner, is_orc ? 7u : 6u)) {
                 pick = is_orc ? 7u : 6u;
-            } else if (roll == 3 && sim->ai_difficulty == WAR_AI_HARD &&
+            } else if (roll == 3 && odiff == WAR_AI_HARD &&
                        war_sim_can_train_type(sim, owner, is_orc ? 5u : 4u)) {
                 pick = is_orc ? 5u : 4u;
             }
@@ -748,12 +756,12 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
                 war_sim_unit_train(sim, b, b->type == 0x27 ? 0x0bu : 0x0au);
             }
         } else if ((b->type == 0x2a || b->type == 0x2b) &&
-                   sim->ai_difficulty >= WAR_AI_MEDIUM) {
+                   odiff >= WAR_AI_MEDIUM) {
             if (sim->upgrades[owner][0] < 2) {
                 war_sim_unit_research(sim, b, 0);
             }
         } else if ((b->type == 0x2e || b->type == 0x2f) &&
-                   sim->ai_difficulty >= WAR_AI_MEDIUM) {
+                   odiff >= WAR_AI_MEDIUM) {
             if (sim->upgrades[owner][1] < 2) {
                 war_sim_unit_research(sim, b, 1);
             } else if (sim->upgrades[owner][9] < 2) {
@@ -765,9 +773,10 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
 
 static void ai_launch_wave_owner(WarSim *sim, uint8_t ai_owner)
 {
+    uint8_t odiff = war_sim_ai_difficulty(sim, ai_owner);
     int sent = 0;
-    int max_wave = difficulty_wave_size(sim->ai_difficulty);
-    int keep_defenders = sim->ai_difficulty == WAR_AI_EASY ? 2 : 1;
+    int max_wave = difficulty_wave_size(odiff);
+    int keep_defenders = odiff == WAR_AI_EASY ? 2 : 1;
     int total_idle = 0;
     int16_t ax = -1;
     int16_t ay = -1;
@@ -806,17 +815,6 @@ static void ai_launch_wave_owner(WarSim *sim, uint8_t ai_owner)
     }
 }
 
-static void ai_launch_wave(WarSim *sim)
-{
-    uint8_t owner;
-
-    for (owner = 1; owner <= 3; owner++) {
-        if (ai_is_owner(sim, owner)) {
-            ai_launch_wave_owner(sim, owner);
-        }
-    }
-}
-
 void war_ai_tick(WarSim *sim)
 {
     int i;
@@ -851,25 +849,42 @@ void war_ai_tick(WarSim *sim)
             }
         }
     }
+    {
+        uint8_t owner;
+
+        for (owner = 1; owner <= 3; owner++) {
+            if (!ai_is_owner(sim, owner)) {
+                continue;
+            }
+            if (sim->ai_macro_timers[owner] > 0) {
+                sim->ai_macro_timers[owner]--;
+            }
+            if (sim->ai_macro_timers[owner] == 0) {
+                sim->ai_macro_timers[owner] =
+                    difficulty_macro_interval(war_sim_ai_difficulty(sim, owner));
+                ai_macro_owner(sim, owner);
+            }
+            if (sim->ai_wave_timers[owner] > 0) {
+                sim->ai_wave_timers[owner]--;
+            }
+            if (sim->ai_wave_timers[owner] == 0) {
+                sim->ai_wave_timers[owner] =
+                    difficulty_wave_interval(war_sim_ai_difficulty(sim, owner));
+                ai_choose_attack_point(sim);
+                ai_launch_wave_owner(sim, owner);
+            }
+        }
+    }
     if (sim->ai_macro_timer > 0) {
         sim->ai_macro_timer--;
     }
     if (sim->ai_macro_timer == 0) {
-        uint8_t owner;
-
         sim->ai_macro_timer = difficulty_macro_interval(sim->ai_difficulty);
-        for (owner = 1; owner <= 3; owner++) {
-            if (ai_is_owner(sim, owner)) {
-                ai_macro_owner(sim, owner);
-            }
-        }
     }
     if (sim->ai_wave_timer > 0) {
         sim->ai_wave_timer--;
     }
     if (sim->ai_wave_timer == 0) {
         sim->ai_wave_timer = difficulty_wave_interval(sim->ai_difficulty);
-        ai_choose_attack_point(sim);
-        ai_launch_wave(sim);
     }
 }

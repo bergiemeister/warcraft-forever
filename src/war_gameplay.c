@@ -418,11 +418,30 @@ void war_gameplay_render(SDL_Renderer *renderer, const WarGameplay *gameplay)
         war_gameplay_hud_render(renderer, gameplay);
     }
     if (gameplay->paused) {
+        char pbuf[64];
         const char *label = war_loc_get("hud.info.paused", "PAUSED");
-        int tw = war_font_text_width(label, 2);
+        int tw;
         int cx = WAR_GAMEPLAY_VIEW_X + war_session_view_w(gameplay->session) / 2;
         int cy = WAR_GAMEPLAY_VIEW_Y + war_session_view_h(gameplay->session) / 2;
-        SDL_Rect box = {cx - tw / 2 - 16, cy - 16, tw + 32, 32};
+        SDL_Rect box;
+
+        if (gameplay->restart_countdown_sec > 0) {
+            snprintf(pbuf, sizeof(pbuf), "RESTARTING IN %d...",
+                     gameplay->restart_countdown_sec);
+            label = pbuf;
+        } else if (gameplay->session && gameplay->session->sim.coop_mode &&
+                   gameplay->session->sim.pause_by < 4 &&
+                   gameplay->session->player_names[gameplay->session->sim.pause_by][0]) {
+            snprintf(pbuf, sizeof(pbuf), "%s (%s) [P]", label,
+                     gameplay->session
+                         ->player_names[gameplay->session->sim.pause_by]);
+            label = pbuf;
+        }
+        tw = war_font_text_width(label, 2);
+        box.x = cx - tw / 2 - 16;
+        box.y = cy - 16;
+        box.w = tw + 32;
+        box.h = 32;
 
         SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
         SDL_RenderFillRect(renderer, &box);
