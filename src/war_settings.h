@@ -25,6 +25,8 @@ typedef struct {
     int graphics_scale;
     int building_keys[WAR_BUILDING_BIND_COUNT];
     char player_name[WAR_PLAYER_NAME_MAX + 1];
+    int unlocked_human;
+    int unlocked_orc;
 } WarSettings;
 
 void war_settings_defaults(WarSettings *settings);

@@ -283,7 +283,8 @@ static int find_friendly_repair_target(const WarGameplay *gameplay, int x, int y
     return -1;
 }
 
-static int find_friendly_depot_target(const WarGameplay *gameplay, int x, int y)
+static int find_friendly_depot_target(const WarGameplay *gameplay, int x, int y,
+                                      int allow_lumber_mill)
 {
     const WarSession *session;
     int i;
@@ -296,11 +297,14 @@ static int find_friendly_depot_target(const WarGameplay *gameplay, int x, int y)
         const WarSimUnit *unit = &session->sim.units[i];
         SDL_Rect bounds;
 
-        if (!unit->active || !war_gameplay_is_friendly(session, unit) ||
+        if (!unit->active || unit->under_construction ||
+            !war_gameplay_is_friendly(session, unit) ||
             (unit->type != WAR_SIM_TOWN_HALL_TYPE &&
              unit->type != WAR_SIM_TOWN_HALL_TYPE_ALT &&
              unit->type != WAR_SIM_DEPOT_TYPE_A &&
-             unit->type != WAR_SIM_DEPOT_TYPE_B) ||
+             unit->type != WAR_SIM_DEPOT_TYPE_B &&
+             !(allow_lumber_mill &&
+               (unit->type == 0x2au || unit->type == 0x2bu))) ||
             !war_gameplay_unit_screen_bounds(gameplay, unit, &bounds)) {
             continue;
         }
@@ -383,6 +387,7 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
     int repair_target;
     int has_worker = 0;
     int has_carrying_worker = 0;
+    int has_lumber_worker = 0;
     int i;
 
     if (!gameplay || !gameplay->session || !in_view(gameplay, x, y)) {
@@ -406,13 +411,16 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
             has_worker = 1;
             if (unit->carry > 0) {
                 has_carrying_worker = 1;
+                if (unit->carry_kind == WAR_HARVEST_LUMBER) {
+                    has_lumber_worker = 1;
+                }
             }
         }
     }
     command_target = war_gameplay_find_command_target(gameplay, x, y);
     mine_target = war_gameplay_find_gold_mine_target(gameplay, x, y);
     lumber_hit = war_gameplay_find_lumber_tile(gameplay, x, y, NULL, NULL);
-    depot_target = find_friendly_depot_target(gameplay, x, y);
+    depot_target = find_friendly_depot_target(gameplay, x, y, has_lumber_worker);
     repair_target = find_friendly_repair_target(gameplay, x, y);
     if (forced_order == WAR_ORDER_SPELL) {
         uint8_t spell_id = gameplay->controls.target_arg;
@@ -432,7 +440,17 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
                 gameplay->pending_order = 0;
                 return;
             }
-            encoded = (uint16_t)(encoded | (uint16_t)(hit + 1));
+            {
+                int16_t sx = (int16_t)(((uint16_t)spell_id << 8) |
+                                       ((uint16_t)tu->tx & 0xffu));
+
+                war_packet_enqueue_order(
+                    &session->packets, sx, tu->ty, (uint16_t)(hit + 1),
+                    (uint8_t)(WAR_ORDER_SPELL |
+                              (queued ? WAR_ORDER_QUEUE_FLAG : 0u)));
+                gameplay->pending_order = 0;
+                return;
+            }
         }
         war_session_order_click(
             session, x, y, encoded,

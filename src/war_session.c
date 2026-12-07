@@ -485,10 +485,10 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
                 if (!u->active) {
                     continue;
                 }
-                if ((u->type == WAR_SIM_TOWN_HALL_TYPE ||
-                     u->type == WAR_SIM_TOWN_HALL_TYPE_ALT ||
-                     u->type == WAR_SIM_DEPOT_TYPE_A ||
-                     u->type == WAR_SIM_DEPOT_TYPE_B)) {
+                if (u->type == WAR_SIM_TOWN_HALL_TYPE ||
+                    u->type == WAR_SIM_TOWN_HALL_TYPE_ALT ||
+                    u->type == WAR_SIM_DEPOT_TYPE_A ||
+                    u->type == WAR_SIM_DEPOT_TYPE_B) {
                     if (u->owner == 0 && !got_gold_p0) {
                         if (u->gold == 0) {
                             u->gold = start_gold;
@@ -505,6 +505,13 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
                     }
                 }
             }
+            if (!got_gold_p0) {
+                session->sim.gold[0] = start_gold;
+            }
+            if ((session->net_play_flag || session->custom_game) &&
+                !got_gold_p1) {
+                session->sim.gold[1] = start_gold;
+            }
         }
     }
     if (size >= 0x98) {
@@ -513,6 +520,7 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
     } else {
         war_mission_init(&session->mission, 0, 0, 0);
     }
+    war_sim_set_mission_objectives(&session->sim, session->mission.objectives);
     fprintf(stderr, "mission objectives: %04x count=%u gold=%u\n",
             session->mission.objectives, session->mission.objective_count,
             session->mission.gold);
@@ -806,6 +814,11 @@ int war_session_init_lan(WarSession *session, const unsigned char *war,
                 got_gold[u->owner] = 1;
             }
         }
+        for (slot = 0; slot < 4; slot++) {
+            if (config->active[slot] && !got_gold[slot]) {
+                session->sim.gold[slot] = start_gold;
+            }
+        }
     }
     for (i = 0; i < session->sim.count; i++) {
         const WarSimUnit *u = &session->sim.units[i];
@@ -834,6 +847,7 @@ int war_session_init_lan(WarSession *session, const unsigned char *war,
         war_mission_init(&session->mission, 0, 0, 0);
     }
     session->mission.local_owner = local_seat;
+    war_sim_set_mission_objectives(&session->sim, session->mission.objectives);
     war_score_init(&session->score, scenario_id);
     force_test_mission(session);
     war_fog_init(&session->fog, war, war_size, data, size);
@@ -1260,6 +1274,10 @@ void war_session_frame(WarSession *session)
 
                 war_audio_play_music(session->war, session->war_size, m_id, 0);
             }
+        }
+        if (session->sim.debug_win_flag) {
+            session->sim.debug_win_flag = 0;
+            session->mission.result = WAR_MISSION_VICTORY;
         }
     }
     war_fog_rebuild(&session->fog, &session->sim, session->fog_owner,

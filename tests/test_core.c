@@ -2344,7 +2344,7 @@ int main(int argc, char **argv)
                                    ((uint32_t)data[64 + 27] << 24));
                 extension = 4 + (size_t)units * 8 + 24 + (size_t)units * 5 +
                             54 + (size_t)units * 5 + 8 + (size_t)units * 9 +
-                            64 + 12 + 4 + (size_t)WAR_MAP_TILES * 6;
+                            64 + 12 + 4 + (size_t)WAR_MAP_TILES * 6 + 26;
                 if (!check(payload > extension, "v3 fixture size")) {
                     free(data);
                     war_session_shutdown(&source);
@@ -6523,9 +6523,9 @@ int main(int argc, char **argv)
             war_gameplay_set_gameplay_mode(&pt_gp, 1);
             war_gameplay_set_graphics_mode(&pt_gp, 1);
 
-            /* 1. 12-unit drag selection in GAMEPLAY: NEW vs 4 in CLASSIC */
+            /* 1. 32-unit drag selection in GAMEPLAY: NEW vs 4 in CLASSIC */
             pt_sess.sim.count = 0;
-            for (i = 0; i < 14; i++) {
+            for (i = 0; i < 34; i++) {
                 WarSimUnit *u = &pt_sess.sim.units[pt_sess.sim.count++];
 
                 memset(u, 0, sizeof(*u));
@@ -6533,8 +6533,8 @@ int main(int argc, char **argv)
                 u->type = 0; /* Footman */
                 u->owner = 0;
                 u->hp = 60;
-                u->tx = (int16_t)(2 + (i % 7));
-                u->ty = (int16_t)(2 + (i / 7));
+                u->tx = (int16_t)(2 + (i % 9));
+                u->ty = (int16_t)(2 + (i / 9));
                 u->px = (int32_t)u->tx * 16;
                 u->py = (int32_t)u->ty * 16;
                 u->dest_x = u->tx;
@@ -6551,10 +6551,10 @@ int main(int argc, char **argv)
             pt_gp.drag.x = WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W;
             pt_gp.drag.y = WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H;
             war_gameplay_selection_finish(&pt_gp);
-            if (!check(pt_sess.sim.selected_count == 12 &&
-                           war_gameplay_hud_group_slot_at_count(10, 152, 12) == 0 &&
-                           war_gameplay_hud_group_slot_at_count(110, 210, 12) == 11,
-                       "gameplay new supports 12-unit selection and 4x3 hud hit test")) {
+            if (!check(pt_sess.sim.selected_count == 32 &&
+                           war_gameplay_hud_group_slot_at_count(10, 152, 32) == 0 &&
+                           war_gameplay_hud_group_slot_at_count(68, 218, 32) == 31,
+                       "gameplay new supports 32-unit selection and 7x5 hud hit test")) {
                 war_gameplay_leave(&pt_gp);
                 war_session_shutdown(&pt_sess);
                 free(war);
@@ -6599,8 +6599,8 @@ int main(int argc, char **argv)
                 }
                 war_gameplay_selection_begin(&pt_gp, ub.x + ub.w / 2,
                                              ub.y + ub.h / 2);
-                if (!check(pt_sess.sim.selected_count == 12,
-                           "double-click selects all visible units of same type up to 12")) {
+                if (!check(pt_sess.sim.selected_count == 32,
+                           "double-click selects all visible units of same type up to 32")) {
                     war_gameplay_leave(&pt_gp);
                     war_session_shutdown(&pt_sess);
                     free(war);
@@ -6812,10 +6812,10 @@ int main(int argc, char **argv)
                         int f;
 
                         war_sim_tick(&pt_sess.sim);
-                        if (sp->frame == 5) {
+                        if (sp->frame == 20) {
                             saw_aim = 1;
                         }
-                        if (sp->frame == 10) {
+                        if (sp->frame == 0) {
                             saw_fire = 1;
                         }
                         for (f = 0; f < WAR_SIM_MAX_EFFECTS; f++) {
@@ -6827,7 +6827,7 @@ int main(int argc, char **argv)
                     }
                     if (!check(saw_aim && saw_fire && saw_arrow_fx &&
                                    pt_sess.arrow_sprite.frame_count == 5,
-                               "archer uses shoot frames (5,10) and loads 5-dir arrow sprite")) {
+                               "archer uses shoot frames (20,0) and loads 5-dir arrow sprite")) {
                         war_gameplay_leave(&pt_gp);
                         war_session_shutdown(&pt_sess);
                         free(war);
@@ -7295,6 +7295,729 @@ int main(int argc, char **argv)
 
             war_gameplay_leave(&pt_gp);
             war_session_shutdown(&pt_sess);
+        }
+
+        /* v0.3.2 co-op bugfixes & new features */
+        {
+            static WarSession fx_sess;
+            WarGameplay fx_gp;
+
+            /* 1. Unit slot reuse when sim->count == WAR_SIM_MAX_UNITS */
+            if (!check(war_session_init_coop(&fx_sess, war, war_size, 0x79, 0,
+                                             0x1234u, WAR_AI_CLASSIC, 0),
+                       "init co-op mission 2 for regression checks")) {
+                free(war);
+                return 1;
+            }
+            {
+                WarSim *s = &fx_sess.sim;
+                int k;
+                uint16_t sel1[1];
+
+                for (k = s->count; k < WAR_SIM_MAX_UNITS; k++) {
+                    memset(&s->units[k], 0, sizeof(s->units[k]));
+                    s->units[k].active = 0;
+                    s->units[k].type = WAR_SIM_CORPSE_TYPE;
+                }
+                s->count = WAR_SIM_MAX_UNITS;
+                s->units[0].active = 1;
+                s->units[0].owner = 0;
+                s->units[0].type = 2; /* Peasant */
+                s->units[0].tx = 10;
+                s->units[0].ty = 10;
+                s->units[0].px = 160;
+                s->units[0].py = 160;
+                s->units[0].hp = 40;
+                s->gold[0] = 5000;
+                s->lumber[0] = 5000;
+                {
+                    int cx, cy;
+
+                    for (cy = 9; cy <= 13; cy++) {
+                        for (cx = 10; cx <= 15; cx++) {
+                            fx_sess.terrain.flags[cy * 64 + cx] = 0;
+                        }
+                    }
+                }
+                sel1[0] = 0;
+                war_sim_select(s, sel1, 1);
+                war_sim_order(s, 12, 10,
+                              (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG | 0x20u),
+                              WAR_ORDER_BUILD);
+                {
+                    int found_new_farm = 0;
+
+                    for (k = 0; k < s->count; k++) {
+                        if (s->units[k].active && s->units[k].type == 0x20u &&
+                            s->units[k].tx == 12 && s->units[k].ty == 10) {
+                            found_new_farm = 1;
+                            break;
+                        }
+                    }
+                    if (!check(found_new_farm,
+                               "unit slot reuse allows building at WAR_SIM_MAX_UNITS")) {
+                        war_session_shutdown(&fx_sess);
+                        free(war);
+                        return 1;
+                    }
+                }
+            }
+            war_session_shutdown(&fx_sess);
+
+            /* 2. Kennel (0x2d) & Tower (0x27) build, train, research + spell rows */
+            {
+                WarSim ks;
+                uint16_t ksel[1] = {0};
+
+                war_sim_init(&ks, 1);
+                ks.count = 3;
+                ks.gold[0] = 8000;
+                ks.lumber[0] = 4000;
+                ks.units[0].active = 1;
+                ks.units[0].owner = 0;
+                ks.units[0].type = 3; /* Peon */
+                ks.units[0].tx = 10;
+                ks.units[0].ty = 10;
+                ks.units[0].px = 160;
+                ks.units[0].py = 160;
+                ks.units[0].hp = 40;
+                ks.units[1].active = 1;
+                ks.units[1].owner = 0;
+                ks.units[1].type = 0x2b; /* Orc Lumber Mill */
+                ks.units[1].tx = 20;
+                ks.units[1].ty = 20;
+                ks.units[1].hp = 600;
+                ks.units[2].active = 1;
+                ks.units[2].owner = 0;
+                ks.units[2].type = 0x2f; /* Orc Blacksmith */
+                ks.units[2].tx = 25;
+                ks.units[2].ty = 20;
+                ks.units[2].hp = 800;
+                war_sim_select(&ks, ksel, 1);
+                if (!check(war_sim_unit_build(&ks, &ks.units[0], 0x2d, 12, 10) &&
+                               war_sim_unit_build(&ks, &ks.units[0], 0x27, 16, 10),
+                           "orc kennel 0x2d and tower 0x27 build with prerequisites")) {
+                    free(war);
+                    return 1;
+                }
+                ks.units[3].under_construction = 0;
+                ks.units[3].hp = war_sim_unit_max_hp(0x2d);
+                ks.units[4].under_construction = 0;
+                ks.units[4].hp = war_sim_unit_max_hp(0x27);
+                ks.units[5].active = 1;
+                ks.units[5].owner = 0;
+                ks.units[5].type = 0x21; /* Farm for food */
+                ks.units[5].tx = 30;
+                ks.units[5].ty = 20;
+                ks.units[5].hp = 400;
+                ks.count = 6;
+                if (!check(war_sim_unit_research(&ks, &ks.units[3], 2) &&
+                               war_sim_unit_train(&ks, &ks.units[4], 0x0b) &&
+                               war_sim_spell_research_row(0x16) == 3 &&
+                               war_sim_spell_research_row(0x18) == 3 &&
+                               war_sim_spell_research_row(0x17) == 5 &&
+                               war_sim_spell_research_row(0x19) == 5,
+                           "kennel research, tower train warlock, and minor/major summon rows")) {
+                    free(war);
+                    return 1;
+                }
+            }
+
+            /* 3. Walls (0x35) block units, road (+10% speed), and wall attack damage */
+            if (!check(war_session_init(&fx_sess, war, war_size, 0x77, 0, 0),
+                       "init session for wall and road checks")) {
+                free(war);
+                return 1;
+            }
+            {
+                WarSim *s = &fx_sess.sim;
+                uint16_t hall_idx = 0;
+                uint16_t foot_idx = 0;
+                uint16_t sel1[1];
+                int k;
+
+                for (k = 0; k < s->count; k++) {
+                    if (s->units[k].owner == 0 &&
+                        s->units[k].type == WAR_SIM_TOWN_HALL_TYPE) {
+                        hall_idx = (uint16_t)k;
+                    } else if (s->units[k].owner == 0 &&
+                               s->units[k].type == 0) {
+                        foot_idx = (uint16_t)k;
+                    }
+                }
+                s->gold[0] = 2000;
+                sel1[0] = hall_idx;
+                war_sim_select(s, sel1, 1);
+                /* Clear a test strip (20..26, 20) */
+                for (k = 18; k <= 28; k++) {
+                    fx_sess.terrain.flags[20 * 64 + k] = 0;
+                    fx_sess.terrain.flags[19 * 64 + k] = 0;
+                    fx_sess.terrain.flags[21 * 64 + k] = 0;
+                }
+                war_sim_order(s, 23, 20,
+                              (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG |
+                                         WAR_SIM_WALL_TYPE),
+                              WAR_ORDER_BUILD);
+                if (!check((fx_sess.terrain.flags[20 * 64 + 23] & 0x000cu) ==
+                               0x000cu,
+                           "wall placement sets blocking 0x0c flag and finished tile")) {
+                    war_session_shutdown(&fx_sess);
+                    free(war);
+                    return 1;
+                }
+                foot_idx = (uint16_t)s->count;
+                memset(&s->units[foot_idx], 0, sizeof(s->units[foot_idx]));
+                s->units[foot_idx].active = 1;
+                s->units[foot_idx].owner = 0;
+                s->units[foot_idx].type = 0; /* Footman */
+                s->units[foot_idx].hp = 60;
+                s->count++;
+                s->units[foot_idx].tx = 22;
+                s->units[foot_idx].ty = 20;
+                s->units[foot_idx].px = 22 * 16;
+                s->units[foot_idx].py = 20 * 16;
+                sel1[0] = foot_idx;
+                war_sim_select(s, sel1, 1);
+                war_sim_order(s, 23, 20, 0, WAR_ORDER_ATTACK);
+                for (k = 0; k < 600 &&
+                            (fx_sess.terrain.flags[20 * 64 + 23] & 0x000cu) ==
+                                0x000cu;
+                     k++) {
+                    war_sim_tick(s);
+                }
+                if (!check((fx_sess.terrain.flags[20 * 64 + 23] & 0x000cu) == 0,
+                           "unit can attack and destroy built wall")) {
+                    war_session_shutdown(&fx_sess);
+                    free(war);
+                    return 1;
+                }
+
+                /* Road +10% speed check */
+                war_sim_order(s, 20, 20,
+                              (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG |
+                                         WAR_SIM_ROAD_TYPE),
+                              WAR_ORDER_BUILD);
+                for (k = 20; k <= 26; k++) {
+                    war_terrain_place_road(&fx_sess.terrain, k, 19);
+                }
+                {
+                    WarSimUnit *r_unit = &s->units[foot_idx];
+                    WarSimUnit *n_unit;
+                    int r_idx;
+
+                    r_idx = s->count++;
+                    n_unit = &s->units[r_idx];
+                    memset(n_unit, 0, sizeof(*n_unit));
+                    n_unit->active = 1;
+                    n_unit->owner = 0;
+                    n_unit->type = 0;
+                    n_unit->hp = 60;
+                    n_unit->tx = 20;
+                    n_unit->ty = 21;
+                    n_unit->px = 20 * 16;
+                    n_unit->py = 21 * 16;
+                    n_unit->order = WAR_ORDER_MOVE;
+                    n_unit->dest_x = 26;
+                    n_unit->dest_y = 21;
+
+                    r_unit = &s->units[foot_idx];
+                    memset(r_unit, 0, sizeof(*r_unit));
+                    r_unit->active = 1;
+                    r_unit->owner = 0;
+                    r_unit->type = 0;
+                    r_unit->hp = 60;
+                    r_unit->tx = 20;
+                    r_unit->ty = 19;
+                    r_unit->px = 20 * 16;
+                    r_unit->py = 19 * 16;
+                    r_unit->order = WAR_ORDER_MOVE;
+                    r_unit->dest_x = 26;
+                    r_unit->dest_y = 19;
+                    for (k = 0; k < 60; k++) {
+                        war_sim_tick(s);
+                    }
+                    if (!check(r_unit->px > n_unit->px,
+                               "units walk faster on roads (+10%)")) {
+                        war_session_shutdown(&fx_sess);
+                        free(war);
+                        return 1;
+                    }
+                }
+            }
+            war_session_shutdown(&fx_sess);
+
+            /* 4. Stationary AI in Mission 2 (no base) stays put, does not launch wave */
+            if (!check(war_session_init(&fx_sess, war, war_size, 0x79, 0, 0),
+                       "init mission 2 for stationary ai check")) {
+                free(war);
+                return 1;
+            }
+            {
+                int k;
+                int16_t start_x[64];
+                int16_t start_y[64];
+                int n_en = 0;
+                int moved = 0;
+
+                for (k = 0; k < fx_sess.sim.count && n_en < 64; k++) {
+                    if (fx_sess.sim.units[k].active &&
+                        fx_sess.sim.units[k].owner == 1) {
+                        start_x[n_en] = fx_sess.sim.units[k].tx;
+                        start_y[n_en] = fx_sess.sim.units[k].ty;
+                        n_en++;
+                    }
+                }
+                for (k = 0; k < 2000; k++) {
+                    war_sim_tick(&fx_sess.sim);
+                }
+                n_en = 0;
+                for (k = 0; k < fx_sess.sim.count && n_en < 64; k++) {
+                    if (fx_sess.sim.units[k].active &&
+                        fx_sess.sim.units[k].owner == 1) {
+                        if (fx_sess.sim.units[k].tx != start_x[n_en] ||
+                            fx_sess.sim.units[k].ty != start_y[n_en]) {
+                            moved = 1;
+                        }
+                        n_en++;
+                    }
+                }
+                if (!check(!moved,
+                           "stationary AI in mission 2 does not charge across map")) {
+                    war_session_shutdown(&fx_sess);
+                    free(war);
+                    return 1;
+                }
+            }
+            war_session_shutdown(&fx_sess);
+
+            /* 5. Lumber Mill drop-off, Player Cleric auto-heal, Necrolyte auto-raise,
+                  Spearman target rotation, Catapult/Warlock/Skeleton anims, Formations */
+            {
+                WarSim s;
+                uint16_t sel[4];
+                int k;
+                int step;
+
+                war_sim_init(&s, 1);
+                s.ai_enabled = 1;
+                s.count = 4;
+                /* 0: Peasant carrying lumber, 1: Lumber Mill (0x2a), 2: Cleric, 3: Wounded Footman */
+                s.units[0].active = 1;
+                s.units[0].owner = 0;
+                s.units[0].type = 2;
+                s.units[0].tx = 12;
+                s.units[0].ty = 10;
+                s.units[0].px = 12 * 16;
+                s.units[0].py = 10 * 16;
+                s.units[0].hp = 40;
+                s.units[0].carry = WAR_SIM_LUMBER_LOAD;
+                s.units[0].carry_kind = WAR_HARVEST_LUMBER;
+                s.units[0].harvest_flags = WAR_HARVEST_LUMBER;
+                s.units[1].active = 1;
+                s.units[1].owner = 0;
+                s.units[1].type = 0x2a; /* Lumber Mill */
+                s.units[1].tx = 14;
+                s.units[1].ty = 10;
+                s.units[1].px = 14 * 16;
+                s.units[1].py = 10 * 16;
+                s.units[1].hp = 600;
+                s.units[2].active = 1;
+                s.units[2].owner = 0;
+                s.units[2].type = 0x0c; /* Cleric */
+                s.units[2].tx = 5;
+                s.units[2].ty = 5;
+                s.units[2].px = 5 * 16;
+                s.units[2].py = 5 * 16;
+                s.units[2].hp = 40;
+                s.units[2].mana = 100;
+                s.units[3].active = 1;
+                s.units[3].owner = 0;
+                s.units[3].type = 0; /* Wounded Footman */
+                s.units[3].tx = 6;
+                s.units[3].ty = 5;
+                s.units[3].px = 6 * 16;
+                s.units[3].py = 5 * 16;
+                s.units[3].hp = 20;
+                s.upgrades[0][6] = 1; /* Healing researched */
+
+                sel[0] = 0;
+                war_sim_select(&s, sel, 1);
+                war_sim_order(&s, 14, 10, 0, WAR_ORDER_RETURN);
+                for (step = 0; step < 200 && s.units[0].carry > 0; step++) {
+                    war_sim_tick(&s);
+                }
+                if (!check(s.units[0].carry == 0 && s.lumber[0] == WAR_SIM_LUMBER_LOAD,
+                           "worker drops off lumber at lumber mill") ||
+                    !check(s.units[3].hp > 20,
+                           "player cleric auto-heals wounded ally once researched")) {
+                    free(war);
+                    return 1;
+                }
+
+                /* Spearman target switch turns facing + Catapult/Warlock/Skeleton anim safety */
+                war_sim_init(&s, 1);
+                s.count = 6;
+                s.units[0].active = 1;
+                s.units[0].owner = 0;
+                s.units[0].type = 9; /* Spearman */
+                s.units[0].tx = 10;
+                s.units[0].ty = 10;
+                s.units[0].px = 160;
+                s.units[0].py = 160;
+                s.units[0].hp = 60;
+                s.units[1].active = 1;
+                s.units[1].owner = 1;
+                s.units[1].type = 0;
+                s.units[1].tx = 13;
+                s.units[1].ty = 10;
+                s.units[1].hp = 60;
+                s.units[2].active = 1;
+                s.units[2].owner = 1;
+                s.units[2].type = 0;
+                s.units[2].tx = 7;
+                s.units[2].ty = 10;
+                s.units[2].hp = 60;
+                s.units[3].active = 1;
+                s.units[3].owner = 0;
+                s.units[3].type = 4; /* Catapult */
+                s.units[3].tx = 20;
+                s.units[3].ty = 20;
+                s.units[3].hp = 120;
+                s.units[3].order = WAR_ORDER_ATTACK;
+                s.units[3].target_ref = 2;
+                s.units[4].active = 1;
+                s.units[4].owner = 0;
+                s.units[4].type = 0x0b; /* Warlock */
+                s.units[4].tx = 13;
+                s.units[4].ty = 12;
+                s.units[4].hp = 40;
+                s.units[4].order = WAR_ORDER_ATTACK;
+                s.units[4].target_ref = 2;
+                s.units[5].active = 1;
+                s.units[5].owner = 0;
+                s.units[5].type = 0x1a; /* Skeleton */
+                s.units[5].tx = 13;
+                s.units[5].ty = 11;
+                s.units[5].hp = 40;
+                s.units[5].order = WAR_ORDER_ATTACK;
+                s.units[5].target_ref = 2;
+                sel[0] = 0;
+                war_sim_select(&s, sel, 1);
+                war_sim_order(&s, 13, 10, 2, WAR_ORDER_ATTACK);
+                war_sim_tick(&s);
+                {
+                    uint8_t east_face = s.units[0].facing;
+
+                    war_sim_order(&s, 7, 10, 3, WAR_ORDER_ATTACK);
+                    if (!check(east_face == 2 && s.units[0].facing == 6,
+                               "spearman rotates immediately on target switch")) {
+                        free(war);
+                        return 1;
+                    }
+                }
+                {
+                    int anim_bad = 0;
+
+                    for (k = 0; k < 20; k++) {
+                        war_sim_tick(&s);
+                        if (s.units[3].frame == 10 || s.units[3].frame == 25 ||
+                            s.units[3].frame == 35 ||
+                            s.units[4].frame == 10 || s.units[4].frame == 25 ||
+                            s.units[4].frame == 40 ||
+                            s.units[5].frame == 10 || s.units[5].frame == 25 ||
+                            s.units[5].frame == 40) {
+                            anim_bad = 1;
+                        }
+                    }
+                    if (!check(!anim_bad,
+                               "catapult/warlock/skeleton attacks never play death frames")) {
+                        free(war);
+                        return 1;
+                    }
+                }
+
+                /* Formation: melee in front of catapult toward destination */
+                war_sim_init(&s, 1);
+                s.count = 2;
+                s.units[0].active = 1;
+                s.units[0].owner = 0;
+                s.units[0].type = 4; /* Catapult (tier 2) */
+                s.units[0].tx = 10;
+                s.units[0].ty = 10;
+                s.units[0].px = 160;
+                s.units[0].py = 160;
+                s.units[0].hp = 120;
+                s.units[1].active = 1;
+                s.units[1].owner = 0;
+                s.units[1].type = 0; /* Footman (tier 0) */
+                s.units[1].tx = 11;
+                s.units[1].ty = 10;
+                s.units[1].px = 11 * 16;
+                s.units[1].py = 10 * 16;
+                s.units[1].hp = 60;
+                sel[0] = 0;
+                sel[1] = 1;
+                war_sim_select(&s, sel, 2);
+                war_sim_order(&s, 30, 10, 0, WAR_ORDER_MOVE);
+                if (!check(s.units[1].dest_x > s.units[0].dest_x,
+                           "formation places melee front and catapult rear")) {
+                    free(war);
+                    return 1;
+                }
+
+                /* Co-op global production bar seat tracking & click-to-cancel */
+                if (!check(war_session_init_coop(&fx_sess, war, war_size, 0x77,
+                                                 0, 1u, WAR_AI_CLASSIC, 0),
+                           "init coop session for global prod cancel test")) {
+                    free(war);
+                    return 1;
+                }
+                war_gameplay_enter(&fx_gp, &fx_sess, 1);
+                {
+                    WarSim *cs = &fx_sess.sim;
+                    uint16_t csel[1] = {0};
+                    uint16_t bref = 0;
+                    uint8_t pk = 0, pa = 0, ps = 0;
+                    uint32_t g_before;
+
+                    cs->count = 2;
+                    memset(&cs->units[0], 0, sizeof(cs->units[0]));
+                    cs->units[0].active = 1;
+                    cs->units[0].owner = 0;
+                    cs->units[0].type = 0x22; /* Barracks */
+                    cs->units[0].tx = 10;
+                    cs->units[0].ty = 10;
+                    cs->units[0].hp = 800;
+                    memset(&cs->units[1], 0, sizeof(cs->units[1]));
+                    cs->units[1].active = 1;
+                    cs->units[1].owner = 0;
+                    cs->units[1].type = 0x20; /* Farm */
+                    cs->units[1].tx = 14;
+                    cs->units[1].ty = 10;
+                    cs->units[1].hp = 400;
+                    cs->gold[0] = 2000;
+                    war_sim_select_for(cs, 1, csel, 1);
+                    war_sim_order_for(cs, 1, 0, 0, 0, WAR_ORDER_TRAIN);
+                    g_before = war_sim_player_gold(cs, 0);
+                    if (!check(cs->units[0].train_queued &&
+                                   cs->units[0].train_seat == 1 &&
+                                   war_gameplay_hud_global_prod_hit(
+                                       &fx_gp, WAR_GAMEPLAY_VIEW_X + 10,
+                                       WAR_GAMEPLAY_VIEW_Y + 10, &bref, &pk,
+                                       &pa, &ps) &&
+                                   bref == 1 && pk == 0 && pa == 0 && ps == 1,
+                               "global prod bar tracks co-op seat and hit-tests icon")) {
+                        war_gameplay_leave(&fx_gp);
+                        war_session_shutdown(&fx_sess);
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_order_for(
+                        cs, 0, (int16_t)(ps + 1u),
+                        (int16_t)(0x4000u | ((uint16_t)pk << 8) | pa),
+                        bref, WAR_ORDER_CANCEL);
+                    if (!check(!cs->units[0].train_queued &&
+                                   war_sim_player_gold(cs, 0) > g_before,
+                               "global prod bar cancel stops production and refunds gold")) {
+                        war_gameplay_leave(&fx_gp);
+                        war_session_shutdown(&fx_sess);
+                        free(war);
+                        return 1;
+                    }
+                }
+                war_gameplay_leave(&fx_gp);
+                war_session_shutdown(&fx_sess);
+
+                /* 6. Necrolyte auto-raise-dead, Gold Mine bottom entrance routing,
+                      A* around U-wall, Mission 10 no-Hall gold + PLGL save/load +
+                      WAR_ORDER_DEBUG_RES/WIN + WarSettings unlock persistence */
+                {
+                    WarSim ns;
+                    uint16_t nsel[1] = {0};
+                    int crossed_mine = 0;
+                    int raised = 0;
+                    int step;
+
+                    /* Necrolyte auto-raise-dead */
+                    war_sim_init(&ns, 1);
+                    ns.ai_enabled = 1;
+                    ns.count = 2;
+                    ns.units[0].active = 1;
+                    ns.units[0].owner = 0;
+                    ns.units[0].type = 0x0d; /* Necrolyte */
+                    ns.units[0].tx = 10;
+                    ns.units[0].ty = 10;
+                    ns.units[0].px = 10 * 16;
+                    ns.units[0].py = 10 * 16;
+                    ns.units[0].hp = 40;
+                    ns.units[0].mana = 120;
+                    ns.units[1].active = 1;
+                    ns.units[1].owner = 4;
+                    ns.units[1].type = WAR_SIM_CORPSE_TYPE;
+                    ns.units[1].tx = 11;
+                    ns.units[1].ty = 10;
+                    ns.units[1].px = 11 * 16;
+                    ns.units[1].py = 10 * 16;
+                    ns.units[1].hp = 1;
+                    ns.upgrades[0][6] = 1; /* Raise Dead researched */
+                    for (step = 0; step < 30; step++) {
+                        war_sim_tick(&ns);
+                    }
+                    for (step = 0; step < ns.count; step++) {
+                        if (ns.units[step].active &&
+                            ns.units[step].type == 0x1a &&
+                            ns.units[step].owner == 0) {
+                            raised = 1;
+                        }
+                    }
+                    if (!check(raised,
+                               "player necrolyte auto-raises corpse once researched")) {
+                        free(war);
+                        return 1;
+                    }
+
+                    /* Gold Mine bottom entrance routing: worker north of mine routes around */
+                    war_sim_init(&ns, 1);
+                    ns.count = 2;
+                    ns.units[0].active = 1;
+                    ns.units[0].owner = 0;
+                    ns.units[0].type = 2; /* Peasant */
+                    ns.units[0].tx = 11;
+                    ns.units[0].ty = 8;
+                    ns.units[0].px = 11 * 16;
+                    ns.units[0].py = 8 * 16;
+                    ns.units[0].hp = 40;
+                    ns.units[1].active = 1;
+                    ns.units[1].owner = 4;
+                    ns.units[1].type = WAR_SIM_GOLD_MINE_TYPE;
+                    ns.units[1].tx = 10;
+                    ns.units[1].ty = 10;
+                    ns.units[1].px = 10 * 16;
+                    ns.units[1].py = 10 * 16;
+                    ns.units[1].gold = 1000;
+                    war_sim_select(&ns, nsel, 1);
+                    war_sim_order(&ns, 11, 11, 2, WAR_ORDER_HARVEST);
+                    for (step = 0; step < 260 && ns.units[0].carry == 0; step++) {
+                        war_sim_tick(&ns);
+                        if (ns.units[0].tx >= 10 && ns.units[0].tx <= 12 &&
+                            ns.units[0].ty >= 10 && ns.units[0].ty <= 12) {
+                            crossed_mine = 1;
+                        }
+                    }
+                    if (!check(!crossed_mine &&
+                                   ns.units[0].carry == WAR_SIM_GOLD_LOAD &&
+                                   ns.units[0].ty >= 12,
+                               "worker north of gold mine walks around to bottom entrance")) {
+                        free(war);
+                        return 1;
+                    }
+
+                    /* A* pathfinding around a blocking wall */
+                    war_sim_init(&ns, 1);
+                    ns.count = 5;
+                    ns.units[0].active = 1;
+                    ns.units[0].owner = 0;
+                    ns.units[0].type = 0;
+                    ns.units[0].tx = 10;
+                    ns.units[0].ty = 10;
+                    ns.units[0].px = 10 * 16;
+                    ns.units[0].py = 10 * 16;
+                    ns.units[0].hp = 60;
+                    /* Blocking buildings at x=12, y=9..12 */
+                    for (step = 1; step <= 2; step++) {
+                        ns.units[step].active = 1;
+                        ns.units[step].owner = 1;
+                        ns.units[step].type = 0x20; /* 2x2 Farm */
+                        ns.units[step].tx = 12;
+                        ns.units[step].ty = (int16_t)(7 + step * 2);
+                        ns.units[step].hp = 400;
+                    }
+                    ns.units[3].active = 1;
+                    ns.units[3].owner = 1;
+                    ns.units[3].type = 0x20;
+                    ns.units[3].tx = 10;
+                    ns.units[3].ty = 8;
+                    ns.units[3].hp = 400;
+                    ns.units[4].active = 1;
+                    ns.units[4].owner = 1;
+                    ns.units[4].type = 0x20;
+                    ns.units[4].tx = 10;
+                    ns.units[4].ty = 12;
+                    ns.units[4].hp = 400;
+                    war_sim_select(&ns, nsel, 1);
+                    war_sim_order(&ns, 15, 10, 0, WAR_ORDER_MOVE);
+                    for (step = 0; step < 320 &&
+                                   (ns.units[0].tx != 15 ||
+                                    ns.units[0].ty != 10);
+                         step++) {
+                        war_sim_tick(&ns);
+                    }
+                    if (!check(ns.units[0].tx == 15 && ns.units[0].ty == 10,
+                               "a* routes unit cleanly around concave obstacle")) {
+                        free(war);
+                        return 1;
+                    }
+                }
+
+                /* Mission 10 (no-Town-Hall) gold pool, WAR_ORDER_DEBUG_RES/WIN, PLGL save/load */
+                if (!check(war_session_init_coop(&fx_sess, war, war_size, 0x89,
+                                                 0, 1u, WAR_AI_CLASSIC, 0),
+                           "init co-op mission 10 (no town hall) for gold test")) {
+                    free(war);
+                    return 1;
+                }
+                {
+                    uint32_t g0 = war_sim_player_gold(&fx_sess.sim, 0);
+                    char spath[1024];
+                    WarSession loaded_m10;
+                    WarSettings ws;
+                    WarSettings ws2;
+                    char cfg_path[1024];
+
+                    war_sim_order(&fx_sess.sim, 1000, 0, 0, WAR_ORDER_DEBUG_RES);
+                    war_sim_order(&fx_sess.sim, 0, 0, 0, WAR_ORDER_DEBUG_WIN);
+                    if (!check(g0 > 0 &&
+                                   war_sim_player_gold(&fx_sess.sim, 0) == g0 + 1000u &&
+                                   fx_sess.sim.debug_win_flag == 1,
+                               "no-town-hall mission keeps starting gold and debug orders sync")) {
+                        war_session_shutdown(&fx_sess);
+                        free(war);
+                        return 1;
+                    }
+                    snprintf(spath, sizeof(spath), "%s\\..\\..\\saves\\test-plgl.sav",
+                             argv[1]);
+                    memset(&loaded_m10, 0, sizeof(loaded_m10));
+                    if (!check(war_save_write(&fx_sess, spath) &&
+                                   war_save_load(&loaded_m10, war, war_size, spath) &&
+                                   war_sim_player_gold(&loaded_m10.sim, 0) == g0 + 1000u,
+                               "plgl save/load preserves shared player gold pool")) {
+                        war_session_shutdown(&loaded_m10);
+                        war_session_shutdown(&fx_sess);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&loaded_m10);
+                    remove(spath);
+
+                    snprintf(cfg_path, sizeof(cfg_path),
+                             "%s\\..\\..\\saves\\test-unlock-settings.cfg",
+                             argv[1]);
+                    war_settings_defaults(&ws);
+                    ws.unlocked_human = 5;
+                    ws.unlocked_orc = 7;
+                    war_settings_save(&ws, cfg_path);
+                    war_settings_defaults(&ws2);
+                    war_settings_load(&ws2, cfg_path);
+                    remove(cfg_path);
+                    if (!check(ws2.unlocked_human == 5 && ws2.unlocked_orc == 7,
+                               "settings persist unlocked_human and unlocked_orc")) {
+                        war_session_shutdown(&fx_sess);
+                        free(war);
+                        return 1;
+                    }
+                }
+                war_session_shutdown(&fx_sess);
+            }
         }
         free(war);
     }

@@ -427,29 +427,119 @@ void war_terrain_place_wall(WarTerrain *terrain, int tx, int ty)
     static const uint16_t wall_autotile_map[16] = {
         2, 2, 9, 3, 9, 1, 9, 5, 12, 12, 11, 6, 8, 4, 10, 7
     };
+    int idx;
 
-    if (!terrain || !terrain->table_b) {
-        if (terrain && tx >= 0 && ty >= 0 && tx < WAR_MAP_SIZE &&
-            ty < WAR_MAP_SIZE) {
-            terrain->flags[ty * WAR_MAP_SIZE + tx] |= 0x0010u;
-        }
+    if (!terrain || tx < 0 || ty < 0 || tx >= WAR_MAP_SIZE ||
+        ty >= WAR_MAP_SIZE) {
         return;
     }
-    terrain_autotile_cell(terrain, tx, ty, 0x10u, 0x10u, wall_autotile_map,
+    idx = ty * WAR_MAP_SIZE + tx;
+    if (!terrain->table_b) {
+        terrain->flags[idx] |= 0x000cu;
+        terrain->tiles[idx] = (uint16_t)((terrain->tiles[idx] & 0x07ffu) |
+                                         0xa000u);
+        return;
+    }
+    terrain_autotile_cell(terrain, tx, ty, 0x0cu, 0x0cu, wall_autotile_map,
                           terrain->table_b, terrain->table_b_len,
-                          terrain->table_b_stride, terrain->table_b_base, 3);
-    terrain_autotile_cell(terrain, tx + 1, ty, 0, 0x10u, wall_autotile_map,
+                          terrain->table_b_stride, terrain->table_b_base, 0);
+    terrain_autotile_cell(terrain, tx + 1, ty, 0, 0x0cu, wall_autotile_map,
                           terrain->table_b, terrain->table_b_len,
-                          terrain->table_b_stride, terrain->table_b_base, 3);
-    terrain_autotile_cell(terrain, tx - 1, ty, 0, 0x10u, wall_autotile_map,
+                          terrain->table_b_stride, terrain->table_b_base, 0);
+    terrain_autotile_cell(terrain, tx - 1, ty, 0, 0x0cu, wall_autotile_map,
                           terrain->table_b, terrain->table_b_len,
-                          terrain->table_b_stride, terrain->table_b_base, 3);
-    terrain_autotile_cell(terrain, tx, ty + 1, 0, 0x10u, wall_autotile_map,
+                          terrain->table_b_stride, terrain->table_b_base, 0);
+    terrain_autotile_cell(terrain, tx, ty + 1, 0, 0x0cu, wall_autotile_map,
                           terrain->table_b, terrain->table_b_len,
-                          terrain->table_b_stride, terrain->table_b_base, 3);
-    terrain_autotile_cell(terrain, tx, ty - 1, 0, 0x10u, wall_autotile_map,
+                          terrain->table_b_stride, terrain->table_b_base, 0);
+    terrain_autotile_cell(terrain, tx, ty - 1, 0, 0x0cu, wall_autotile_map,
                           terrain->table_b, terrain->table_b_len,
-                          terrain->table_b_stride, terrain->table_b_base, 3);
+                          terrain->table_b_stride, terrain->table_b_base, 0);
+    terrain->tiles[idx] = (uint16_t)((terrain->tiles[idx] & 0x07ffu) |
+                                     0xa000u);
+}
+
+static void terrain_wall_advance(WarTerrain *terrain, int tx, int ty, int depth)
+{
+    int idx;
+    uint16_t i;
+    size_t entry;
+    uint16_t e;
+    uint16_t t;
+    uint16_t nt;
+
+    if (!terrain || !terrain->table_b || terrain->table_b_stride < 2 ||
+        depth > 8 || tx < 0 || ty < 0 || tx >= WAR_MAP_SIZE ||
+        ty >= WAR_MAP_SIZE) {
+        return;
+    }
+    idx = ty * WAR_MAP_SIZE + tx;
+    if ((terrain->tiles[idx] & 0x7ffu) < terrain->table_b_base) {
+        terrain->flags[idx] &= (uint16_t)~0x001cu;
+        return;
+    }
+    i = (uint16_t)((terrain->tiles[idx] & 0x7ffu) - terrain->table_b_base);
+    if (i >= terrain->table_b_count) {
+        terrain->flags[idx] &= (uint16_t)~0x001cu;
+        return;
+    }
+    i++;
+    entry = (size_t)terrain->table_b_stride * i + 1u;
+    if (entry >= terrain->table_b_len) {
+        terrain->flags[idx] &= (uint16_t)~0x001cu;
+        return;
+    }
+    e = terrain->table_b[entry];
+    t = e & 0x0fffu;
+    if (t == 0 || i == t) {
+        terrain->flags[idx] &= (uint16_t)~0x001cu;
+        return;
+    }
+    nt = (uint16_t)((t + terrain->table_b_base - 1u) |
+                    (terrain->tiles[idx] & 0xf800u));
+    terrain->tiles[idx] = nt;
+    if ((e & 0x1000u) == 0) {
+        terrain->flags[idx] &= (uint16_t)~0x001cu;
+    }
+    if ((e & 0x2000u) != 0) {
+        terrain_wall_advance(terrain, tx, ty - 1, depth + 1);
+        terrain_wall_advance(terrain, tx, ty + 1, depth + 1);
+    }
+}
+
+int war_terrain_damage_wall(WarTerrain *terrain, int tx, int ty, int dmg)
+{
+    int idx;
+    int hp;
+    int amount;
+
+    if (!terrain || tx < 0 || ty < 0 || tx >= WAR_MAP_SIZE ||
+        ty >= WAR_MAP_SIZE) {
+        return 0;
+    }
+    idx = ty * WAR_MAP_SIZE + tx;
+    if ((terrain->flags[idx] & 0x000cu) != 0x000cu) {
+        return 0;
+    }
+    hp = (int)((terrain->tiles[idx] >> 11) & 0x1fu);
+    if (hp == 0) {
+        hp = 0x14;
+    }
+    amount = (dmg >> 1) + 1;
+    if (amount > 0x14) {
+        amount = 0x14;
+    }
+    hp -= amount;
+    if (hp <= 0) {
+        terrain->tiles[idx] =
+            (uint16_t)((terrain->tiles[idx] & 0x07ffu) | 0xa000u);
+        terrain_wall_advance(terrain, tx, ty, 0);
+    } else {
+        terrain->tiles[idx] =
+            (uint16_t)((terrain->tiles[idx] & 0x07ffu) |
+                       ((uint16_t)(hp & 0x1f) << 11));
+    }
+    return 1;
 }
 
 void war_terrain_render_px_scaled(SDL_Renderer *renderer,

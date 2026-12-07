@@ -174,6 +174,41 @@ static void draw_command_button(SDL_Renderer *renderer,
     }
 }
 
+static const char *trained_unit_name(uint8_t train_type)
+{
+    switch (train_type) {
+    case 0:
+        return war_loc_get("hud.train_unit.footman", "footman");
+    case 1:
+        return war_loc_get("hud.train_unit.grunt", "grunt");
+    case 2:
+        return war_loc_get("hud.train_unit.peasant", "peasant");
+    case 3:
+        return war_loc_get("hud.train_unit.peon", "peon");
+    case 4:
+    case 5:
+        return war_loc_get("hud.train_unit.catapult", "catapult");
+    case 6:
+        return war_loc_get("hud.train_unit.knight", "knight");
+    case 7:
+        return war_loc_get("hud.train_unit.raider", "raider");
+    case 8:
+        return war_loc_get("hud.train_unit.archer", "archer");
+    case 9:
+        return war_loc_get("hud.train_unit.spearman", "spearman");
+    case 0x0a:
+        return war_loc_get("hud.train_unit.conjurer", "conjurer");
+    case 0x0b:
+        return war_loc_get("hud.train_unit.warlock", "warlock");
+    case 0x0c:
+        return war_loc_get("hud.train_unit.cleric", "cleric");
+    case 0x0d:
+        return war_loc_get("hud.train_unit.necrolyte", "necrolyte");
+    default:
+        return war_loc_get("hud.train_unit.unit", "unit");
+    }
+}
+
 int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                                  size_t size, int *show_costs,
                                  uint32_t *gold_cost, uint32_t *lumber_cost)
@@ -228,7 +263,8 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                                          gameplay->command_menu,
                                          &card->buttons[hover_slot])) {
             const WarCommandButton *btn = &card->buttons[hover_slot];
-            const char *help = war_command_button_help_text(btn);
+            const char *help = war_command_button_help_text_for(
+                btn, session->player_race ? 1 : 0);
 
             if (help && help[0]) {
                 snprintf(out, size, "%s", help);
@@ -278,6 +314,14 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
             }
         }
     }
+    if (war_gameplay_hud_global_prod_hit(gameplay, gameplay->mouse_x,
+                                         gameplay->mouse_y, NULL, NULL, NULL,
+                                         NULL)) {
+        snprintf(out, size, "%s",
+                 war_loc_get("hud.status.global_cancel",
+                             "click to cancel production"));
+        return 1;
+    }
     if (war_controls_target_active(&gameplay->controls)) {
         snprintf(out, size, "%s",
                  war_loc_get("hud.status.select_target", "Select target"));
@@ -305,20 +349,7 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                 return 1;
             }
             if (war_sim_is_building(unit) && unit->train_queued) {
-                const char *trained =
-                    unit->train_type == 0
-                        ? war_loc_get("hud.train_unit.footman", "footman")
-                        : (unit->train_type == 1
-                               ? war_loc_get("hud.train_unit.grunt", "grunt")
-                               : (unit->train_type == WAR_SIM_WORKER_TYPE
-                                      ? war_loc_get("hud.train_unit.peasant",
-                                                    "peasant")
-                                      : (unit->train_type ==
-                                                 WAR_SIM_WORKER_TYPE_ALT
-                                             ? war_loc_get("hud.train_unit.peon",
-                                                           "peon")
-                                             : war_loc_get("hud.train_unit.unit",
-                                                           "unit"))));
+                const char *trained = trained_unit_name(unit->train_type);
 
                 snprintf(out, size,
                          war_loc_get("hud.status.training_fmt",
@@ -731,9 +762,21 @@ static void group_grid_layout(int slots, int *cols, int *rows, int *cell_w,
     } else if (slots <= 9) {
         c = 3;
         r = 3;
-    } else {
+    } else if (slots <= 12) {
         c = 4;
         r = 3;
+    } else if (slots <= 16) {
+        c = 4;
+        r = 4;
+    } else if (slots <= 20) {
+        c = 5;
+        r = 4;
+    } else if (slots <= 25) {
+        c = 5;
+        r = 5;
+    } else {
+        c = 7;
+        r = 5;
     }
     if (cols) {
         *cols = c;
@@ -1024,6 +1067,16 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             fill_rect(renderer, STATUS_X + bar_x[slot] * HUD_SCALE,
                       STATUS_Y + bar_y[slot] * HUD_SCALE, bar_w,
                       3 * HUD_SCALE, r, g, b);
+            if (war_sim_is_caster(slot_unit->type)) {
+                int mw = 27 * HUD_SCALE * (int)slot_unit->mana / 255;
+
+                if (slot_unit->mana > 0 && mw < 1) {
+                    mw = 1;
+                }
+                fill_rect(renderer, STATUS_X + bar_x[slot] * HUD_SCALE,
+                          STATUS_Y + (bar_y[slot] + 3) * HUD_SCALE, mw,
+                          2 * HUD_SCALE, 70, 140, 255);
+            }
         }
     } else {
         int slots = session->sim.selected_count;
@@ -1045,8 +1098,9 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             int row = slot / cols;
             int cx = gx0 + col * cw;
             int cy = gy0 + row * ch;
+            int is_caster = war_sim_is_caster(slot_unit->type);
             int iw = cw - 4;
-            int ih = ch - 7;
+            int ih = ch - (is_caster ? 8 : 7);
             SDL_Rect box = {cx, cy, cw - 2, ch - 2};
 
             SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
@@ -1062,11 +1116,13 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                                           unit_face[slot_unit->type],
                                           cx + 1, cy + 1, iw, ih,
                                           session->palette, 255);
-                grp = war_controls_unit_group(&gameplay->controls,
-                                              session->sim.selected[slot]);
-                if (grp > 0) {
-                    draw_group_badge(renderer, session->palette,
-                                     cx + 1, cy + 1, grp);
+                if (cw >= 24) {
+                    grp = war_controls_unit_group(&gameplay->controls,
+                                                  session->sim.selected[slot]);
+                    if (grp > 0) {
+                        draw_group_badge(renderer, session->palette,
+                                         cx + 1, cy + 1, grp);
+                    }
                 }
             }
             max_hp = war_sim_unit_max_hp(slot_unit->type);
@@ -1080,7 +1136,16 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                 bar_w = 1;
             }
             health_color(value, &r, &g, &b);
-            fill_rect(renderer, cx + 1, cy + ch - 6, bar_w, 3, r, g, b);
+            fill_rect(renderer, cx + 1, cy + ch - (is_caster ? 7 : 6), bar_w,
+                      is_caster ? 2 : 3, r, g, b);
+            if (is_caster) {
+                int mw = (cw - 4) * (int)slot_unit->mana / 255;
+
+                if (slot_unit->mana > 0 && mw < 1) {
+                    mw = 1;
+                }
+                fill_rect(renderer, cx + 1, cy + ch - 4, mw, 2, 70, 140, 255);
+            }
         }
     }
     if (card) {
@@ -1226,17 +1291,31 @@ static int research_face_icon(uint8_t row, int orc)
     return orc ? orc_icons[row] : human_icons[row];
 }
 
-static void add_global_prod_entry(uint8_t kinds[16], uint8_t args[16],
-                                  int counts[16], int pcts[16], int *n,
-                                  uint8_t kind, uint8_t arg, int pct)
+typedef struct {
+    uint8_t kind;
+    uint8_t arg;
+    uint8_t seat;
+    int count;
+    int pct;
+    uint16_t cancel_bldg_ref;
+} GlobalProdEntry;
+
+static void add_global_prod_entry(GlobalProdEntry entries[16], int *n,
+                                  int split_by_seat, uint8_t kind, uint8_t arg,
+                                  uint8_t seat, int pct, uint16_t bldg_ref,
+                                  int is_queued)
 {
     int i;
 
     for (i = 0; i < *n; i++) {
-        if (kinds[i] == kind && args[i] == arg) {
-            counts[i]++;
-            if (pct > pcts[i]) {
-                pcts[i] = pct;
+        if (entries[i].kind == kind && entries[i].arg == arg &&
+            (!split_by_seat || entries[i].seat == seat)) {
+            entries[i].count++;
+            if (pct > entries[i].pct) {
+                entries[i].pct = pct;
+            }
+            if (is_queued || entries[i].cancel_bldg_ref == 0) {
+                entries[i].cancel_bldg_ref = bldg_ref;
             }
             return;
         }
@@ -1244,33 +1323,32 @@ static void add_global_prod_entry(uint8_t kinds[16], uint8_t args[16],
     if (*n >= 16) {
         return;
     }
-    kinds[*n] = kind;
-    args[*n] = arg;
-    counts[*n] = 1;
-    pcts[*n] = pct;
+    entries[*n].kind = kind;
+    entries[*n].arg = arg;
+    entries[*n].seat = seat;
+    entries[*n].count = 1;
+    entries[*n].pct = pct;
+    entries[*n].cancel_bldg_ref = bldg_ref;
     (*n)++;
 }
 
-static void draw_global_production_bar(SDL_Renderer *renderer,
-                                       const WarGameplay *gameplay)
+static int collect_global_prod_entries(const WarGameplay *gameplay,
+                                       GlobalProdEntry entries[16])
 {
-    const WarSession *session = gameplay->session;
+    const WarSession *session = gameplay ? gameplay->session : NULL;
     uint8_t viewer;
-    uint8_t kinds[16];
-    uint8_t args[16];
-    int counts[16];
-    int pcts[16];
+    int split_seat;
     int n = 0;
     int i;
-    int x0;
-    int y0;
 
-    if (!gameplay->gameplay_new || !session) {
-        return;
+    if (!gameplay || !gameplay->gameplay_new || !session) {
+        return 0;
     }
     viewer = session->fog_owner;
+    split_seat = session->sim.coop_mode ? 1 : 0;
     for (i = 0; i < session->sim.count; i++) {
         const WarSimUnit *u = &session->sim.units[i];
+        uint16_t bref = (uint16_t)(i + 1);
         int q;
 
         if (!u->active || u->owner != viewer || !war_sim_is_building(u) ||
@@ -1286,8 +1364,8 @@ static void draw_global_production_bar(SDL_Renderer *renderer,
             } else if (pct > 100) {
                 pct = 100;
             }
-            add_global_prod_entry(kinds, args, counts, pcts, &n, 2, u->type,
-                                  pct);
+            add_global_prod_entry(entries, &n, split_seat, 2, u->type,
+                                  u->builder_seat & 3u, pct, bref, 0);
             continue;
         }
         if (u->train_queued) {
@@ -1300,8 +1378,8 @@ static void draw_global_production_bar(SDL_Renderer *renderer,
             } else if (pct > 100) {
                 pct = 100;
             }
-            add_global_prod_entry(kinds, args, counts, pcts, &n, 0,
-                                  u->train_type, pct);
+            add_global_prod_entry(entries, &n, split_seat, 0, u->train_type,
+                                  u->train_seat & 3u, pct, bref, 0);
         }
         if (u->research_queued) {
             int total = u->research_total ? u->research_total : 120;
@@ -1312,16 +1390,71 @@ static void draw_global_production_bar(SDL_Renderer *renderer,
             } else if (pct > 100) {
                 pct = 100;
             }
-            add_global_prod_entry(kinds, args, counts, pcts, &n, 1,
-                                  u->research_row, pct);
+            add_global_prod_entry(entries, &n, split_seat, 1, u->research_row,
+                                  u->research_seat & 3u, pct, bref, 0);
         }
         for (q = 0; q < (int)u->train_queue_count; q++) {
-            add_global_prod_entry(kinds, args, counts, pcts, &n,
+            add_global_prod_entry(entries, &n, split_seat,
                                   u->train_queue[q].kind,
-                                  u->train_queue[q].arg, 0);
+                                  u->train_queue[q].arg,
+                                  u->train_queue[q].seat & 3u, 0, bref, 1);
         }
     }
-    if (n == 0) {
+    return n;
+}
+
+int war_gameplay_hud_global_prod_hit(const WarGameplay *gameplay, int x, int y,
+                                     uint16_t *out_bldg_ref,
+                                     uint8_t *out_kind, uint8_t *out_arg,
+                                     uint8_t *out_seat)
+{
+    GlobalProdEntry entries[16];
+    int n = collect_global_prod_entries(gameplay, entries);
+    int x0 = WAR_GAMEPLAY_VIEW_X + 4;
+    int y0 = WAR_GAMEPLAY_VIEW_Y + 4;
+    int max_icons;
+    int i;
+
+    if (n <= 0 || !gameplay || !gameplay->session) {
+        return 0;
+    }
+    max_icons = (war_session_view_w(gameplay->session) - 8) / 32;
+    if (max_icons > 16) {
+        max_icons = 16;
+    }
+    for (i = 0; i < n && i < max_icons; i++) {
+        int bx = x0 + i * 32;
+
+        if (x >= bx && x < bx + 28 && y >= y0 && y < y0 + 24) {
+            if (out_bldg_ref) {
+                *out_bldg_ref = entries[i].cancel_bldg_ref;
+            }
+            if (out_kind) {
+                *out_kind = entries[i].kind;
+            }
+            if (out_arg) {
+                *out_arg = entries[i].arg;
+            }
+            if (out_seat) {
+                *out_seat = entries[i].seat;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void draw_global_production_bar(SDL_Renderer *renderer,
+                                       const WarGameplay *gameplay)
+{
+    const WarSession *session = gameplay ? gameplay->session : NULL;
+    GlobalProdEntry entries[16];
+    int n = collect_global_prod_entries(gameplay, entries);
+    int i;
+    int x0;
+    int y0;
+
+    if (n == 0 || !session) {
         return;
     }
     x0 = WAR_GAMEPLAY_VIEW_X + 4;
@@ -1333,46 +1466,60 @@ static void draw_global_production_bar(SDL_Renderer *renderer,
             max_icons = 16;
         }
         for (i = 0; i < n && i < max_icons; i++) {
-        int bx = x0 + i * 32;
-        SDL_Rect box = {bx, y0, 28, 24};
-        SDL_Rect bar_bg = {bx + 2, y0 + 20, 24, 2};
-        SDL_Rect bar_fg = {bx + 2, y0 + 20, 24 * pcts[i] / 100, 2};
-        int icon = -1;
+            int bx = x0 + i * 32;
+            SDL_Rect box = {bx, y0, 28, 24};
+            SDL_Rect bar_bg = {bx + 2, y0 + 20, 24, 2};
+            SDL_Rect bar_fg = {bx + 2, y0 + 20, 24 * entries[i].pct / 100, 2};
+            int icon = -1;
 
-        if (kinds[i] == 1) {
-            icon = research_face_icon(args[i], session->player_race ? 1 : 0);
-        } else if (args[i] < 52) {
-            icon = unit_face[args[i]];
-        }
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer, 16, 12, 8, 150);
-        SDL_RenderFillRect(renderer, &box);
-        SDL_SetRenderDrawColor(renderer, 212, 180, 84, 175);
-        SDL_RenderDrawRect(renderer, &box);
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-        if (icon >= 0 && icon < session->command_icons.frame_count) {
-            war_grp_draw_scaled_alpha(renderer, &session->command_icons, icon,
-                                      bx + 2, y0 + 2, 24, 17, session->palette,
-                                      190);
-        }
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer, 20, 20, 20, 180);
-        SDL_RenderFillRect(renderer, &bar_bg);
-        if (bar_fg.w > 0) {
-            SDL_SetRenderDrawColor(renderer, 90, 185, 255, 220);
-            SDL_RenderFillRect(renderer, &bar_fg);
-        }
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-        if (counts[i] > 1) {
-            char cbuf[16];
-            int cw;
+            if (entries[i].kind == 1) {
+                icon = research_face_icon(entries[i].arg,
+                                          session->player_race ? 1 : 0);
+            } else if (entries[i].arg < 52) {
+                icon = unit_face[entries[i].arg];
+            }
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 16, 12, 8, 150);
+            SDL_RenderFillRect(renderer, &box);
+            if (session->sim.coop_mode) {
+                if (entries[i].seat == 1) {
+                    SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_P2_SELECT_R,
+                                           WAR_GAMEPLAY_P2_SELECT_G,
+                                           WAR_GAMEPLAY_P2_SELECT_B, 225);
+                } else {
+                    SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_SELECT_R,
+                                           WAR_GAMEPLAY_SELECT_G,
+                                           WAR_GAMEPLAY_SELECT_B, 225);
+                }
+            } else {
+                SDL_SetRenderDrawColor(renderer, 212, 180, 84, 175);
+            }
+            SDL_RenderDrawRect(renderer, &box);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+            if (icon >= 0 && icon < session->command_icons.frame_count) {
+                war_grp_draw_scaled_alpha(renderer, &session->command_icons,
+                                          icon, bx + 2, y0 + 2, 24, 17,
+                                          session->palette, 190);
+            }
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 20, 20, 20, 180);
+            SDL_RenderFillRect(renderer, &bar_bg);
+            if (bar_fg.w > 0) {
+                SDL_SetRenderDrawColor(renderer, 90, 185, 255, 220);
+                SDL_RenderFillRect(renderer, &bar_fg);
+            }
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+            if (entries[i].count > 1) {
+                char cbuf[16];
+                int cw;
 
-            snprintf(cbuf, sizeof(cbuf), "%d", counts[i]);
-            cw = war_font_score_text_width(cbuf, 1) * 125 / 100;
-            war_draw_score_text_ui_percent(renderer, cbuf, bx + 26 - cw,
-                                           y0 + 11, 125, session->palette, 1);
+                snprintf(cbuf, sizeof(cbuf), "%d", entries[i].count);
+                cw = war_font_score_text_width(cbuf, 1) * 125 / 100;
+                war_draw_score_text_ui_percent(renderer, cbuf, bx + 26 - cw,
+                                               y0 + 11, 125, session->palette,
+                                               1);
+            }
         }
-    }
     }
 }
 

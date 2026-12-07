@@ -16,7 +16,7 @@
 #define WAR_SAVE_VERSION_V4 4u
 #define WAR_SAVE_VERSION_V3 3u
 #define WAR_SAVE_HEADER_SIZE 64u
-#define WAR_SAVE_MAX_SIZE 65536u
+#define WAR_SAVE_MAX_SIZE 98304u
 #define WAR_SAVE_ECONOMY_TAG 0x474f4c44u
 #define WAR_SAVE_LUMBER_TAG 0x4c554d42u
 #define WAR_SAVE_BUILDING_TAG 0x424c4447u
@@ -28,6 +28,7 @@
 #define WAR_SAVE_TERR_TAG 0x54455252u
 #define WAR_SAVE_RALY_TAG 0x52414c59u
 #define WAR_SAVE_NAME_TAG 0x4e414d45u
+#define WAR_SAVE_PLGL_TAG 0x504c474cu
 
 static const unsigned char save_magic[8] = {
     'W', 'A', 'R', 'N', 'A', 'T', 'S', '2'
@@ -345,6 +346,13 @@ size_t war_save_serialize(const WarSession *session, unsigned char *buf,
             off += 16u;
         }
     }
+    if (off + 26u <= cap) {
+        off = put32(buf, off, WAR_SAVE_PLGL_TAG);
+        for (i = 0; i < 5; i++) {
+            off = put32(buf, off, session->sim.gold[i]);
+        }
+        off = put16(buf, off, session->sim.mission_objectives);
+    }
     return off;
 }
 
@@ -373,6 +381,7 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
                           custom_game ? 1 : 0, net_play_flag ? 1 : 0)) {
         return 0;
     }
+    memset(session->sim.gold, 0, sizeof(session->sim.gold));
     session->tick = rd32(buf + off);
     off += 4;
     session->sim.rng_state = rd32(buf + off);
@@ -720,6 +729,21 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
             session->player_names[i][15] = '\0';
             off += 16u;
         }
+    }
+    if (off < size && rd32(buf + off) == WAR_SAVE_PLGL_TAG) {
+        if (off + 26u > size) {
+            war_session_shutdown(session);
+            return 0;
+        }
+        off += 4;
+        for (i = 0; i < 5; i++) {
+            session->sim.gold[i] = rd32(buf + off);
+            off += 4;
+        }
+        session->sim.mission_objectives = rd16(buf + off);
+        off += 2;
+    } else {
+        session->sim.mission_objectives = session->mission.objectives;
     }
     if (off != size) {
         war_session_shutdown(session);

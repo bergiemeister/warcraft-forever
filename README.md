@@ -1,8 +1,16 @@
-# Warcraft: Orcs & Humans — Warcraft - Forever (v0.3.1)
+# Warcraft: Orcs & Humans — Warcraft - Forever (v0.3.2)
 
 Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1.22h) with Online & LAN 2-player Campaign Co-op, Online & LAN Skirmish, a lightweight Docker/C11 UDP Relay Server (`Server/`), synchronized UDP Save/Load, Vulkan presentation (`OFF` / `INTEGER` / `SHARP`), optional 16:9 ingame widescreen & 2x zoom (`GRAPHICS: NEW`), and optional modern RTS gameplay enhancements (`GAMEPLAY: NEW`).
 
 **No copyrighted game assets are included in this repository.** You must supply `DATA\` and `DRIVERS\` from your own legal copy of *Warcraft: Orcs & Humans* (DOS CD v1.22h, with patched `DATA.WAR` for the 5-button Multiplayer main menu).
+
+## Features in v0.3.2
+
+- **Co-op Gameplay, Pathfinding & Production Fixes + QOL (`v0.3.2`):**
+  - Raised `WAR_SIM_MAX_UNITS` to `512` with dead/corpse slot reuse (`alloc_unit_slot()`), fixed `0x35` wall placement/blocking/damage, fixed Kennel (`0x2c/0x2d`) & Tower (`0x26/0x27`) spell research rows & Orc tooltips, and added stationary AI guard mode when the AI has no base.
+  - Added octile A* pathfinding (`next_path_step_ex`), gold mine bottom-entrance routing (`(mine->tx + 1, mine->ty + 3)`), multi-row tactical group formations, Spearman target-switch facing rotation, exact `DATA.WAR` (`0xd6`) animations (Catapult/Warlock/Skeleton/Archer/Spearman), and idle auto-cast for Cleric Heal & Necrolyte Raise Dead.
+  - Added shared player gold pool (`WarSim.gold[5]` + `PLGL` save chunk) for no-Town-Hall missions, campaign unlock persistence (`unlocked_human`/`unlocked_orc`), `EndScreen` relay keepalives/net pump, synced `F12` debug gold/lumber/win, and reliable Co-op partner restart handshake.
+  - Added **32-unit selection** (`7x5` HUD grid), **overhead HP & Mana bars** + **multi-select Mana bars**, **+10% speed on roads**, **Lumber Mill drop-off**, and **Co-op colored global production queue** (P1 Green / P2 Cyan) with **click-to-cancel**.
 
 ## Features in v0.3.1
 
@@ -33,10 +41,10 @@ Set `OPENCODE_TOOLCHAIN` (or `MINGW_GCC` and `SDL2_DIR`), then run:
 
 ```powershell
 .\build.ps1            # builds build\war-native.exe (with embedded icon)
-.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.3.1.exe (with embedded icon)
+.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.3.2.exe (with embedded icon)
 .\build-tests.ps1      # runs core unit/integration tests against your DATA\ folder
 ```
 
 ## Running
 
-Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.3.1.exe`. Saves and `native-settings.cfg` are written to `saves\`.
+Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.3.2.exe`. Saves and `native-settings.cfg` are written to `saves\`.

@@ -359,15 +359,20 @@ static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
                            (WAR_HUD_COUNTER_X + 97 - lw) * HUD_SCALE,
                            WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
                            palette, 0);
-    snprintf(text, sizeof(text), "%d", hud->gold);
-    gw = war_font_score_text_width(text, 1);
-    war_draw_score_text_ui(renderer, text,
-                           (WAR_HUD_COUNTER_X + 197 - gw) * HUD_SCALE,
-                           WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
-                           palette, 0);
+    {
+        int live_gold = (int)war_sim_player_gold(sim, viewer);
+
+        snprintf(text, sizeof(text), "%d", live_gold);
+        gw = war_font_score_text_width(text, 1);
+        war_draw_score_text_ui(renderer, text,
+                               (WAR_HUD_COUNTER_X + 197 - gw) * HUD_SCALE,
+                               WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
+                               palette, 0);
+    }
     if (sim->gameplay_new) {
         uint32_t g_min = 0;
         uint32_t l_min = 0;
+        int gx = (WAR_HUD_COUNTER_X + 214) * HUD_SCALE;
 
         war_sim_player_income_per_min(sim, viewer, &g_min, &l_min);
         snprintf(text, sizeof(text), "+%u/m", (unsigned)l_min);
@@ -375,9 +380,14 @@ static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
                                        (WAR_HUD_COUNTER_X + 114) * HUD_SCALE,
                                        3 * HUD_SCALE, 130, palette, 0);
         snprintf(text, sizeof(text), "+%u/m", (unsigned)g_min);
-        war_draw_score_text_ui_percent(renderer, text,
-                                       (WAR_HUD_COUNTER_X + 217) * HUD_SCALE,
-                                       3 * HUD_SCALE, 130, palette, 0);
+        if (bar_w < 528 &&
+            gx + war_font_score_text_width(text, 1) * 130 / 100 >
+                WAR_HUD_COUNTER_X * HUD_SCALE + bar_w - 4) {
+            gx = WAR_HUD_COUNTER_X * HUD_SCALE + bar_w -
+                 war_font_score_text_width(text, 1) * 130 / 100 - 4;
+        }
+        war_draw_score_text_ui_percent(renderer, text, gx, 3 * HUD_SCALE, 130,
+                                       palette, 0);
     }
     if (zoom_percent > 100 && bar_w >= 528) {
         int zw;

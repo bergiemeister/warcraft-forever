@@ -301,7 +301,33 @@ static int ai_find_best_target(const WarSim *sim, const WarSimUnit *unit,
     return best;
 }
 
-static int ai_find_depot(const WarSim *sim, uint8_t owner, int x, int y)
+static int ai_has_base(const WarSim *sim, uint8_t owner)
+{
+    int i;
+
+    if (!sim || owner >= 4) {
+        return 0;
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *u = &sim->units[i];
+
+        if (!u->active || u->owner != owner) {
+            continue;
+        }
+        if (u->type == WAR_SIM_TOWN_HALL_TYPE ||
+            u->type == WAR_SIM_TOWN_HALL_TYPE_ALT ||
+            u->type == WAR_SIM_DEPOT_TYPE_A ||
+            u->type == WAR_SIM_DEPOT_TYPE_B ||
+            u->type == 0x22u || u->type == 0x23u ||
+            ai_is_worker(u)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int ai_find_depot(const WarSim *sim, uint8_t owner, uint8_t carry_kind,
+                         int x, int y)
 {
     int best = -1;
     int best_d = 0x7fffffff;
@@ -317,7 +343,9 @@ static int ai_find_depot(const WarSim *sim, uint8_t owner, int x, int y)
         if (u->type != WAR_SIM_TOWN_HALL_TYPE &&
             u->type != WAR_SIM_TOWN_HALL_TYPE_ALT &&
             u->type != WAR_SIM_DEPOT_TYPE_A &&
-            u->type != WAR_SIM_DEPOT_TYPE_B) {
+            u->type != WAR_SIM_DEPOT_TYPE_B &&
+            !(carry_kind == WAR_HARVEST_LUMBER &&
+              (u->type == 0x2au || u->type == 0x2bu))) {
             continue;
         }
         d = chebyshev_dist(x, y, u->tx, u->ty);
@@ -394,7 +422,7 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u)
         return;
     }
     if (u->carry > 0) {
-        depot = ai_find_depot(sim, u->owner, u->tx, u->ty);
+        depot = ai_find_depot(sim, u->owner, u->carry_kind, u->tx, u->ty);
         if (depot >= 0) {
             u->order = WAR_ORDER_RETURN;
             u->dest_x = sim->units[depot].tx;
@@ -563,9 +591,11 @@ static int ai_spellcaster_step(WarSim *sim, WarSimUnit *u)
     return 0;
 }
 
-static void ai_combat_step(WarSim *sim, WarSimUnit *u)
+static void ai_combat_step(WarSim *sim, WarSimUnit *u, int stationary_guard)
 {
-    int aggro = difficulty_aggro_radius(war_sim_ai_difficulty(sim, u->owner));
+    int aggro = stationary_guard
+                    ? 3
+                    : difficulty_aggro_radius(war_sim_ai_difficulty(sim, u->owner));
     int target;
     int i;
 
@@ -578,6 +608,9 @@ static void ai_combat_step(WarSim *sim, WarSimUnit *u)
         u->target_ref = (uint16_t)(target + 1);
         u->dest_x = sim->units[target].tx;
         u->dest_y = sim->units[target].ty;
+        return;
+    }
+    if (stationary_guard) {
         return;
     }
     for (i = 0; i < sim->count; i++) {
@@ -817,10 +850,17 @@ static void ai_launch_wave_owner(WarSim *sim, uint8_t ai_owner)
 
 void war_ai_tick(WarSim *sim)
 {
+    int owner_active_ai[4] = {0, 0, 0, 0};
     int i;
 
     if (!sim || !sim->ai_enabled) {
         return;
+    }
+    for (i = 1; i <= 3; i++) {
+        owner_active_ai[i] =
+            ai_is_owner(sim, (uint8_t)i) &&
+            (sim->lan_mode || (sim->mission_objectives & 1u) != 0 ||
+             ai_has_base(sim, (uint8_t)i));
     }
     ai_update_homes(sim);
     if (sim->ai_retarget_timer > 0) {
@@ -833,19 +873,21 @@ void war_ai_tick(WarSim *sim)
     if ((sim->tick % 16u) == 0) {
         for (i = 0; i < sim->count; i++) {
             WarSimUnit *u = &sim->units[i];
+            int stationary;
 
             if (!u->active || !ai_is_owner(sim, u->owner) ||
                 war_sim_is_building(u) || u->type == WAR_SIM_CORPSE_TYPE) {
                 continue;
             }
+            stationary = !owner_active_ai[u->owner];
             if (ai_is_worker(u)) {
                 ai_worker_step(sim, u);
             } else if (war_sim_is_caster(u->type)) {
                 if (!ai_spellcaster_step(sim, u)) {
-                    ai_combat_step(sim, u);
+                    ai_combat_step(sim, u, stationary);
                 }
             } else {
-                ai_combat_step(sim, u);
+                ai_combat_step(sim, u, stationary);
             }
         }
     }
@@ -853,7 +895,7 @@ void war_ai_tick(WarSim *sim)
         uint8_t owner;
 
         for (owner = 1; owner <= 3; owner++) {
-            if (!ai_is_owner(sim, owner)) {
+            if (!owner_active_ai[owner]) {
                 continue;
             }
             if (sim->ai_macro_timers[owner] > 0) {

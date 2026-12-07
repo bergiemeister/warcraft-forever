@@ -384,24 +384,89 @@ static void draw_selection(SDL_Renderer *renderer,
                                WAR_GAMEPLAY_P2_SELECT_G,
                                WAR_GAMEPLAY_P2_SELECT_B, 255);
         SDL_RenderDrawRect(renderer, &inner);
-        return;
-    }
-    if (p2_sel) {
-        SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_P2_SELECT_R,
-                               WAR_GAMEPLAY_P2_SELECT_G,
-                               WAR_GAMEPLAY_P2_SELECT_B, 255);
     } else {
-        SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_SELECT_R,
-                               WAR_GAMEPLAY_SELECT_G, WAR_GAMEPLAY_SELECT_B,
-                               255);
-    }
-    SDL_RenderDrawRect(renderer, &outline);
-    if (session->sim.coop_mode && outline.w > 4 && outline.h > 4) {
-        SDL_Rect inner = {
-            outline.x + 1, outline.y + 1, outline.w - 2, outline.h - 2
-        };
+        if (p2_sel) {
+            SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_P2_SELECT_R,
+                                   WAR_GAMEPLAY_P2_SELECT_G,
+                                   WAR_GAMEPLAY_P2_SELECT_B, 255);
+        } else {
+            SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_SELECT_R,
+                                   WAR_GAMEPLAY_SELECT_G, WAR_GAMEPLAY_SELECT_B,
+                                   255);
+        }
+        SDL_RenderDrawRect(renderer, &outline);
+        if (session->sim.coop_mode && outline.w > 4 && outline.h > 4) {
+            SDL_Rect inner = {
+                outline.x + 1, outline.y + 1, outline.w - 2, outline.h - 2
+            };
 
-        SDL_RenderDrawRect(renderer, &inner);
+            SDL_RenderDrawRect(renderer, &inner);
+        }
+    }
+    if (unit->type != WAR_SIM_GOLD_MINE_TYPE) {
+        uint16_t max_hp = war_sim_unit_max_hp(unit->type);
+
+        if (max_hp > 0) {
+            int is_caster = war_sim_is_caster(unit->type);
+            int bw = outline.w;
+            int bh = 2 * scale;
+            int total_h = bh + 2 + (is_caster ? (bh + 1) : 0);
+            int bx;
+            int by;
+            int hp = (int)(unit->hp > max_hp ? max_hp : unit->hp);
+            int pct = 100 * hp / (int)max_hp;
+            int fw;
+            SDL_Rect bg;
+            SDL_Rect fg;
+
+            if (bw < 12 * scale) {
+                bw = 12 * scale;
+            } else if (bw > 40 * scale) {
+                bw = 40 * scale;
+            }
+            bx = outline.x + (outline.w - bw) / 2;
+            by = outline.y - total_h - scale;
+            if (by < origin_y + 1) {
+                by = outline.y + scale;
+            }
+            bg.x = bx;
+            bg.y = by;
+            bg.w = bw;
+            bg.h = bh + 2;
+            SDL_SetRenderDrawColor(renderer, 12, 12, 12, 255);
+            SDL_RenderFillRect(renderer, &bg);
+            fw = (bw - 2) * hp / (int)max_hp;
+            if (hp > 0 && fw < 1) {
+                fw = 1;
+            }
+            fg.x = bx + 1;
+            fg.y = by + 1;
+            fg.w = fw;
+            fg.h = bh;
+            if (pct >= 75) {
+                SDL_SetRenderDrawColor(renderer, 0, 210, 0, 255);
+            } else if (pct >= 50) {
+                SDL_SetRenderDrawColor(renderer, 255, 225, 0, 255);
+            } else {
+                SDL_SetRenderDrawColor(renderer, 240, 40, 40, 255);
+            }
+            SDL_RenderFillRect(renderer, &fg);
+            if (is_caster) {
+                int mw = (bw - 2) * (int)unit->mana / 255;
+                SDL_Rect mbg = {bx, by + bh + 2, bw, bh + 1};
+                SDL_Rect mfg = {bx + 1, by + bh + 2, mw, bh};
+
+                if (unit->mana > 0 && mfg.w < 1) {
+                    mfg.w = 1;
+                }
+                SDL_SetRenderDrawColor(renderer, 12, 12, 20, 255);
+                SDL_RenderFillRect(renderer, &mbg);
+                if (mfg.w > 0) {
+                    SDL_SetRenderDrawColor(renderer, 65, 145, 255, 255);
+                    SDL_RenderFillRect(renderer, &mfg);
+                }
+            }
+        }
     }
     if (unit->selected && gameplay->gameplay_new) {
         int grp = war_controls_unit_group(

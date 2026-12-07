@@ -22,7 +22,7 @@ typedef struct WarSession WarSession;
 #define WAR_CONTROL_ADD_CTRL 1
 #define WAR_CONTROL_ADD_SHIFT 2
 #define WAR_CONTROL_GROUP_COUNT 4
-#define WAR_CONTROL_GROUP_CAP 12
+#define WAR_CONTROL_GROUP_CAP 32
 
 typedef struct {
     uint8_t max_selection;

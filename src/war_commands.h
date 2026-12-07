@@ -53,6 +53,8 @@ const WarCommandCard *war_command_worker_carrying_card(int race);
 const char *war_command_label(uint8_t kind);
 const char *war_command_label_text(uint8_t kind);
 const char *war_command_button_help_text(const WarCommandButton *button);
+const char *war_command_button_help_text_for(const WarCommandButton *button,
+                                             int orc);
 int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
                                  int command_menu,
                                  const WarCommandButton *button);

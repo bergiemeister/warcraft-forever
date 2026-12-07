@@ -6,8 +6,8 @@
 
 #include "war_map.h"
 
-#define WAR_SIM_MAX_UNITS 300
-#define WAR_SIM_MAX_SELECTED 12
+#define WAR_SIM_MAX_UNITS 512
+#define WAR_SIM_MAX_SELECTED 32
 #define WAR_ORDER_IDLE 0
 #define WAR_ORDER_STOP 2
 #define WAR_ORDER_MOVE 3
@@ -22,6 +22,8 @@
 #define WAR_ORDER_CANCEL 12
 #define WAR_ORDER_RALLY 13
 #define WAR_ORDER_PAUSE 14
+#define WAR_ORDER_DEBUG_RES 15
+#define WAR_ORDER_DEBUG_WIN 16
 #define WAR_ORDER_QUEUE_FLAG 0x80u
 #define WAR_SIM_ORDER_QUEUE_CAP 8
 #define WAR_SIM_TRAIN_QUEUE_CAP 15
@@ -165,10 +167,14 @@ typedef struct {
     uint8_t train_ticks;
     uint8_t train_total;
     uint8_t train_queued;
+    uint8_t train_seat;
     uint8_t research_row;
     uint8_t research_ticks;
     uint8_t research_total;
     uint8_t research_queued;
+    uint8_t research_seat;
+    uint8_t builder_seat;
+    uint8_t move_sub;
     uint8_t mana;
     uint8_t spell_id;
     uint16_t invis_ticks;
@@ -188,6 +194,7 @@ typedef struct {
     struct {
         uint8_t kind;
         uint8_t arg;
+        uint8_t seat;
     } train_queue[WAR_SIM_TRAIN_QUEUE_CAP];
     int16_t rally_x;
     int16_t rally_y;
@@ -201,7 +208,9 @@ typedef struct {
     uint32_t tick;
     WarTerrain *terrain;
     const uint16_t *terrain_flags;
+    uint32_t gold[5];
     uint32_t lumber[5];
+    uint16_t mission_objectives;
     uint8_t upgrades[5][10];
     uint8_t ai_enabled;
     uint8_t ai_difficulty;
@@ -243,6 +252,7 @@ typedef struct {
     uint8_t local_seat;
     uint8_t paused;
     uint8_t pause_by;
+    uint8_t debug_win_flag;
     uint16_t coop_selected[4][WAR_SIM_MAX_SELECTED];
     int coop_selected_count[4];
 } WarSim;
@@ -267,6 +277,7 @@ void war_sim_set_owner_difficulty(WarSim *sim, uint8_t owner, uint8_t difficulty
 uint8_t war_sim_ai_difficulty(const WarSim *sim, uint8_t owner);
 void war_sim_set_pop_limit(WarSim *sim, uint16_t pop_limit);
 void war_sim_set_gameplay_new(WarSim *sim, int gameplay_new);
+void war_sim_set_mission_objectives(WarSim *sim, uint16_t objectives);
 void war_sim_player_income_per_min(const WarSim *sim, uint8_t owner,
                                    uint32_t *out_gold, uint32_t *out_lumber);
 double war_sim_speed_hz(int speed);

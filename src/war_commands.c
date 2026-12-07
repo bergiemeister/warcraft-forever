@@ -562,6 +562,33 @@ const char *war_command_label_text(uint8_t kind)
     }
 }
 
+const char *war_command_button_help_text_for(const WarCommandButton *button,
+                                             int orc)
+{
+    if (!button) {
+        return "";
+    }
+    if (orc && button->kind == WAR_COMMAND_RESEARCH) {
+        switch (button->arg) {
+            case 4:
+                return war_loc_get("cmd.help.research.cloud_of_poison",
+                                   "research cloud of @1p@2oison");
+            case 6:
+                return war_loc_get("cmd.help.research.raise_dead",
+                                   "research @1r@2aise dead");
+            case 7:
+                return war_loc_get("cmd.help.research.dark_vision",
+                                   "research @1d@2ark vision");
+            case 8:
+                return war_loc_get("cmd.help.research.unholy_armor",
+                                   "research @1u@2nholy armor");
+            default:
+                break;
+        }
+    }
+    return war_command_button_help_text(button);
+}
+
 const char *war_command_button_help_text(const WarCommandButton *button)
 {
     if (!button) {

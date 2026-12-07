@@ -42,6 +42,8 @@ void war_settings_defaults(WarSettings *settings)
     settings->graphics_new = 1;
     settings->graphics_scale = WAR_GRAPHICS_SCALE_OFF;
     snprintf(settings->player_name, sizeof(settings->player_name), "PLAYER");
+    settings->unlocked_human = 1;
+    settings->unlocked_orc = 1;
 }
 
 static void sanitize_player_name(char *dst, size_t cap, const char *src)
@@ -132,6 +134,10 @@ int war_settings_load(WarSettings *settings, const char *path)
         } else if (strcmp(line, "player_name") == 0) {
             sanitize_player_name(settings->player_name,
                                  sizeof(settings->player_name), eq + 1);
+        } else if (strcmp(line, "unlocked_human") == 0) {
+            settings->unlocked_human = clamp_int(val, 1, 12);
+        } else if (strcmp(line, "unlocked_orc") == 0) {
+            settings->unlocked_orc = clamp_int(val, 1, 12);
         } else if (strncmp(line, "key_building_", 13) == 0) {
             int idx = atoi(line + 13);
 
@@ -212,6 +218,10 @@ int war_settings_save(const WarSettings *settings, const char *path)
                              settings->player_name);
         fprintf(fp, "player_name=%s\n", clean_name);
     }
+    fprintf(fp, "unlocked_human=%d\n",
+            clamp_int(settings->unlocked_human, 1, 12));
+    fprintf(fp, "unlocked_orc=%d\n",
+            clamp_int(settings->unlocked_orc, 1, 12));
     {
         int i;
 

@@ -74,7 +74,7 @@
 #define OPTION_GRAPHICS_SCALE_CODE 0x56
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft - Forever v0.3.1"
+#define WAR_FOREVER_TITLE "Warcraft - Forever v0.3.2"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -216,7 +216,7 @@
 #define MP_NET_PKT_RESTART_EXEC 0x67u
 #define MP_NET_PKT_RESTART_SYNC 0x68u
 #define MP_LOAD_CHUNK_BYTES 800u
-#define MP_LOAD_MAX_BLOB 65536u
+#define MP_LOAD_MAX_BLOB 98304u
 #define MP_LOAD_TIMEOUT_MS 5000u
 #define ONLINE_CODE_VIS_TOGGLE 262u
 #define ONLINE_CODE_HOST_CREATE 263u
@@ -372,6 +372,8 @@ static uint32_t mp_restart_last_tx_ms;
 static uint32_t mp_restart_match_id;
 static uint32_t mp_restart_req_seq;
 static uint32_t mp_restart_handled_seq;
+static uint32_t mp_restart_exec_seed;
+static unsigned int mp_restart_exec_sc;
 static int mp_restart_freeze_sec;
 static uint32_t mp_restart_freeze_next_ms;
 static const char *host_data_dir;
@@ -843,6 +845,8 @@ static void save_host_settings(void)
     }
     snprintf(settings.player_name, sizeof(settings.player_name), "%s",
              option_player_name[0] ? option_player_name : "PLAYER");
+    settings.unlocked_human = (int)mission_unlock_count[0];
+    settings.unlocked_orc = (int)mission_unlock_count[1];
     war_settings_save(&settings, path);
 }
 
@@ -883,6 +887,14 @@ static void load_host_settings(void)
     }
     snprintf(option_player_name, sizeof(option_player_name), "%s",
              settings.player_name[0] ? settings.player_name : "PLAYER");
+    if (settings.unlocked_human >= 1 &&
+        settings.unlocked_human <= MAX_CAMPAIGN_MISSIONS) {
+        mission_unlock_count[0] = (unsigned int)settings.unlocked_human;
+    }
+    if (settings.unlocked_orc >= 1 &&
+        settings.unlocked_orc <= MAX_CAMPAIGN_MISSIONS) {
+        mission_unlock_count[1] = (unsigned int)settings.unlocked_orc;
+    }
     env_name = getenv("WAR_NET_NAME");
     if (env_name && *env_name) {
         size_t ni = 0;
@@ -1094,13 +1106,14 @@ static unsigned int mission_count(unsigned int race)
 
 static void unlock_next_mission(unsigned int race, unsigned int mission)
 {
-    if (race > 1 || mission == 0 || mission > MAX_CAMPAIGN_MISSIONS) {
+    if (race > 1 || mission == 0 || mission >= MAX_CAMPAIGN_MISSIONS) {
         return;
     }
-    if (mission_unlock_count[race] != mission || mission == MAX_CAMPAIGN_MISSIONS) {
+    if (mission < mission_unlock_count[race]) {
         return;
     }
     mission_unlock_count[race] = mission + 1;
+    save_host_settings();
     fprintf(stderr, "mission unlock: race=%s mission=%u now=%u\n",
             race ? "orc" : "human", mission, mission_unlock_count[race]);
 }
@@ -5262,6 +5275,11 @@ static void lan_launch_match(WarSession *session, int *session_active,
     lan_countdown_sec = 0;
     lan_lobby_state.p1_ready = 0;
     lan_lobby_state.p2_ready = 0;
+    mp_restart_state = 0;
+    mp_restart_req_seq = 0;
+    mp_restart_handled_seq = 0;
+    mp_restart_match_id = 0;
+    mp_restart_freeze_sec = 0;
     lan_seed = seed_env && *seed_env ? (uint32_t)strtoul(seed_env, NULL, 0)
                                      : (SDL_GetTicks() ^ 0x517cc1b7u);
     if (lan_seed == 0) {
@@ -5299,6 +5317,11 @@ static void coop_launch_match(WarSession *session, int *session_active,
     coop_countdown_sec = 0;
     coop_lobby_state.p1_ready = 0;
     coop_lobby_state.p2_ready = 0;
+    mp_restart_state = 0;
+    mp_restart_req_seq = 0;
+    mp_restart_handled_seq = 0;
+    mp_restart_match_id = 0;
+    mp_restart_freeze_sec = 0;
     coop_seed = seed_env && *seed_env ? (uint32_t)strtoul(seed_env, NULL, 0)
                                       : (SDL_GetTicks() ^ 0x6a09e667u);
     if (coop_seed == 0) {
@@ -6065,6 +6088,9 @@ static int handle_campaign_result(WarSession *session, int *session_active,
     }
     last_mission_result = result;
     if (!campaign_state.active) {
+        if (coop_campaign_session && result == WAR_MISSION_VICTORY) {
+            unlock_next_mission(coop_race, coop_mission);
+        }
         fprintf(stderr, "mission end: scenario=%04x result=%u\n",
                 session->id, result);
         return 1;
@@ -6806,6 +6832,11 @@ static void pump_net(WarSession *session, int *session_active, int *coop_active,
         mp_restart_last_tx_ms = SDL_GetTicks();
         mp_send_restart_ctrl(net, MP_NET_PKT_RESTART_REQ,
                              session->sim.local_seat, mp_restart_req_seq);
+    } else if (mp_restart_state == 4 &&
+               SDL_GetTicks() - mp_restart_last_tx_ms >= 300u) {
+        mp_restart_last_tx_ms = SDL_GetTicks();
+        mp_send_restart_ctrl(net, MP_NET_PKT_RESTART_ACCEPT,
+                             session->sim.local_seat, mp_restart_handled_seq);
     }
     if (session->packets.lockstep_enabled) {
         uint32_t sim_hash = war_sim_checksum(&session->sim);
@@ -6872,6 +6903,8 @@ static void pump_net(WarSession *session, int *session_active, int *coop_active,
                     }
                     mp_restart_handled_seq = rseq;
                     mp_restart_match_id++;
+                    mp_restart_exec_seed = new_seed;
+                    mp_restart_exec_sc = sc;
                     mp_send_restart_exec(net, 0u, new_seed, (uint16_t)sc,
                                          mp_restart_match_id);
                     restart_mp_session_synced(session, session_active,
@@ -6879,13 +6912,21 @@ static void pump_net(WarSession *session, int *session_active, int *coop_active,
                                               war_size, new_seed, sc, 0u,
                                               ui_state);
                     return;
+                } else if (session->sim.local_seat == 0 &&
+                           mp_restart_state == 0 && mp_restart_match_id > 0 &&
+                           mp_restart_freeze_sec > 0 &&
+                           rseq == mp_restart_handled_seq) {
+                    mp_send_restart_exec(net, 0u, mp_restart_exec_seed,
+                                         (uint16_t)mp_restart_exec_sc,
+                                         mp_restart_match_id);
                 }
                 continue;
             }
             if (size >= 8 && buffer[0] == MP_NET_PKT_RESTART_DECLINE) {
                 uint32_t rseq = coop_rd32(buffer + 4);
 
-                if (mp_restart_state == 1 && rseq == mp_restart_req_seq) {
+                if ((mp_restart_state == 1 && rseq == mp_restart_req_seq) ||
+                    (mp_restart_state == 4 && rseq == mp_restart_handled_seq)) {
                     mp_restart_state = 3;
                     game_menu_race = (int)session->player_race;
                     build_game_confirm_dialog(&game_restart_dialog,
@@ -6910,7 +6951,8 @@ static void pump_net(WarSession *session, int *session_active, int *coop_active,
                 unsigned int sc = coop_rd16(buffer + 8);
                 uint32_t mid = coop_rd32(buffer + 10);
 
-                if (session->sim.local_seat != 0 && mid > mp_restart_match_id) {
+                if (session->sim.local_seat != 0 && mid > 0 &&
+                    mid != mp_restart_match_id) {
                     mp_restart_match_id = mid;
                     restart_mp_session_synced(session, session_active,
                                               coop_active, gameplay, war,
@@ -7844,6 +7886,19 @@ static void pump_mp_transfer_non_gameplay(WarSession *session, int *session_acti
     if (!net || !net->ready) {
         return;
     }
+    if (net->relay_active) {
+        Uint32 now = SDL_GetTicks();
+
+        if (now - online_last_keepalive_ms >= ONLINE_KEEPALIVE_MS) {
+            online_last_keepalive_ms = now;
+            war_net_relay_send_keepalive(
+                net, online_state.host_public,
+                (lan_hosting || lan_joining || lan_session_active)
+                    ? WAR_RLY_MODE_SKIRMISH
+                    : WAR_RLY_MODE_COOP,
+                end_screen.active ? "END SCREEN" : "IN LOBBY");
+        }
+    }
     if (mp_xfer_tick(net) && ui_state && *ui_state == UI_STATE_GAME_LOAD) {
         int in_game_dlg = session_active && *session_active &&
                           game_load_return_state == UI_STATE_GAME_MENU;
@@ -7866,15 +7921,26 @@ static void pump_mp_transfer_non_gameplay(WarSession *session, int *session_acti
         } else if (net->mode == WAR_NET_MODE_CLIENT && size >= 16 &&
                    buffer[0] == COOP_NET_PKT_WELCOME) {
             coop_peer_connected = 1;
-            coop_race = buffer[2] & 1u;
-            coop_mission = buffer[3] ? buffer[3] : 1u;
-            coop_difficulty = buffer[10];
+            if (!end_screen.active) {
+                coop_race = buffer[2] & 1u;
+                coop_mission = buffer[3] ? buffer[3] : 1u;
+                coop_difficulty = buffer[10];
+            }
+            if (size >= 21) {
+                coop_lobby_state.p1_ready = buffer[19] ? 1u : 0u;
+                coop_lobby_state.p2_ready = buffer[20] ? 1u : 0u;
+            }
             snprintf(coop_status_text, sizeof(coop_status_text),
                      war_loc_get("ui.coop.connected_wait_fmt",
                                  "CONNECTED: %s %02u - WAITING FOR HOST"),
                      coop_race ? war_loc_get("hud.faction.orc", "ORC")
                                : war_loc_get("hud.faction.human", "HUMAN"),
                      coop_mission);
+            coop_lobby_dirty = 1;
+        } else if (net->mode == WAR_NET_MODE_HOST && size >= 4 &&
+                   buffer[0] == COOP_NET_PKT_READY) {
+            coop_peer_connected = 1;
+            coop_lobby_state.p2_ready = buffer[2] ? 1u : 0u;
             coop_lobby_dirty = 1;
         } else if (net->mode == WAR_NET_MODE_CLIENT && size >= 16 &&
                    buffer[0] == COOP_NET_PKT_START) {
@@ -8624,6 +8690,7 @@ static void enter_end_screen(WarSession *session, const char *data_dir,
     if (!session || !war) {
         return;
     }
+    session->packets.lockstep_enabled = 0;
     end_screen.active = 1;
     end_screen.victory = (session->mission.result == WAR_MISSION_VICTORY);
     end_screen.race = (int)(session->player_race ? 1 : 0);
@@ -8929,7 +8996,10 @@ static void finish_end_screen(WarSession *session, int *session_active,
         lan_countdown_active = 0;
         lan_countdown_sec = 0;
         mp_restart_state = 0;
+        mp_restart_req_seq = 0;
+        mp_restart_handled_seq = 0;
         mp_restart_match_id = 0;
+        mp_restart_freeze_sec = 0;
         if (*net_ready) {
             if (seat == 0 && lan_peer_connected) {
                 lan_send_config_pkt(net, *net_ready, LAN_NET_PKT_WELCOME,
@@ -8983,7 +9053,10 @@ static void finish_end_screen(WarSession *session, int *session_active,
         coop_countdown_active = 0;
         coop_countdown_sec = 0;
         mp_restart_state = 0;
+        mp_restart_req_seq = 0;
+        mp_restart_handled_seq = 0;
         mp_restart_match_id = 0;
+        mp_restart_freeze_sec = 0;
         if (seat == 0 && coop_peer_connected) {
             coop_send_control_pkt(
                 net, *net_ready, COOP_NET_PKT_WELCOME,
@@ -10020,14 +10093,16 @@ int main(int argc, char **argv)
                 }
                 ui_state = game_load_return_state;
             } else if (ui_state == UI_STATE_GAME_RESTART) {
-                if (mp_restart_state == 1 || mp_restart_state == 2) {
+                if (mp_restart_state == 1 || mp_restart_state == 2 ||
+                    mp_restart_state == 4) {
                     uint32_t seq = mp_restart_state == 1 ? mp_restart_req_seq
                                                          : mp_restart_handled_seq;
 
                     mp_send_restart_ctrl(&net, MP_NET_PKT_RESTART_DECLINE,
                                          session.sim.local_seat, seq);
-                    ui_state = mp_restart_state == 2 ? UI_STATE_MAIN
-                                                     : UI_STATE_GAME_MENU;
+                    ui_state = (mp_restart_state == 2 || mp_restart_state == 4)
+                                   ? UI_STATE_MAIN
+                                   : UI_STATE_GAME_MENU;
                     mp_restart_state = 0;
                 } else {
                     mp_restart_state = 0;
@@ -10901,6 +10976,33 @@ int main(int argc, char **argv)
                          &net, war, war_size, &ui_state);
                 if (session_active) {
                     advance_session_frame(&session);
+                    if (handle_campaign_result(&session, &session_active,
+                                               frame) &&
+                        !campaign_auto_limit()) {
+                        free_help_screen();
+                        if (session.sim.lan_mode || session.net_play_flag ||
+                            (session.sim.coop_mode &&
+                             net_mode_from_env() != WAR_NET_MODE_NONE)) {
+                            enter_end_screen(&session, data_dir, war, war_size,
+                                             &ui_state);
+                        } else if (session.mission.result ==
+                                       WAR_MISSION_VICTORY &&
+                                   load_mission_victory_dialog(
+                                       war, war_size, session.player_race)) {
+                            ui_state = UI_STATE_MISSION_VICTORY_DIALOG;
+                        } else if (session.mission.result ==
+                                       WAR_MISSION_DEFEAT &&
+                                   load_mission_defeat_dialog(
+                                       war, war_size, session.player_race)) {
+                            ui_state = UI_STATE_MISSION_DEFEAT_DIALOG;
+                        } else {
+                            enter_end_screen(&session, data_dir, war, war_size,
+                                             &ui_state);
+                        }
+                        SDL_Delay(16);
+                        frame++;
+                        continue;
+                    }
                 }
             }
             draw_help_screen(renderer);
@@ -10928,6 +11030,16 @@ int main(int argc, char **argv)
             const char *end_test = getenv("WAR_NATIVE_TEST_END_SCREEN");
             int exit_end = 0;
 
+            if (net_ready && net.ready) {
+                pump_mp_transfer_non_gameplay(&session, &session_active,
+                                              &coop_active, &gameplay, &net,
+                                              war, war_size, &ui_state);
+                if (ui_state != UI_STATE_END_SCREEN || !end_screen.active) {
+                    SDL_Delay(16);
+                    frame++;
+                    continue;
+                }
+            }
             update_end_screen(war, war_size);
             draw_end_screen(renderer);
             option_present(renderer);
@@ -11133,8 +11245,9 @@ int main(int argc, char **argv)
                 }
                 if (handle_campaign_result(&session, &session_active, frame) &&
                     !campaign_auto_limit()) {
-                    if (session.net_play_flag || session.sim.coop_mode ||
-                        session.sim.lan_mode) {
+                    if (session.net_play_flag || session.sim.lan_mode ||
+                        (session.sim.coop_mode &&
+                         net_mode_from_env() != WAR_NET_MODE_NONE)) {
                         enter_end_screen(&session, data_dir, war, war_size,
                                          &ui_state);
                     } else if (session.mission.result == WAR_MISSION_VICTORY) {
@@ -11232,8 +11345,6 @@ int main(int argc, char **argv)
                    (session.sim.coop_mode || session.sim.lan_mode ||
                     session.net_play_flag) &&
                    is_game_dialog_ui_state(ui_state) &&
-                   ui_state != UI_STATE_MISSION_VICTORY_DIALOG &&
-                   ui_state != UI_STATE_MISSION_DEFEAT_DIALOG &&
                    !mp_xfer.active) {
             if (session.sim.coop_mode) {
                 gameplay.paused = session.sim.paused ? 1 : 0;
@@ -11248,8 +11359,23 @@ int main(int argc, char **argv)
                 advance_session_frame(&session);
                 if (handle_campaign_result(&session, &session_active, frame) &&
                     !campaign_auto_limit()) {
-                    enter_end_screen(&session, data_dir, war, war_size,
-                                     &ui_state);
+                    if (session.net_play_flag || session.sim.lan_mode ||
+                        (session.sim.coop_mode &&
+                         net_mode_from_env() != WAR_NET_MODE_NONE)) {
+                        enter_end_screen(&session, data_dir, war, war_size,
+                                         &ui_state);
+                    } else if (session.mission.result == WAR_MISSION_VICTORY &&
+                               load_mission_victory_dialog(
+                                   war, war_size, session.player_race)) {
+                        ui_state = UI_STATE_MISSION_VICTORY_DIALOG;
+                    } else if (session.mission.result == WAR_MISSION_DEFEAT &&
+                               load_mission_defeat_dialog(
+                                   war, war_size, session.player_race)) {
+                        ui_state = UI_STATE_MISSION_DEFEAT_DIALOG;
+                    } else {
+                        enter_end_screen(&session, data_dir, war, war_size,
+                                         &ui_state);
+                    }
                 }
             }
         }
@@ -11934,26 +12060,44 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_GAME_DEBUG &&
                        code == GAME_DEBUG_CODE_GOLD) {
                 if (session_active) {
-                    war_sim_add_player_gold(&session.sim, session.fog_owner,
-                                            1000u);
-                    session.hud.gold = (int)war_sim_player_gold(
-                        &session.sim, session.fog_owner);
-                    fprintf(stderr, "debug menu: +1000 gold -> %d\n",
-                            session.hud.gold);
+                    if (session.packets.lockstep_enabled) {
+                        war_packet_enqueue_order(&session.packets, 1000, 0,
+                                                 session.fog_owner,
+                                                 WAR_ORDER_DEBUG_RES);
+                    } else {
+                        war_sim_add_player_gold(&session.sim, session.fog_owner,
+                                                1000u);
+                        session.hud.gold = (int)war_sim_player_gold(
+                            &session.sim, session.fog_owner);
+                    }
+                    fprintf(stderr, "debug menu: +1000 gold -> %u\n",
+                            war_sim_player_gold(&session.sim,
+                                                session.fog_owner));
                 }
             } else if (ui_state == UI_STATE_GAME_DEBUG &&
                        code == GAME_DEBUG_CODE_LUMBER) {
                 if (session_active && session.fog_owner < 5) {
-                    session.sim.lumber[session.fog_owner] += 1000u;
-                    session.hud.lumber = (int)war_sim_player_lumber(
-                        &session.sim, session.fog_owner);
+                    if (session.packets.lockstep_enabled) {
+                        war_packet_enqueue_order(&session.packets, 0, 1000,
+                                                 session.fog_owner,
+                                                 WAR_ORDER_DEBUG_RES);
+                    } else {
+                        session.sim.lumber[session.fog_owner] += 1000u;
+                        session.hud.lumber = (int)war_sim_player_lumber(
+                            &session.sim, session.fog_owner);
+                    }
                     fprintf(stderr, "debug menu: +1000 lumber -> %d\n",
                             session.hud.lumber);
                 }
             } else if (ui_state == UI_STATE_GAME_DEBUG &&
                        code == GAME_DEBUG_CODE_WIN) {
                 if (session_active) {
-                    session.mission.result = WAR_MISSION_VICTORY;
+                    if (session.packets.lockstep_enabled) {
+                        war_packet_enqueue_order(&session.packets, 0, 0, 0,
+                                                 WAR_ORDER_DEBUG_WIN);
+                    } else {
+                        session.mission.result = WAR_MISSION_VICTORY;
+                    }
                     war_audio_play(war, war_size,
                                    session.player_race ? 0x226 : 0x224);
                     fprintf(stderr, "debug menu: win mission\n");
@@ -12137,20 +12281,32 @@ int main(int argc, char **argv)
                             new_seed = 0x12345678u;
                         }
                         mp_restart_match_id++;
+                        mp_restart_exec_seed = new_seed;
+                        mp_restart_exec_sc = sc;
                         mp_send_restart_exec(&net, 0u, new_seed, (uint16_t)sc,
                                              mp_restart_match_id);
                         restart_mp_session_synced(&session, &session_active,
                                                   &coop_active, &gameplay, war,
                                                   war_size, new_seed, sc, 0u,
                                                   &ui_state);
+                        if (session_active && is_gameplay_ui_state(ui_state)) {
+                            render_gameplay_synced(window, &renderer, &gameplay,
+                                                   ui_state, &session,
+                                                   session_active);
+                            option_present(renderer);
+                            SDL_Delay(16);
+                            frame++;
+                            continue;
+                        }
                     } else {
+                        mp_restart_last_tx_ms = SDL_GetTicks();
                         mp_send_restart_ctrl(&net, MP_NET_PKT_RESTART_ACCEPT,
                                              session.sim.local_seat,
                                              mp_restart_handled_seq);
                         mp_send_restart_ctrl(&net, MP_NET_PKT_RESTART_ACCEPT,
                                              session.sim.local_seat,
                                              mp_restart_handled_seq);
-                        mp_restart_state = 1;
+                        mp_restart_state = 4;
                         build_game_confirm_dialog(&game_restart_dialog,
                                                   &game_restart_ready,
                                                   "RESTARTING...",
@@ -12175,14 +12331,16 @@ int main(int argc, char **argv)
                 ui_state = UI_STATE_GAME_MENU;
             } else if (ui_state == UI_STATE_GAME_RESTART &&
                        code == GAME_CONFIRM_CODE_NO) {
-                if (mp_restart_state == 1 || mp_restart_state == 2) {
+                if (mp_restart_state == 1 || mp_restart_state == 2 ||
+                    mp_restart_state == 4) {
                     uint32_t seq = mp_restart_state == 1 ? mp_restart_req_seq
                                                          : mp_restart_handled_seq;
 
                     mp_send_restart_ctrl(&net, MP_NET_PKT_RESTART_DECLINE,
                                          session.sim.local_seat, seq);
-                    ui_state = mp_restart_state == 2 ? UI_STATE_MAIN
-                                                     : UI_STATE_GAME_MENU;
+                    ui_state = (mp_restart_state == 2 || mp_restart_state == 4)
+                                   ? UI_STATE_MAIN
+                                   : UI_STATE_GAME_MENU;
                     mp_restart_state = 0;
                 } else {
                     mp_restart_state = 0;

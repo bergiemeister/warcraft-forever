@@ -197,6 +197,9 @@ int war_controls_build_placement_valid(const WarControls *controls,
             }
         }
     }
+    if (type == WAR_SIM_ROAD_TYPE || type == WAR_SIM_WALL_TYPE) {
+        return 1;
+    }
     if (!controls || !controls->rules ||
         !controls->rules->require_road_adjacency_for_buildings) {
         return 1;
@@ -535,6 +538,27 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
     }
     if (war_gameplay_command_click(gameplay, x, y)) {
         return 1;
+    }
+    if (!war_controls_target_active(controls)) {
+        uint16_t gp_bref = 0;
+        uint8_t gp_kind = 0;
+        uint8_t gp_arg = 0;
+        uint8_t gp_seat = 0;
+
+        if (war_gameplay_hud_global_prod_hit(gameplay, x, y, &gp_bref,
+                                             &gp_kind, &gp_arg, &gp_seat) &&
+            gp_bref > 0) {
+            int16_t cx = session->sim.coop_mode ? (int16_t)(gp_seat + 1u) : 0;
+            int16_t cy =
+                (int16_t)(0x4000u | ((uint16_t)(gp_kind & 3u) << 8) | gp_arg);
+
+            war_packet_enqueue_order(&session->packets, cx, cy, gp_bref,
+                                     WAR_ORDER_CANCEL);
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1e7u);
+            }
+            return 1;
+        }
     }
     if (war_controls_target_active(controls)) {
         uint8_t order = target_order(controls->target_kind);
