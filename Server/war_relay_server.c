@@ -415,7 +415,8 @@ static void handle_list(war_sock_t sock, const struct sockaddr_in *from,
         age_s = (t > r->created_ms) ? ((t - r->created_ms) / 1000ULL) : 0ULL;
         ent[11] = (uint8_t)(age_s > 255ULL ? 255ULL : age_s);
         memcpy(ent + 12, r->host_name, WAR_RLY_NAME_CAP);
-        snprintf((char *)(ent + 28), WAR_RLY_LIST_MAP_CAP, "%s", r->map_label);
+        snprintf((char *)(ent + 28), WAR_RLY_LIST_MAP_CAP, "%.*s",
+                 (int)(WAR_RLY_LIST_MAP_CAP - 1u), r->map_label);
         count++;
     }
     pkt[5] = count;

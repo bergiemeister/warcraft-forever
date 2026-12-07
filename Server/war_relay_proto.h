@@ -1,6 +1,7 @@
 #ifndef WAR_RELAY_PROTO_H
 #define WAR_RELAY_PROTO_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define WAR_RELAY_DEFAULT_HOST "87.106.215.160"
