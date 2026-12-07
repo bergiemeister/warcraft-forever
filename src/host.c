@@ -4386,9 +4386,9 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
     dialog->y = 0;
 
     if (!online_session_active) {
-        mp_add_item(dialog, data, &used, 96, 7, 32, 13, COOP_CODE_ROLE_HOST,
+        mp_add_item(dialog, data, &used, 88, 7, 28, 13, COOP_CODE_ROLE_HOST,
                     'H', war_loc_get("ui.mp_ui.host_tab", "Host"), 0, 0, 115);
-        mp_add_item(dialog, data, &used, 130, 7, 32, 13, COOP_CODE_ROLE_JOIN,
+        mp_add_item(dialog, data, &used, 118, 7, 34, 13, COOP_CODE_ROLE_JOIN,
                     'J', war_loc_get("ui.mp_ui.join_tab", "Join"), 0, 0, 115);
     }
 
@@ -4396,20 +4396,21 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
         const char *primary_label =
             war_loc_get("ui.mp_lobby.start_host", "@1S@2tart Host");
 
-        mp_add_item(dialog, data, &used, 164, 7, 44, 13, COOP_CODE_OPTIONS, 'O',
+        mp_add_item(dialog, data, &used, online_session_active ? 104 : 154, 7,
+                    online_session_active ? 46 : 40, 13, COOP_CODE_OPTIONS, 'O',
                     war_loc_get("ui.main.options", "Options"), 0, 0, 110);
 
-        mp_add_item(dialog, data, &used, 40, 78, 11, 13, COOP_CODE_RACE_PREV,
+        mp_add_item(dialog, data, &used, 41, 78, 10, 13, COOP_CODE_RACE_PREV,
                     0, "<", 0, 0, 105);
-        mp_add_item(dialog, data, &used, 89, 78, 11, 13, COOP_CODE_RACE_NEXT,
+        mp_add_item(dialog, data, &used, 87, 78, 10, 13, COOP_CODE_RACE_NEXT,
                     'R', ">", 0, 0, 105);
-        mp_add_item(dialog, data, &used, 120, 78, 11, 13, COOP_CODE_DIFF_PREV,
+        mp_add_item(dialog, data, &used, 121, 78, 10, 13, COOP_CODE_DIFF_PREV,
                     0, "<", 0, 0, 105);
-        mp_add_item(dialog, data, &used, 183, 78, 11, 13, COOP_CODE_DIFF_NEXT,
+        mp_add_item(dialog, data, &used, 183, 78, 10, 13, COOP_CODE_DIFF_NEXT,
                     'D', ">", 0, 0, 105);
-        mp_add_item(dialog, data, &used, 40, 94, 11, 13,
+        mp_add_item(dialog, data, &used, 41, 94, 10, 13,
                     COOP_CODE_MISSION_PREV, 0, "<", 0, 0, 105);
-        mp_add_item(dialog, data, &used, 183, 94, 11, 13,
+        mp_add_item(dialog, data, &used, 183, 94, 10, 13,
                     COOP_CODE_MISSION_NEXT, 'M', ">", 0, 0, 105);
 
         mp_add_item(dialog, data, &used, 11, 176, 184, 14, COOP_CODE_CHAT_EDIT,
@@ -4455,7 +4456,7 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
         if (!coop_peer_connected && !online_session_active) {
             snprintf(line, sizeof(line), "%s%s", coop_join_ip,
                      coop_ip_editing ? "_" : "");
-            mp_add_item(dialog, data, &used, 24, 79, 102, 14,
+            mp_add_item(dialog, data, &used, 33, 79, 93, 14,
                         COOP_CODE_IP_EDIT, 0, line, 0, 0, 115);
             mp_add_item(dialog, data, &used, 130, 79, 64, 14,
                         COOP_CODE_SCAN_LAN, 'L',
@@ -4844,9 +4845,9 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
     dialog->y = 0;
 
     if (!online_session_active) {
-        mp_add_item(dialog, data, &used, 96, 7, 32, 13, LAN_CODE_ROLE_HOST, 'H',
+        mp_add_item(dialog, data, &used, 88, 7, 28, 13, LAN_CODE_ROLE_HOST, 'H',
                     war_loc_get("ui.mp_ui.host_tab", "Host"), 0, 0, 115);
-        mp_add_item(dialog, data, &used, 130, 7, 32, 13, LAN_CODE_ROLE_JOIN, 'J',
+        mp_add_item(dialog, data, &used, 118, 7, 34, 13, LAN_CODE_ROLE_JOIN, 'J',
                     war_loc_get("ui.mp_ui.join_tab", "Join"), 0, 0, 115);
     }
 
@@ -4856,17 +4857,18 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
         int has_ai_slot = (lan_config.active[1] && lan_config.is_ai[1]) ||
                           lan_config.active[2] || lan_config.active[3];
 
-        mp_add_item(dialog, data, &used, 164, 7, 44, 13, LAN_CODE_OPTIONS, 'O',
+        mp_add_item(dialog, data, &used, online_session_active ? 104 : 154, 7,
+                    online_session_active ? 46 : 40, 13, LAN_CODE_OPTIONS, 'O',
                     war_loc_get("ui.main.options", "Options"), 0, 0, 110);
 
         /* Row 0 (P1): Race & Team */
-        mp_add_item(dialog, data, &used, 100, 29, 32, 13, LAN_CODE_P1_RACE, 0,
+        mp_add_item(dialog, data, &used, 104, 29, 32, 13, LAN_CODE_P1_RACE, 0,
                     lan_config.race[0]
                         ? war_loc_get("ui.race.orc", "Orc")
                         : war_loc_get("ui.race.human", "Human"),
                     0, 0, 105);
         snprintf(tb, sizeof(tb), "T%u", (unsigned)(lan_config.team[0] & 3u) + 1u);
-        mp_add_item(dialog, data, &used, 134, 29, 22, 13, LAN_CODE_P1_TEAM, 0,
+        mp_add_item(dialog, data, &used, 138, 29, 20, 13, LAN_CODE_P1_TEAM, 0,
                     tb, 0, 0, 105);
 
         /* Row 1 (Slot 2): Host can ONLY change if P2 is NOT connected! */
@@ -4880,10 +4882,10 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
                                             : war_loc_get("ui.mp_ui.slot_open",
                                                           "Open"));
 
-            mp_add_item(dialog, data, &used, 66, 45, 32, 13, LAN_CODE_P2_MODE,
+            mp_add_item(dialog, data, &used, 74, 45, 28, 13, LAN_CODE_P2_MODE,
                         0, p2mode, 0, 0, 100);
             if (lan_config.active[1] && lan_config.is_ai[1]) {
-                mp_add_item(dialog, data, &used, 100, 45, 32, 13,
+                mp_add_item(dialog, data, &used, 104, 45, 32, 13,
                             LAN_CODE_P2_RACE, 0,
                             lan_config.race[1]
                                 ? war_loc_get("ui.race.orc", "Orc")
@@ -4891,9 +4893,9 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
                             0, 0, 105);
                 snprintf(tb, sizeof(tb), "T%u",
                          (unsigned)(lan_config.team[1] & 3u) + 1u);
-                mp_add_item(dialog, data, &used, 134, 45, 22, 13,
+                mp_add_item(dialog, data, &used, 138, 45, 20, 13,
                             LAN_CODE_P2_TEAM, 0, tb, 0, 0, 105);
-                mp_add_item(dialog, data, &used, 158, 45, 40, 13,
+                mp_add_item(dialog, data, &used, 160, 45, 38, 13,
                             LAN_CODE_P2_DIFF, 0,
                             lan_diff_short_label(lan_config.slot_diff[1]), 0,
                             0, 100);
@@ -4901,13 +4903,13 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
         }
 
         /* Row 2 (Slot 3 / AI 1) */
-        mp_add_item(dialog, data, &used, 66, 61, 32, 13, LAN_CODE_AI1_MODE, 0,
+        mp_add_item(dialog, data, &used, 74, 61, 28, 13, LAN_CODE_AI1_MODE, 0,
                     lan_config.active[2]
                         ? war_loc_get("ui.mp_ui.slot_ai", "AI")
                         : war_loc_get("ui.mp_ui.slot_closed", "Closed"),
                     0, 0, 100);
         if (lan_config.active[2]) {
-            mp_add_item(dialog, data, &used, 100, 61, 32, 13,
+            mp_add_item(dialog, data, &used, 104, 61, 32, 13,
                         LAN_CODE_AI1_CYCLE, 0,
                         lan_config.race[2]
                             ? war_loc_get("ui.race.orc", "Orc")
@@ -4915,21 +4917,21 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
                         0, 0, 105);
             snprintf(tb, sizeof(tb), "T%u",
                      (unsigned)(lan_config.team[2] & 3u) + 1u);
-            mp_add_item(dialog, data, &used, 134, 61, 22, 13, LAN_CODE_AI1_TEAM,
+            mp_add_item(dialog, data, &used, 138, 61, 20, 13, LAN_CODE_AI1_TEAM,
                         0, tb, 0, 0, 105);
-            mp_add_item(dialog, data, &used, 158, 61, 40, 13, LAN_CODE_AI1_DIFF,
+            mp_add_item(dialog, data, &used, 160, 61, 38, 13, LAN_CODE_AI1_DIFF,
                         0, lan_diff_short_label(lan_config.slot_diff[2]), 0, 0,
                         100);
         }
 
         /* Row 3 (Slot 4 / AI 2) */
-        mp_add_item(dialog, data, &used, 66, 77, 32, 13, LAN_CODE_AI2_MODE, 0,
+        mp_add_item(dialog, data, &used, 74, 77, 28, 13, LAN_CODE_AI2_MODE, 0,
                     lan_config.active[3]
                         ? war_loc_get("ui.mp_ui.slot_ai", "AI")
                         : war_loc_get("ui.mp_ui.slot_closed", "Closed"),
                     0, 0, 100);
         if (lan_config.active[3]) {
-            mp_add_item(dialog, data, &used, 100, 77, 32, 13,
+            mp_add_item(dialog, data, &used, 104, 77, 32, 13,
                         LAN_CODE_AI2_CYCLE, 0,
                         lan_config.race[3]
                             ? war_loc_get("ui.race.orc", "Orc")
@@ -4937,9 +4939,9 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
                         0, 0, 105);
             snprintf(tb, sizeof(tb), "T%u",
                      (unsigned)(lan_config.team[3] & 3u) + 1u);
-            mp_add_item(dialog, data, &used, 134, 77, 22, 13, LAN_CODE_AI2_TEAM,
+            mp_add_item(dialog, data, &used, 138, 77, 20, 13, LAN_CODE_AI2_TEAM,
                         0, tb, 0, 0, 105);
-            mp_add_item(dialog, data, &used, 158, 77, 40, 13, LAN_CODE_AI2_DIFF,
+            mp_add_item(dialog, data, &used, 160, 77, 38, 13, LAN_CODE_AI2_DIFF,
                         0, lan_diff_short_label(lan_config.slot_diff[3]), 0, 0,
                         100);
         }
@@ -4999,13 +5001,13 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
                     war_loc_get("ui.obj.back", "@1B@2ack"), 0, 0, 125);
     } else if (lan_peer_connected) {
         /* Connected P2 picks ONLY their own Race, Team, Ready, Chat */
-        mp_add_item(dialog, data, &used, 100, 45, 32, 13, LAN_CODE_P2_RACE, 'R',
+        mp_add_item(dialog, data, &used, 104, 45, 32, 13, LAN_CODE_P2_RACE, 'R',
                     lan_config.race[1]
                         ? war_loc_get("ui.race.orc", "Orc")
                         : war_loc_get("ui.race.human", "Human"),
                     0, 0, 105);
         snprintf(tb, sizeof(tb), "T%u", (unsigned)(lan_config.team[1] & 3u) + 1u);
-        mp_add_item(dialog, data, &used, 134, 45, 22, 13, LAN_CODE_P2_TEAM, 'T',
+        mp_add_item(dialog, data, &used, 138, 45, 20, 13, LAN_CODE_P2_TEAM, 'T',
                     tb, 0, 0, 105);
         mp_add_item(dialog, data, &used, 11, 176, 187, 14, LAN_CODE_CHAT_EDIT,
                     0, "", 0, 0, 0);
@@ -5027,7 +5029,7 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
         if (!online_session_active) {
             snprintf(line, sizeof(line), "%s%s", lan_join_ip,
                      lan_ip_editing ? "_" : "");
-            mp_add_item(dialog, data, &used, 24, 101, 104, 13, LAN_CODE_IP_EDIT,
+            mp_add_item(dialog, data, &used, 33, 101, 95, 13, LAN_CODE_IP_EDIT,
                         0, line, 0, 0, 105);
             mp_add_item(dialog, data, &used, 132, 101, 65, 13, LAN_CODE_SCAN,
                         'L',
@@ -6294,7 +6296,7 @@ static void build_online_dialog(WarDialog *dialog, int *ready)
     /* Left Panel: Join by Code */
     snprintf(buf, sizeof(buf), "%s%s", online_state.join_code,
              online_state.code_editing ? "_" : "");
-    mp_add_item(dialog, data, &used, 46, 114, 102, 15, ONLINE_CODE_CODE_EDIT,
+    mp_add_item(dialog, data, &used, 48, 114, 100, 15, ONLINE_CODE_CODE_EDIT,
                 0, buf, 0, 0, 110);
     mp_add_item(dialog, data, &used, 14, 134, 134, 17, ONLINE_CODE_JOIN_CODE,
                 'J', war_loc_get("ui.online.join_btn", "@1J@2oin Code"), 0, 0,
@@ -6303,7 +6305,7 @@ static void build_online_dialog(WarDialog *dialog, int *ready)
                 war_loc_get("ui.obj.back", "@1B@2ack"), 0, 0, 120);
 
     /* Right Panel: Refresh + Public Room Rows */
-    mp_add_item(dialog, data, &used, 260, 31, 46, 14, ONLINE_CODE_REFRESH, 'R',
+    mp_add_item(dialog, data, &used, 262, 31, 44, 14, ONLINE_CODE_REFRESH, 'R',
                 war_loc_get("ui.online.refresh", "Refresh"), 0, 0, 95);
     for (i = 0; i < online_state.room_count && i < 6; i++) {
         const WarMpOnlineRoom *rm = &online_state.rooms[i];

@@ -355,8 +355,8 @@ static int fit_score_percent(const char *text, int max_w, int base_pct,
     pct = base_pct;
     if (w1x > 0 && w1x * pct / (scale * 100) > max_w) {
         pct = max_w * scale * 100 / w1x;
-        if (pct < 85) {
-            pct = 85;
+        if (pct < 70) {
+            pct = 70;
         }
     }
     return pct;
@@ -1099,7 +1099,7 @@ void war_mp_render_coop_lobby(
                       is_online ? war_loc_get("ui.coop.online_title",
                                               "ONLINE CO-OP")
                                 : war_loc_get("ui.coop.title", "CO-OP CAMPAIGN"),
-                      hdr, 84, 120, scale);
+                      hdr, is_online ? 92 : 78, is_online ? 156 : 115, scale);
 
     /* P1 Card (x=8, y=26, w=93, h=46) */
     draw_bevel_panel(renderer, 8, 26, 93, 46, scale, 20, 24, 18, 48, 212, 80);
@@ -1159,18 +1159,18 @@ void war_mp_render_coop_lobby(
     /* Match Settings / Join Panel (x=8, y=75, w=190, h=51) */
     draw_bevel_panel(renderer, 8, 75, 190, 51, scale, 20, 17, 13, 152, 122, 56);
     if (role_host) {
-        draw_score_text(renderer, ui, 11, 81, "CAMP:", 0, scale, 100);
-        draw_score_centered_fit(renderer, ui, 70, 81, 35,
+        draw_score_fit(renderer, ui, 11, 81, 28, "CAMP:", 0, scale);
+        draw_score_centered_fit(renderer, ui, 69, 81, 32,
                                 race ? war_loc_get("ui.race.orc", "ORC")
                                      : war_loc_get("ui.race.human", "HUMAN"),
                                 1, scale);
-        draw_score_text(renderer, ui, 104, 81, "AI:", 0, scale, 100);
-        draw_score_centered_fit(renderer, ui, 157, 81, 47,
+        draw_score_fit(renderer, ui, 101, 81, 18, "AI:", 0, scale);
+        draw_score_centered_fit(renderer, ui, 157, 81, 48,
                                 war_ai_difficulty_name(diff), 1, scale);
-        draw_score_text(renderer, ui, 11, 97, "MISS:", 0, scale, 100);
+        draw_score_fit(renderer, ui, 11, 97, 28, "MISS:", 0, scale);
         snprintf(buf, sizeof(buf), "%02u %s", mission,
                  mission_name ? mission_name : "");
-        draw_score_centered_fit(renderer, ui, 117, 97, 126, buf, 1, scale);
+        draw_score_centered_fit(renderer, ui, 117, 97, 128, buf, 1, scale);
         draw_score_centered_fit(renderer, ui, 103, 114, 182,
                                 war_loc_translate_en(status_text), 0, scale);
     } else {
@@ -1313,7 +1313,7 @@ void war_mp_render_lan_lobby(
                       is_online ? war_loc_get("ui.lan.online_title",
                                               "ONLINE SKIRMISH")
                                 : war_loc_get("ui.lan.title", "LAN SKIRMISH"),
-                      hdr, 84, 120, scale);
+                      hdr, is_online ? 92 : 78, is_online ? 156 : 115, scale);
 
     /* 4-Slot Roster Panel (x=8, y=26, w=193, h=70) */
     draw_bevel_panel(renderer, 8, 26, 193, 70, scale, 18, 16, 13, 152, 122, 56);
@@ -1360,10 +1360,10 @@ void war_mp_render_lan_lobby(
         fill_rect(renderer, 10, ry + 1, 2, 11, scale, cr, cg, cb);
         draw_unit_icon_box(renderer, assets, 13, ry, icon_id, cr, cg, cb,
                            scale);
-        draw_score_fit(renderer, ui, 31, ry + 3, 33, sname,
+        draw_score_fit(renderer, ui, 31, ry + 3, 41, sname,
                        (slot == 0 || (slot == 1 && connected)) ? 1 : 0, scale);
 
-        /* Mode column (x=66..98) if not drawn as interactive button */
+        /* Mode column (x=74..102) if not drawn as interactive button */
         if (mode_codes[slot] == 0 ||
             find_item_by_code(dialog, mode_codes[slot]) < 0) {
             const char *mlbl = "HOST";
@@ -1375,20 +1375,20 @@ void war_mp_render_lan_lobby(
             } else if (slot >= 2) {
                 mlbl = slot_active ? "AI" : "CLSD";
             }
-            draw_score_centered_fit(renderer, ui, 82, ry + 3, 30, mlbl,
+            draw_score_centered_fit(renderer, ui, 88, ry + 3, 28, mlbl,
                                     slot == 0 || (slot == 1 && connected),
                                     scale);
         }
 
-        /* Race column (x=100..132) if not drawn as interactive button */
+        /* Race column (x=104..136) if not drawn as interactive button */
         if (find_item_by_code(dialog, race_codes[slot]) < 0) {
             const char *rlbl =
                 slot_show_detail ? (cfg->race[slot] ? "ORC" : "HUMAN") : "---";
-            draw_score_centered_fit(renderer, ui, 116, ry + 3, 30, rlbl,
+            draw_score_centered_fit(renderer, ui, 120, ry + 3, 30, rlbl,
                                     slot_show_detail, scale);
         }
 
-        /* Team column (x=134..156) if not drawn as interactive button */
+        /* Team column (x=138..158) if not drawn as interactive button */
         if (find_item_by_code(dialog, team_codes[slot]) < 0) {
             char tbuf[8];
 
@@ -1398,11 +1398,11 @@ void war_mp_render_lan_lobby(
             } else {
                 snprintf(tbuf, sizeof(tbuf), "-");
             }
-            draw_score_centered_fit(renderer, ui, 145, ry + 3, 20, tbuf,
+            draw_score_centered_fit(renderer, ui, 148, ry + 3, 18, tbuf,
                                     slot_show_detail, scale);
         }
 
-        /* Difficulty / Ready column (x=158..198) if not interactive button */
+        /* Difficulty / Ready column (x=160..198) if not interactive button */
         if (diff_codes[slot] == 0 ||
             find_item_by_code(dialog, diff_codes[slot]) < 0) {
             const char *dlbl = "---";
@@ -1423,7 +1423,7 @@ void war_mp_render_lan_lobby(
             } else if (slot_active) {
                 dlbl = mp_diff_short(cfg->slot_diff[slot]);
             }
-            draw_score_centered_fit(renderer, ui, 178, ry + 3, 38, dlbl, dfocus,
+            draw_score_centered_fit(renderer, ui, 179, ry + 3, 36, dlbl, dfocus,
                                     scale);
         }
     }
