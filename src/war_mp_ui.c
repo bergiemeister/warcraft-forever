@@ -139,6 +139,17 @@ void war_mp_lobby_scan_add(WarMpLobbyState *st, const char *ip, uint16_t port,
     st->scan_hosts[target].last_seen_ms = now_ms;
 }
 
+void war_mp_online_state_reset(WarMpOnlineState *st)
+{
+    if (!st) {
+        return;
+    }
+    memset(st, 0, sizeof(*st));
+    st->host_mode = 0;
+    st->host_public = 1;
+    snprintf(st->status, sizeof(st->status), "READY");
+}
+
 static int mp_load_combined_palette(uint8_t out[WAR_PALETTE_SIZE],
                                     const unsigned char *war, size_t war_size,
                                     unsigned int base_id, unsigned int race_id)
@@ -757,36 +768,24 @@ void war_mp_render_hub(SDL_Renderer *renderer, const WarUiRenderer *ui,
     char nbuf[40];
     int i;
     int name_idx;
-    static const char *const titles[4] = {
-        "CO-OP CAMPAIGN", "ONLINE (SOON)", "LAN SKIRMISH", "RANKED (SOON)"
-    };
-    static const char *const title_keys[4] = {
-        "ui.mp_ui.hub_coop_title", "ui.mp_ui.hub_online_title",
-        "ui.mp_ui.hub_lan_title", "ui.mp_ui.hub_ranked_title"
-    };
-    static const char *const badges[4] = {
-        "2P TEAM", "SOON", "UP TO 4 SLOTS", "SOON"
-    };
-    static const char *const badge_keys[4] = {
-        "ui.mp_ui.hub_coop_badge", "ui.mp_ui.hub_soon_badge",
-        "ui.mp_ui.hub_lan_badge", "ui.mp_ui.hub_soon_badge"
-    };
-    static const char *const desc1[4] = {
-        "PLAY BOTH CAMPAIGNS", "INTERNET MATCHMAKING",
-        "CUSTOM 4-SLOT SKIRMISH", "SEASONAL 1V1 & 2V2"
-    };
-    static const char *const desc1_keys[4] = {
-        "ui.mp_ui.hub_coop_d1", "ui.mp_ui.hub_online_d1",
-        "ui.mp_ui.hub_lan_d1", "ui.mp_ui.hub_ranked_d1"
-    };
-    static const char *const desc2[4] = {
-        "TOGETHER IN LOCKSTEP", "AND RELAY LOBBIES",
-        "2P + 2 AI OR SOLO VS AI", "COMPETITIVE LADDER"
-    };
-    static const char *const desc2_keys[4] = {
-        "ui.mp_ui.hub_coop_d2", "ui.mp_ui.hub_online_d2",
-        "ui.mp_ui.hub_lan_d2", "ui.mp_ui.hub_ranked_d2"
-    };
+    static const char *const titles[2] = {"LAN", "ONLINE"};
+    static const char *const title_keys[2] = {"ui.mp_ui.conn_lan_title",
+                                              "ui.mp_ui.conn_online_title"};
+    static const char *const badges[2] = {"LOCAL NETWORK", "INTERNET RELAY"};
+    static const char *const badge_keys[2] = {"ui.mp_ui.conn_lan_badge",
+                                              "ui.mp_ui.conn_online_badge"};
+    static const char *const desc1[2] = {"CO-OP & SKIRMISH",
+                                         "CO-OP & SKIRMISH"};
+    static const char *const desc1_keys[2] = {"ui.mp_ui.conn_lan_d1",
+                                              "ui.mp_ui.conn_online_d1"};
+    static const char *const desc2[2] = {"DIRECT IP OR LAN SCAN",
+                                         "ROOM CODES & BROWSER"};
+    static const char *const desc2_keys[2] = {"ui.mp_ui.conn_lan_d2",
+                                              "ui.mp_ui.conn_online_d2"};
+    static const char *const desc3[2] = {"NO INTERNET NEEDED",
+                                         "NO PORT FORWARDING"};
+    static const char *const desc3_keys[2] = {"ui.mp_ui.conn_lan_d3",
+                                              "ui.mp_ui.conn_online_d3"};
 
     if (!renderer || !ui || !dialog || scale < 1) {
         return;
@@ -826,43 +825,39 @@ void war_mp_render_hub(SDL_Renderer *renderer, const WarUiRenderer *ui,
         if (it->code == 6u) {
             continue;
         }
-        if (i < 4) {
-            int soon = (i == 1 || i == 3);
-            uint8_t br = focus ? (soon ? 40 : 44) : (soon ? 18 : 22);
-            uint8_t bg = focus ? (soon ? 34 : 40) : (soon ? 16 : 20);
-            uint8_t bb = focus ? (soon ? 24 : 24) : (soon ? 14 : 16);
-            uint8_t er = focus ? 240 : (soon ? 104 : 186);
-            uint8_t eg = focus ? 204 : (soon ? 88 : 152);
-            uint8_t eb = focus ? 92 : (soon ? 52 : 68);
+        if (i < 2) {
+            uint8_t br = focus ? 44 : 22;
+            uint8_t bg = focus ? 40 : 20;
+            uint8_t bb = focus ? 24 : 16;
+            uint8_t er = focus ? 240 : 186;
+            uint8_t eg = focus ? 204 : 152;
+            uint8_t eb = focus ? 92 : 68;
 
-            draw_bevel_panel(renderer, it->x, it->y, it->w, it->h,
-                             scale, br, bg, bb, er, eg, eb);
+            draw_bevel_panel(renderer, it->x, it->y, it->w, it->h, scale, br,
+                             bg, bb, er, eg, eb);
             if (i == 0) {
                 fill_rect(renderer, it->x + 1, it->y + 1, it->w - 2, 2, scale,
                           48, 212, 80);
-                draw_unit_icon_box(renderer, assets, it->x + 7, it->y + 6, 0u,
+                draw_unit_icon_box(renderer, assets, it->x + 8, it->y + 8, 0u,
                                    48, 212, 80, scale);
-            } else if (i == 2) {
-                fill_rect(renderer, it->x + 1, it->y + 1, it->w - 2, 2, scale,
-                          48, 204, 240);
-                draw_unit_icon_box(renderer, assets, it->x + 7, it->y + 6, 1u,
-                                   48, 204, 240, scale);
             } else {
                 fill_rect(renderer, it->x + 1, it->y + 1, it->w - 2, 2, scale,
-                          112, 92, 52);
-                draw_unit_icon_box(renderer, assets, it->x + 7, it->y + 6,
-                                   i == 1 ? 0x1au : 0x0au, 128, 108, 64, scale);
+                          232, 184, 56);
+                draw_unit_icon_box(renderer, assets, it->x + 8, it->y + 8,
+                                   0x1au, 232, 184, 56, scale);
             }
-            draw_text_fit(renderer, ui, it->x + 27, it->y + 6, it->w - 33,
-                          war_loc_get(title_keys[i], titles[i]),
-                          focus ? 1 : (soon ? 0 : 1), scale, 125);
-            draw_score_fit(renderer, ui, it->x + 27, it->y + 15, it->w - 33,
-                           war_loc_get(badge_keys[i], badges[i]),
-                           soon ? 0 : 1, scale);
-            draw_score_fit(renderer, ui, it->x + 8, it->y + 25, it->w - 16,
-                           war_loc_get(desc1_keys[i], desc1[i]), 0, scale);
-            draw_score_fit(renderer, ui, it->x + 8, it->y + 34, it->w - 16,
+            draw_text_fit(renderer, ui, it->x + 28, it->y + 8, it->w - 36,
+                          war_loc_get(title_keys[i], titles[i]), 1, scale, 145);
+            draw_score_fit(renderer, ui, it->x + 28, it->y + 19, it->w - 36,
+                           war_loc_get(badge_keys[i], badges[i]), 1, scale);
+            fill_rect(renderer, it->x + 8, it->y + 32, it->w - 16, 1, scale,
+                      96, 78, 40);
+            draw_score_fit(renderer, ui, it->x + 10, it->y + 39, it->w - 20,
+                           war_loc_get(desc1_keys[i], desc1[i]), 1, scale);
+            draw_score_fit(renderer, ui, it->x + 10, it->y + 52, it->w - 20,
                            war_loc_get(desc2_keys[i], desc2[i]), 0, scale);
+            draw_score_fit(renderer, ui, it->x + 10, it->y + 65, it->w - 20,
+                           war_loc_get(desc3_keys[i], desc3[i]), 0, scale);
         } else {
             draw_styled_btn(renderer, ui, dialog, i, hover, highlight, 0,
                             scale);
@@ -873,6 +868,201 @@ void war_mp_render_hub(SDL_Renderer *renderer, const WarUiRenderer *ui,
     }
 }
 
+void war_mp_render_mode_select(SDL_Renderer *renderer, const WarUiRenderer *ui,
+                               const WarMpAssets *assets,
+                               const WarDialog *dialog, int hover,
+                               int highlight, int is_online,
+                               const char *local_ip, const char *player_name,
+                               const char *notice, int scale)
+{
+    char hdr[64];
+    int i;
+
+    if (!renderer || !ui || !dialog || scale < 1) {
+        return;
+    }
+    if (is_online) {
+        snprintf(hdr, sizeof(hdr), "%s",
+                 player_name && *player_name ? player_name : "PLAYER");
+    } else {
+        snprintf(hdr, sizeof(hdr), "%s | IP:%s",
+                 player_name && *player_name ? player_name : "PLAYER",
+                 local_ip && *local_ip ? local_ip : "127.0.0.1");
+    }
+    draw_frame_header(renderer, ui,
+                      is_online ? war_loc_get("ui.mp_ui.mode_online_hdr",
+                                              "ONLINE MULTIPLAYER")
+                                : war_loc_get("ui.mp_ui.mode_lan_hdr",
+                                              "LAN MULTIPLAYER"),
+                      hdr, 140, 160, scale);
+
+    for (i = 0; i < dialog->count; i++) {
+        const WarDialogItem *it = &dialog->items[i];
+        int focus = (i == hover || i == highlight);
+
+        if (it->code == 1u || it->code == 2u) {
+            int is_skirm = (it->code == 2u);
+            uint8_t br = focus ? 44 : 22;
+            uint8_t bg = focus ? 40 : 20;
+            uint8_t bb = focus ? 24 : 16;
+            uint8_t er = focus ? 240 : 186;
+            uint8_t eg = focus ? 204 : 152;
+            uint8_t eb = focus ? 92 : 68;
+
+            draw_bevel_panel(renderer, it->x, it->y, it->w, it->h, scale, br,
+                             bg, bb, er, eg, eb);
+            if (!is_skirm) {
+                fill_rect(renderer, it->x + 1, it->y + 1, it->w - 2, 2, scale,
+                          48, 212, 80);
+                draw_unit_icon_box(renderer, assets, it->x + 8, it->y + 8, 0u,
+                                   48, 212, 80, scale);
+                draw_text_fit(renderer, ui, it->x + 28, it->y + 8, it->w - 36,
+                              war_loc_get("ui.mp_ui.hub_coop_title",
+                                          "CO-OP CAMPAIGN"),
+                              1, scale, 130);
+                draw_score_fit(renderer, ui, it->x + 28, it->y + 19, it->w - 36,
+                               war_loc_get("ui.mp_ui.hub_coop_badge",
+                                           "2P TEAM"),
+                               1, scale);
+                fill_rect(renderer, it->x + 8, it->y + 32, it->w - 16, 1, scale,
+                          96, 78, 40);
+                draw_score_fit(renderer, ui, it->x + 10, it->y + 38, it->w - 20,
+                               war_loc_get("ui.mp_ui.hub_coop_d1",
+                                           "PLAY BOTH CAMPAIGNS"),
+                               0, scale);
+                draw_score_fit(
+                    renderer, ui, it->x + 10, it->y + 50, it->w - 20,
+                    is_online ? war_loc_get("ui.mp_ui.mode_coop_onl",
+                                            "ONLINE WITH ROOM CODES")
+                              : war_loc_get("ui.mp_ui.hub_coop_d2",
+                                            "TOGETHER IN LOCKSTEP"),
+                    0, scale);
+            } else {
+                fill_rect(renderer, it->x + 1, it->y + 1, it->w - 2, 2, scale,
+                          48, 204, 240);
+                draw_unit_icon_box(renderer, assets, it->x + 8, it->y + 8, 1u,
+                                   48, 204, 240, scale);
+                draw_text_fit(renderer, ui, it->x + 28, it->y + 8, it->w - 36,
+                              war_loc_get("ui.mp_ui.mode_skirm_title",
+                                          "SKIRMISH"),
+                              1, scale, 130);
+                draw_score_fit(renderer, ui, it->x + 28, it->y + 19, it->w - 36,
+                               war_loc_get("ui.mp_ui.hub_lan_badge",
+                                           "UP TO 4 SLOTS"),
+                               1, scale);
+                fill_rect(renderer, it->x + 8, it->y + 32, it->w - 16, 1, scale,
+                          96, 78, 40);
+                draw_score_fit(renderer, ui, it->x + 10, it->y + 38, it->w - 20,
+                               war_loc_get("ui.mp_ui.hub_lan_d1",
+                                           "CUSTOM 4-SLOT SKIRMISH"),
+                               0, scale);
+                draw_score_fit(
+                    renderer, ui, it->x + 10, it->y + 50, it->w - 20,
+                    is_online ? war_loc_get("ui.mp_ui.mode_skirm_onl",
+                                            "1V1, 2P OR VS AI ONLINE")
+                              : war_loc_get("ui.mp_ui.hub_lan_d2",
+                                            "2P + 2 AI OR SOLO VS AI"),
+                    0, scale);
+            }
+        } else if (it->code == 3u) {
+            draw_bevel_panel(renderer, it->x, it->y, it->w, it->h, scale,
+                             focus ? 38 : 18, focus ? 32 : 16, focus ? 24 : 14,
+                             focus ? 220 : 104, focus ? 184 : 88,
+                             focus ? 80 : 52);
+            draw_unit_icon_box(renderer, assets, it->x + 8, it->y + 10, 0x0au,
+                               128, 108, 64, scale);
+            draw_text_fit(renderer, ui, it->x + 30, it->y + 7, 130,
+                          war_loc_get("ui.mp_ui.hub_ranked_title",
+                                      "RANKED (SOON)"),
+                          focus ? 1 : 0, scale, 120);
+            draw_score_fit(renderer, ui, it->x + 30, it->y + 18, 160,
+                           war_loc_get("ui.mp_ui.hub_ranked_d1",
+                                       "SEASONAL 1V1 & 2V2"),
+                           0, scale);
+            draw_score_right_fit(renderer, ui, it->x + it->w - 10, it->y + 13,
+                                 90,
+                                 war_loc_get("ui.mp_ui.hub_ranked_d2",
+                                             "COMPETITIVE LADDER"),
+                                 0, scale);
+        } else {
+            draw_styled_btn(renderer, ui, dialog, i, hover, highlight, 0,
+                            scale);
+        }
+    }
+    if (notice && *notice) {
+        draw_score_centered_fit(renderer, ui, 160, 163, 300, notice, 1, scale);
+    }
+}
+
+void war_mp_render_online_browser(SDL_Renderer *renderer,
+                                  const WarUiRenderer *ui,
+                                  const WarMpAssets *assets,
+                                  const WarDialog *dialog, int hover,
+                                  int highlight, const WarMpOnlineState *st,
+                                  const char *player_name, int scale)
+{
+    char hdr[48];
+    int i;
+
+    if (!renderer || !ui || !dialog || !st || scale < 1) {
+        return;
+    }
+    snprintf(hdr, sizeof(hdr), "%s",
+             player_name && *player_name ? player_name : "PLAYER");
+    draw_frame_header(
+        renderer, ui,
+        st->host_mode == 0 ? war_loc_get("ui.coop.online_title", "ONLINE CO-OP")
+                           : war_loc_get("ui.lan.online_title",
+                                         "ONLINE SKIRMISH"),
+        hdr, 170, 100, scale);
+
+    /* Left Host & Code Panel (x=8, y=26, w=146, h=167) */
+    draw_bevel_panel(renderer, 8, 26, 146, 167, scale, 18, 16, 13, 168, 136,
+                     62);
+    fill_rect(renderer, 9, 27, 144, 2, scale, 232, 184, 56);
+    draw_unit_icon_box(renderer, assets, 13, 32, st->host_mode ? 1u : 0u, 232,
+                       184, 56, scale);
+    draw_score_fit(renderer, ui, 32, 34, 116,
+                   war_loc_get("ui.online.host_section", "CREATE ROOM"), 1,
+                   scale);
+
+    fill_rect(renderer, 14, 94, 134, 1, scale, 96, 78, 40);
+    draw_score_fit(renderer, ui, 14, 102, 134,
+                   war_loc_get("ui.online.join_code_hdr", "JOIN BY ROOM CODE"),
+                   1, scale);
+    draw_score_text(renderer, ui, 14, 118, "CODE:", 0, scale, 100);
+
+    /* Right Public Rooms Panel (x=158, y=26, w=154, h=167) */
+    draw_bevel_panel(renderer, 158, 26, 154, 167, scale, 18, 16, 13, 152, 122,
+                     56);
+    fill_rect(renderer, 159, 27, 152, 2, scale, 48, 204, 240);
+    draw_score_fit(renderer, ui, 164, 34, 94,
+                   war_loc_get("ui.online.rooms_hdr", "PUBLIC ROOMS"), 1,
+                   scale);
+    if (st->room_count == 0) {
+        draw_score_centered_fit(
+            renderer, ui, 235, 104, 142,
+            war_loc_get("ui.online.no_rooms", "NO PUBLIC ROOMS"), 0, scale);
+    }
+
+    draw_score_centered_fit(renderer, ui, 235, 178, 144,
+                            war_loc_translate_en(st->status), 1, scale);
+
+    /* Interactive Buttons & Inputs */
+    for (i = 0; i < dialog->count; i++) {
+        const WarDialogItem *it = &dialog->items[i];
+        int active_toggle = 0;
+
+        if (it->code == 264u && st->code_editing) {
+            active_toggle = 1;
+        } else if (it->code == 262u && st->host_public) {
+            active_toggle = 1;
+        }
+        draw_styled_btn(renderer, ui, dialog, i, hover, highlight,
+                        active_toggle, scale);
+    }
+}
+
 void war_mp_render_coop_lobby(
     SDL_Renderer *renderer, const WarUiRenderer *ui, const WarMpAssets *assets,
     const WarDialog *dialog, int hover, int highlight,
@@ -880,8 +1070,8 @@ void war_mp_render_coop_lobby(
     int hosting, int joining, int connected, unsigned int race,
     unsigned int mission, uint8_t diff, int pop_limit, int speed,
     const char *local_ip, const char *join_ip, int ip_editing,
-    unsigned int port, const char *status_text, const char *scan_text,
-    const char *mission_name, int scale)
+    unsigned int port, const char *online_code, const char *status_text,
+    const char *scan_text, const char *mission_name, int scale)
 {
     char hdr[64];
     char buf[96];
@@ -892,19 +1082,24 @@ void war_mp_render_coop_lobby(
     char sub2[32];
     int i;
     int chat_idx;
+    int is_online = (online_code && *online_code);
 
     if (!renderer || !ui || !dialog || scale < 1) {
         return;
     }
-    if (role_host) {
+    if (is_online) {
+        snprintf(hdr, sizeof(hdr), "ONLINE CODE: %s", online_code);
+    } else if (role_host) {
         snprintf(hdr, sizeof(hdr), "%s:%u",
                  local_ip && *local_ip ? local_ip : "127.0.0.1", port);
     } else {
         snprintf(hdr, sizeof(hdr), "PORT:%u", port);
     }
     draw_frame_header(renderer, ui,
-                      war_loc_get("ui.coop.title", "CO-OP CAMPAIGN"), hdr,
-                      84, 102, scale);
+                      is_online ? war_loc_get("ui.coop.online_title",
+                                              "ONLINE CO-OP")
+                                : war_loc_get("ui.coop.title", "CO-OP CAMPAIGN"),
+                      hdr, 84, 120, scale);
 
     /* P1 Card (x=8, y=26, w=93, h=46) */
     draw_bevel_panel(renderer, 8, 26, 93, 46, scale, 20, 24, 18, 48, 212, 80);
@@ -996,13 +1191,21 @@ void war_mp_render_coop_lobby(
                                     war_loc_translate_en(status_text), 0,
                                     scale);
         } else {
-            draw_score_text(renderer, ui, 12, 82, "IP:", 0, scale, 100);
-            if (!st || st->scan_count == 0) {
+            if (!is_online) {
+                draw_score_text(renderer, ui, 12, 82, "IP:", 0, scale, 100);
+                if (!st || st->scan_count == 0) {
+                    draw_score_centered_fit(
+                        renderer, ui, 103, 100, 182,
+                        scan_text && *scan_text ? war_loc_translate_en(scan_text)
+                                                : "",
+                        0, scale);
+                }
+            } else {
                 draw_score_centered_fit(
-                    renderer, ui, 103, 100, 182,
-                    scan_text && *scan_text ? war_loc_translate_en(scan_text)
-                                            : "",
-                    0, scale);
+                    renderer, ui, 103, 92, 182,
+                    war_loc_get("ui.online.connecting_room",
+                                "CONNECTING TO ROOM..."),
+                    1, scale);
             }
             draw_score_centered_fit(renderer, ui, 103, 114, 182,
                                     war_loc_translate_en(status_text), 0,
@@ -1076,8 +1279,9 @@ void war_mp_render_lan_lobby(
     const WarMpLobbyState *st, const WarMpMapPreview *prev, int role_host,
     int hosting, int joining, int connected, const WarLanConfig *cfg,
     const char *local_ip, const char *join_ip, int ip_editing,
-    unsigned int port, const char *status_text, const char *scan_text,
-    const char *map_name, int army_total, int pop_limit, int speed, int scale)
+    unsigned int port, const char *online_code, const char *status_text,
+    const char *scan_text, const char *map_name, int army_total, int pop_limit,
+    int speed, int scale)
 {
     char hdr[64];
     char sub1[32];
@@ -1088,6 +1292,7 @@ void war_mp_render_lan_lobby(
     int chat_idx;
     int p1_rdy = st ? st->p1_ready : 0;
     int p2_rdy = connected && st && st->p2_ready;
+    int is_online = (online_code && *online_code);
     static const uint16_t mode_codes[4] = {0, 243u, 244u, 245u};
     static const uint16_t race_codes[4] = {222u, 224u, 226u, 227u};
     static const uint16_t team_codes[4] = {223u, 225u, 248u, 249u};
@@ -1096,14 +1301,19 @@ void war_mp_render_lan_lobby(
     if (!renderer || !ui || !dialog || !cfg || scale < 1) {
         return;
     }
-    if (role_host) {
+    if (is_online) {
+        snprintf(hdr, sizeof(hdr), "ONLINE CODE: %s", online_code);
+    } else if (role_host) {
         snprintf(hdr, sizeof(hdr), "%s:%u",
                  local_ip && *local_ip ? local_ip : "127.0.0.1", port);
     } else {
         snprintf(hdr, sizeof(hdr), "PORT:%u", port);
     }
-    draw_frame_header(renderer, ui, war_loc_get("ui.lan.title", "LAN SKIRMISH"),
-                      hdr, 84, 102, scale);
+    draw_frame_header(renderer, ui,
+                      is_online ? war_loc_get("ui.lan.online_title",
+                                              "ONLINE SKIRMISH")
+                                : war_loc_get("ui.lan.title", "LAN SKIRMISH"),
+                      hdr, 84, 120, scale);
 
     /* 4-Slot Roster Panel (x=8, y=26, w=193, h=70) */
     draw_bevel_panel(renderer, 8, 26, 193, 70, scale, 18, 16, 13, 152, 122, 56);
@@ -1237,13 +1447,19 @@ void war_mp_render_lan_lobby(
         draw_score_centered_fit(renderer, ui, 104, 116, 185,
                                 war_loc_translate_en(status_text), 0, scale);
     } else {
-        draw_score_text(renderer, ui, 12, 104, "IP:", 0, scale, 100);
-        if (!st || st->scan_count == 0) {
+        if (!is_online) {
+            draw_score_text(renderer, ui, 12, 104, "IP:", 0, scale, 100);
+            if (!st || st->scan_count == 0) {
+                draw_score_centered_fit(
+                    renderer, ui, 104, 117, 185,
+                    scan_text && *scan_text ? war_loc_translate_en(scan_text)
+                                            : war_loc_translate_en(status_text),
+                    0, scale);
+            }
+        } else {
             draw_score_centered_fit(
-                renderer, ui, 104, 117, 185,
-                scan_text && *scan_text ? war_loc_translate_en(scan_text)
-                                        : war_loc_translate_en(status_text),
-                0, scale);
+                renderer, ui, 104, 110, 185,
+                war_loc_translate_en(status_text), 1, scale);
         }
     }
 

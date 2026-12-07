@@ -25,7 +25,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $sdl "include\SDL2\SDL.h"))) {
 
 $outDir = Join-Path $here "build"
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-$exeName = if ($Gui) { "Warcraft-Coop-v0.3.exe" } else { "war-native.exe" }
+$exeName = if ($Gui) { "Warcraft-Coop-v0.3.1.exe" } else { "war-native.exe" }
 $out = Join-Path $outDir $exeName
 $sources = Get-ChildItem -LiteralPath (Join-Path $here "src") -Filter "*.c" | ForEach-Object { $_.FullName }
 $rcPath = Join-Path $here "src\war_icon.rc"
@@ -51,7 +51,14 @@ $locSrc = Join-Path $here "localization"
 if (Test-Path -LiteralPath $locSrc) {
     $locDst = Join-Path $outDir "localization"
     New-Item -ItemType Directory -Path $locDst -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $locSrc "*.json") -Destination $locDst -Force
+    Copy-Item -Path (Join-Path $locSrc "*.json") -Destination $locDst -Force
+}
+
+$srvSrc = Join-Path $here "Server"
+if (Test-Path -LiteralPath $srvSrc) {
+    $srvDst = Join-Path $outDir "Server"
+    New-Item -ItemType Directory -Path $srvDst -Force | Out-Null
+    Copy-Item -Path (Join-Path $srvSrc "*") -Destination $srvDst -Recurse -Force
 }
 
 if ($Run) {

@@ -1,0 +1,9 @@
+services:
+  warcraft-relay:
+    build: .
+    container_name: warcraft-forever-relay
+    restart: unless-stopped
+    ports:
+      - "25566:25566/udp"
+    environment:
+      - WAR_RELAY_PORT=25566

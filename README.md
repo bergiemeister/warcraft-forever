@@ -1,10 +1,16 @@
-# Warcraft: Orcs & Humans — Warcraft - Forever (v0.3)
+# Warcraft: Orcs & Humans — Warcraft - Forever (v0.3.1)
 
-Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1.22h) with 2-player Campaign Co-op, LAN Skirmish, synchronized UDP Save/Load, Vulkan presentation (`OFF` / `INTEGER` / `SHARP`), optional 16:9 ingame widescreen & 2x zoom (`GRAPHICS: NEW`), and optional modern RTS gameplay enhancements (`GAMEPLAY: NEW`).
+Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1.22h) with Online & LAN 2-player Campaign Co-op, Online & LAN Skirmish, a lightweight Docker/C11 UDP Relay Server (`Server/`), synchronized UDP Save/Load, Vulkan presentation (`OFF` / `INTEGER` / `SHARP`), optional 16:9 ingame widescreen & 2x zoom (`GRAPHICS: NEW`), and optional modern RTS gameplay enhancements (`GAMEPLAY: NEW`).
 
 **No copyrighted game assets are included in this repository.** You must supply `DATA\` and `DRIVERS\` from your own legal copy of *Warcraft: Orcs & Humans* (DOS CD v1.22h, with patched `DATA.WAR` for the 5-button Multiplayer main menu).
 
-## Features in v0.3
+## Features in v0.3.1
+
+- **2-Step Multiplayer Menu & Online Multiplayer (`Server/`, `src/war_net.c`, `src/war_mp_ui.c`, `src/host.c`):**
+  - **LAN vs Online First:** `Multiplayer` first asks whether to play over **LAN** or **ONLINE**, then selects **Co-op Campaign** or **Skirmish** (plus **Ranked (Soon)** under Online), so both Co-op and Skirmish work seamlessly over LAN and Internet.
+  - **Transparent UDP Relay & Room Browser (`WAR_RELAY_DEFAULT_PORT = 25566`):** Connects in the background without exposing server IPs in the UI or settings; supports Public Rooms (mode-filtered list) and Private Rooms (6-character room codes), NAT-rebind, 4s keepalives, and clean peer-disconnect handling.
+  - **Self-Contained `Server/` Folder:** Includes `war_relay_server.c`, `war_relay_proto.h`, `Dockerfile`, `docker-compose.yml`, `install-docker.sh`, and `README.md` for one-step Ubuntu Docker deployment (`build.ps1` bundles `Server/` into `build/Server/`).
+- **Modernized Multiplayer Hub, Co-op & LAN Skirmish Lobbies (v0.3):**
 
 - **Modernized Multiplayer Hub, Co-op & LAN Skirmish Lobbies (`src/war_mp_ui.h/.c`, `src/war_input.h/.c`, `src/host.c`):**
   - **640x400 Compact Refresh over Warcraft Artwork:** Keeps the original Warcraft banner/stone backdrop (`0x104` + `0xf5`) behind translucent gold-framed panels, compatible with `OFF` / `INTEGER` / `SHARP` Vulkan scaling.
@@ -27,10 +33,10 @@ Set `OPENCODE_TOOLCHAIN` (or `MINGW_GCC` and `SDL2_DIR`), then run:
 
 ```powershell
 .\build.ps1            # builds build\war-native.exe (with embedded icon)
-.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.3.exe (with embedded icon)
+.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.3.1.exe (with embedded icon)
 .\build-tests.ps1      # runs core unit/integration tests against your DATA\ folder
 ```
 
 ## Running
 
-Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.3.exe`. Saves and `native-settings.cfg` are written to `saves\`.
+Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.3.1.exe`. Saves and `native-settings.cfg` are written to `saves\`.

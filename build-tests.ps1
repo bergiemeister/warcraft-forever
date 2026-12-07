@@ -18,9 +18,12 @@ if (-not (Test-Path -LiteralPath $gcc)) {
 
 if (-not $DataDir) {
     $devCandidate = Join-Path $here "..\..\coop-anything\local\test-install\menu-check\WARCRAFT"
+    $nativeCandidate = Join-Path $here "..\..\..\local\test-install\menu-check\WARCRAFT"
     $betaCandidate = Join-Path $here "..\..\Beta\Beta-Test-v0.1.1"
     if (Test-Path -LiteralPath (Join-Path $devCandidate "DATA\DATA.WAR")) {
         $DataDir = $devCandidate
+    } elseif (Test-Path -LiteralPath (Join-Path $nativeCandidate "DATA\DATA.WAR")) {
+        $DataDir = $nativeCandidate
     } elseif (Test-Path -LiteralPath (Join-Path $betaCandidate "DATA\DATA.WAR")) {
         $DataDir = $betaCandidate
     } else {
@@ -51,6 +54,7 @@ $sources = @(
     (Join-Path $here "src\war_map.c"),
     (Join-Path $here "src\war_mission.c"),
     (Join-Path $here "src\war_mp_ui.c"),
+    (Join-Path $here "src\war_net.c"),
     (Join-Path $here "src\war_session.c"),
     (Join-Path $here "src\war_sim.c"),
     (Join-Path $here "src\war_ai.c"),
@@ -64,7 +68,13 @@ $sources = @(
 )
 
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-& $gcc -std=c11 -O2 -Wall -Wextra "-I$(Join-Path $here 'src')" "-I$(Join-Path $sdl 'include\SDL2')" $sources "-L$(Join-Path $sdl 'lib')" -lSDL2 -lwinmm -o $out
+$relaySrc = Join-Path $here "Server\war_relay_server.c"
+$relayOut = Join-Path $outDir "warcraft-relay.exe"
+if (Test-Path -LiteralPath $relaySrc) {
+    & $gcc -std=c11 -O2 -Wall -Wextra -Werror $relaySrc -lws2_32 -o $relayOut
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+& $gcc -std=c11 -O2 -Wall -Wextra "-I$(Join-Path $here 'src')" "-I$(Join-Path $sdl 'include\SDL2')" $sources "-L$(Join-Path $sdl 'lib')" -lSDL2 -lws2_32 -lwinmm -o $out
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $sdlDll = Join-Path $sdl "bin\SDL2.dll"
 if (Test-Path -LiteralPath $sdlDll) {

@@ -1,4 +1,8 @@
 #define SDL_MAIN_HANDLED
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -20,7 +24,9 @@
 #include "war_mission.h"
 #include "war_mp_ui.h"
 #include "war_music.h"
+#include "war_net.h"
 #include "war_packet.h"
+#include "war_relay_proto.h"
 #include "war_render.h"
 #include "war_save.h"
 #include "war_score.h"
@@ -7032,6 +7038,259 @@ int main(int argc, char **argv)
                     }
                     war_session_shutdown(&pause_sess);
                 }
+                {
+                    unsigned char raddr[16];
+                    int rlen = 0;
+
+                    if (!check(strcmp(WAR_RELAY_DEFAULT_HOST,
+                                      "87.106.215.160") == 0 &&
+                                   WAR_RELAY_DEFAULT_PORT == 25566u,
+                               "relay background endpoint matches server config")) {
+                        war_gameplay_leave(&pt_gp);
+                        war_session_shutdown(&pt_sess);
+                        free(war);
+                        return 1;
+                    }
+                    if (!check(war_net_resolve("localhost", 25566u, raddr, &rlen) &&
+                                   rlen > 0,
+                               "war_net_resolve resolves DNS hostname localhost")) {
+                        war_gameplay_leave(&pt_gp);
+                        war_session_shutdown(&pt_sess);
+                        free(war);
+                        return 1;
+                    }
+                }
+                if (!check(war_loc_init(argv[1], "de") &&
+                               war_loc_entry_count() == 616 &&
+                               strcmp(war_loc_get("ui.online.title", ""),
+                                      "ONLINE-MEHRSPIELER") == 0 &&
+                               strcmp(war_loc_get("ui.mp.online", ""),
+                                      "@1O@2nline") == 0 &&
+                               strcmp(war_loc_get("ui.mp.lan", ""),
+                                      "@1L@2AN") == 0,
+                           "online localization entries (616) load in de.json")) {
+                    war_loc_shutdown();
+                    war_gameplay_leave(&pt_gp);
+                    war_session_shutdown(&pt_sess);
+                    free(war);
+                    return 1;
+                }
+                war_loc_shutdown();
+#ifdef _WIN32
+                {
+                    STARTUPINFOA si;
+                    PROCESS_INFORMATION pi;
+                    char cmd[512];
+                    int launched = 0;
+                    const unsigned int test_port = 25581u;
+
+                    memset(&si, 0, sizeof(si));
+                    si.cb = sizeof(si);
+                    memset(&pi, 0, sizeof(pi));
+                    snprintf(cmd, sizeof(cmd),
+                             "build\\warcraft-relay.exe --port %u --quiet",
+                             test_port);
+                    launched = CreateProcessA(NULL, cmd, NULL, NULL, FALSE,
+                                              CREATE_NO_WINDOW, NULL, NULL, &si,
+                                              &pi);
+                    if (!launched) {
+                        snprintf(cmd, sizeof(cmd),
+                                 "warcraft-relay.exe --port %u --quiet",
+                                 test_port);
+                        launched = CreateProcessA(NULL, cmd, NULL, NULL, FALSE,
+                                                  CREATE_NO_WINDOW, NULL, NULL,
+                                                  &si, &pi);
+                    }
+                    if (check(launched != 0,
+                              "launch warcraft-relay.exe for UDP relay e2e test")) {
+                        WarNet ctrl_h;
+                        WarNet ctrl_g;
+                        WarNet ctrl_extra;
+                        uint8_t pkt[64];
+                        uint8_t rbuf[512];
+                        size_t rsz = 0;
+                        uint32_t room_id = 0;
+                        uint32_t h_tok = 0;
+                        uint32_t g_tok = 0;
+                        char code[8] = {0};
+                        int got_create = 0;
+                        int got_list = 0;
+                        int got_join = 0;
+                        int got_full = 0;
+                        int t;
+
+                        SDL_Delay(120);
+                        war_net_init(&ctrl_h, WAR_NET_MODE_CLIENT, "127.0.0.1",
+                                     test_port, 0u);
+                        war_net_init(&ctrl_g, WAR_NET_MODE_CLIENT, "127.0.0.1",
+                                     test_port, 0u);
+                        war_net_init(&ctrl_extra, WAR_NET_MODE_CLIENT,
+                                     "127.0.0.1", test_port, 0u);
+
+                        /* 1. Create public Co-op room */
+                        memset(pkt, 0, sizeof(pkt));
+                        war_rly_write_magic(pkt, WAR_RLY_CREATE_REQ);
+                        pkt[5] = WAR_RLY_MODE_COOP;
+                        pkt[6] = 1u;
+                        war_rly_wr32(pkt + 8, 0x11223344u);
+                        snprintf((char *)(pkt + 12), 16, "Alice");
+                        snprintf((char *)(pkt + 28), 32, "01 WESTFALL");
+                        war_net_send(&ctrl_h, pkt, 60u);
+                        for (t = 0; t < 40 && !got_create; t++) {
+                            if (war_net_recv(&ctrl_h, rbuf, sizeof(rbuf), &rsz) &&
+                                war_rly_has_magic(rbuf, rsz) &&
+                                rbuf[4] == WAR_RLY_CREATE_OK && rsz >= 28u) {
+                                room_id = war_rly_rd32(rbuf + 12);
+                                h_tok = war_rly_rd32(rbuf + 16);
+                                memcpy(code, rbuf + 20, 8);
+                                code[7] = '\0';
+                                got_create = 1;
+                            } else {
+                                SDL_Delay(10);
+                            }
+                        }
+
+                        /* 2. List public rooms */
+                        memset(pkt, 0, sizeof(pkt));
+                        war_rly_write_magic(pkt, WAR_RLY_LIST_REQ);
+                        pkt[5] = WAR_RLY_MODE_ALL;
+                        war_rly_wr32(pkt + 8, 1u);
+                        war_net_send(&ctrl_g, pkt, 12u);
+                        for (t = 0; t < 40 && !got_list; t++) {
+                            if (war_net_recv(&ctrl_g, rbuf, sizeof(rbuf), &rsz) &&
+                                war_rly_has_magic(rbuf, rsz) &&
+                                rbuf[4] == WAR_RLY_LIST_RESP && rsz >= 12u &&
+                                rbuf[5] >= 1u) {
+                                if (memcmp(rbuf + 12, code, 6) == 0 &&
+                                    strcmp((const char *)(rbuf + 24), "Alice") == 0) {
+                                    got_list = 1;
+                                }
+                            } else {
+                                SDL_Delay(10);
+                            }
+                        }
+
+                        /* 3. Guest joins by room code */
+                        memset(pkt, 0, sizeof(pkt));
+                        war_rly_write_magic(pkt, WAR_RLY_JOIN_REQ);
+                        war_rly_wr32(pkt + 8, 0x55667788u);
+                        memcpy(pkt + 12, code, 8);
+                        snprintf((char *)(pkt + 20), 16, "Bob");
+                        war_net_send(&ctrl_g, pkt, 36u);
+                        for (t = 0; t < 40 && !got_join; t++) {
+                            if (war_net_recv(&ctrl_g, rbuf, sizeof(rbuf), &rsz) &&
+                                war_rly_has_magic(rbuf, rsz) &&
+                                rbuf[4] == WAR_RLY_JOIN_OK && rsz >= 44u) {
+                                g_tok = war_rly_rd32(rbuf + 16);
+                                got_join = (war_rly_rd32(rbuf + 12) == room_id &&
+                                            strcmp((const char *)(rbuf + 28),
+                                                   "Alice") == 0);
+                            } else {
+                                SDL_Delay(10);
+                            }
+                        }
+
+                        /* 4. Third client gets ROOM IS FULL */
+                        war_rly_wr32(pkt + 8, 0x99aabbccu);
+                        war_net_send(&ctrl_extra, pkt, 36u);
+                        for (t = 0; t < 40 && !got_full; t++) {
+                            if (war_net_recv(&ctrl_extra, rbuf, sizeof(rbuf),
+                                             &rsz) &&
+                                war_rly_has_magic(rbuf, rsz) &&
+                                rbuf[4] == WAR_RLY_ERR &&
+                                rbuf[5] == WAR_RLY_ERR_FULL) {
+                                got_full = 1;
+                            } else {
+                                SDL_Delay(10);
+                            }
+                        }
+
+                        war_net_free(&ctrl_h);
+                        war_net_free(&ctrl_g);
+                        war_net_free(&ctrl_extra);
+
+                        if (!check(got_create && strlen(code) == 6 && got_list &&
+                                       got_join && got_full,
+                                   "relay server creates, lists, joins and rejects 3rd peer")) {
+                            TerminateProcess(pi.hProcess, 0);
+                            CloseHandle(pi.hProcess);
+                            CloseHandle(pi.hThread);
+                            war_gameplay_leave(&pt_gp);
+                            war_session_shutdown(&pt_sess);
+                            free(war);
+                            return 1;
+                        }
+
+                        /* 5. Transparent WarNet relay data + peer leave -> BYE */
+                        {
+                            WarNet rly_h;
+                            WarNet rly_g;
+                            const uint8_t msg_hg[5] = {0x42u, 1u, 9u, 8u, 7u};
+                            const uint8_t msg_gh[4] = {0x41u, 1u, 2u, 3u};
+                            char fip[32];
+                            unsigned int fprt = 0;
+                            int got_hg = 0;
+                            int got_gh = 0;
+                            int got_bye = 0;
+
+                            war_net_init_relay(&rly_h, WAR_NET_MODE_HOST,
+                                               "127.0.0.1", test_port, room_id,
+                                               h_tok, 0u, code);
+                            war_net_init_relay(&rly_g, WAR_NET_MODE_CLIENT,
+                                               "127.0.0.1", test_port, room_id,
+                                               g_tok, 1u, code);
+                            SDL_Delay(20);
+                            war_net_send(&rly_h, msg_hg, sizeof(msg_hg));
+                            war_net_send(&rly_g, msg_gh, sizeof(msg_gh));
+                            for (t = 0; t < 40 && (!got_hg || !got_gh); t++) {
+                                if (!got_hg &&
+                                    war_net_recv_from(&rly_g, rbuf, sizeof(rbuf),
+                                                      &rsz, fip, sizeof(fip),
+                                                      &fprt) &&
+                                    rsz == sizeof(msg_hg) &&
+                                    memcmp(rbuf, msg_hg, sizeof(msg_hg)) == 0 &&
+                                    strcmp(fip, "ONLINE") == 0) {
+                                    got_hg = 1;
+                                }
+                                if (!got_gh &&
+                                    war_net_recv_from(&rly_h, rbuf, sizeof(rbuf),
+                                                      &rsz, fip, sizeof(fip),
+                                                      &fprt) &&
+                                    rsz == sizeof(msg_gh) &&
+                                    memcmp(rbuf, msg_gh, sizeof(msg_gh)) == 0) {
+                                    got_gh = 1;
+                                }
+                                SDL_Delay(10);
+                            }
+                            war_net_free(&rly_g);
+                            for (t = 0; t < 40 && !got_bye; t++) {
+                                if (war_net_recv(&rly_h, rbuf, sizeof(rbuf),
+                                                 &rsz) &&
+                                    rsz >= 2u && rbuf[0] == 0x44u) {
+                                    got_bye = 1;
+                                } else {
+                                    SDL_Delay(10);
+                                }
+                            }
+                            war_net_free(&rly_h);
+                            if (!check(got_hg && got_gh && got_bye,
+                                       "war_net relay forwards bidirectional game packets and synthesizes BYE on leave")) {
+                                TerminateProcess(pi.hProcess, 0);
+                                CloseHandle(pi.hProcess);
+                                CloseHandle(pi.hThread);
+                                war_gameplay_leave(&pt_gp);
+                                war_session_shutdown(&pt_sess);
+                                free(war);
+                                return 1;
+                            }
+                        }
+                        TerminateProcess(pi.hProcess, 0);
+                        WaitForSingleObject(pi.hProcess, 1000);
+                        CloseHandle(pi.hProcess);
+                        CloseHandle(pi.hThread);
+                    }
+                }
+#endif
             }
 
             war_gameplay_leave(&pt_gp);

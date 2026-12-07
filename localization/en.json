@@ -4,7 +4,7 @@
     "language": "en",
     "language_name": "English",
     "notes": "Complete English localization and command metadata for Warcraft - Forever. Keep @1...@2 hotkey markers, %s/%d/%u/%lu placeholders, \\t tabs, and \\n line breaks intact. Respect max_chars so strings fit UI panels.",
-    "entry_count": 579
+    "entry_count": 616
   },
   "entries": {
     "cmd.short.move": {
@@ -5617,7 +5617,7 @@
     },
     "ui.mp_ui.hub_online_title": {
       "category": "ui_mp",
-      "en": "ONLINE (SOON)",
+      "en": "ONLINE",
       "translation": "",
       "max_chars": 20,
       "placeholders": [],
@@ -5673,7 +5673,7 @@
     },
     "ui.mp_ui.hub_online_d1": {
       "category": "ui_mp",
-      "en": "INTERNET MATCHMAKING",
+      "en": "INTERNET ROOMS",
       "translation": "",
       "max_chars": 28,
       "placeholders": [],
@@ -5838,6 +5838,318 @@
       "max_chars": 16,
       "placeholders": [],
       "notes": "Lobby Start button while a player is not ready"
+    },
+    "ui.mp.online": {
+      "category": "ui_multiplayer",
+      "en": "@1O@2nline",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Multiplayer -> Online button",
+      "hotkey": "O"
+    },
+    "ui.mp_ui.hub_online_badge": {
+      "category": "ui_mp",
+      "en": "CO-OP & SKIRM",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Online hub card badge"
+    },
+    "ui.coop.online_title": {
+      "category": "ui_mp",
+      "en": "ONLINE CO-OP",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Online Co-op lobby header title"
+    },
+    "ui.lan.online_title": {
+      "category": "ui_mp",
+      "en": "ONLINE SKIRMISH",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Online Skirmish lobby header title"
+    },
+    "ui.online.title": {
+      "category": "ui_online",
+      "en": "ONLINE MULTIPLAYER",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [],
+      "notes": "Online browser header title"
+    },
+    "ui.online.server_lbl": {
+      "category": "ui_online",
+      "en": "SERVER:",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Online server label"
+    },
+    "ui.online.host_section": {
+      "category": "ui_online",
+      "en": "CREATE ROOM",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [],
+      "notes": "Online host panel header"
+    },
+    "ui.online.join_code_hdr": {
+      "category": "ui_online",
+      "en": "JOIN BY ROOM CODE",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [],
+      "notes": "Online join by code header"
+    },
+    "ui.online.rooms_hdr": {
+      "category": "ui_online",
+      "en": "PUBLIC ROOMS",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Online public room list header"
+    },
+    "ui.online.no_rooms": {
+      "category": "ui_online",
+      "en": "NO PUBLIC ROOMS",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [],
+      "notes": "Empty online room list text"
+    },
+    "ui.online.mode_lbl": {
+      "category": "ui_online",
+      "en": "MODE",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Online room mode label"
+    },
+    "ui.online.mode_coop": {
+      "category": "ui_online",
+      "en": "CO-OP",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Online mode Co-op"
+    },
+    "ui.online.mode_skirmish": {
+      "category": "ui_online",
+      "en": "SKIRMISH",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Online mode Skirmish"
+    },
+    "ui.online.vis_lbl": {
+      "category": "ui_online",
+      "en": "ROOM",
+      "translation": "",
+      "max_chars": 8,
+      "placeholders": [],
+      "notes": "Online room visibility label"
+    },
+    "ui.online.vis_public": {
+      "category": "ui_online",
+      "en": "PUBLIC",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Online visibility public"
+    },
+    "ui.online.vis_private": {
+      "category": "ui_online",
+      "en": "PRIVATE",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Online visibility private"
+    },
+    "ui.online.host_btn": {
+      "category": "ui_online",
+      "en": "@1H@2ost Online",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Online Host button",
+      "hotkey": "H"
+    },
+    "ui.online.join_btn": {
+      "category": "ui_online",
+      "en": "@1J@2oin Code",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Online Join by Code button",
+      "hotkey": "J"
+    },
+    "ui.online.refresh": {
+      "category": "ui_online",
+      "en": "Refresh",
+      "translation": "",
+      "max_chars": 10,
+      "placeholders": [],
+      "notes": "Online Refresh room list button",
+      "hotkey": "R"
+    },
+    "ui.online.connecting_room": {
+      "category": "ui_online",
+      "en": "CONNECTING TO ROOM...",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Online room connecting status"
+    },
+    "ui.mp.lan": {
+      "category": "ui_multiplayer",
+      "en": "@1L@2AN",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Multiplayer -> LAN button",
+      "hotkey": "L"
+    },
+    "ui.mp.skirmish": {
+      "category": "ui_multiplayer",
+      "en": "@1S@2kirmish",
+      "translation": "",
+      "max_chars": 18,
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Multiplayer Mode -> Skirmish button",
+      "hotkey": "S"
+    },
+    "ui.mp_ui.conn_lan_title": {
+      "category": "ui_mp",
+      "en": "LAN",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Multiplayer LAN card title"
+    },
+    "ui.mp_ui.conn_online_title": {
+      "category": "ui_mp",
+      "en": "ONLINE",
+      "translation": "",
+      "max_chars": 12,
+      "placeholders": [],
+      "notes": "Multiplayer Online card title"
+    },
+    "ui.mp_ui.conn_lan_badge": {
+      "category": "ui_mp",
+      "en": "LOCAL NETWORK",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Multiplayer LAN card badge"
+    },
+    "ui.mp_ui.conn_online_badge": {
+      "category": "ui_mp",
+      "en": "INTERNET RELAY",
+      "translation": "",
+      "max_chars": 20,
+      "placeholders": [],
+      "notes": "Multiplayer Online card badge"
+    },
+    "ui.mp_ui.conn_lan_d1": {
+      "category": "ui_mp",
+      "en": "CO-OP & SKIRMISH",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Multiplayer LAN card desc 1"
+    },
+    "ui.mp_ui.conn_online_d1": {
+      "category": "ui_mp",
+      "en": "CO-OP & SKIRMISH",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Multiplayer Online card desc 1"
+    },
+    "ui.mp_ui.conn_lan_d2": {
+      "category": "ui_mp",
+      "en": "DIRECT IP OR LAN SCAN",
+      "translation": "",
+      "max_chars": 26,
+      "placeholders": [],
+      "notes": "Multiplayer LAN card desc 2"
+    },
+    "ui.mp_ui.conn_online_d2": {
+      "category": "ui_mp",
+      "en": "ROOM CODES & BROWSER",
+      "translation": "",
+      "max_chars": 26,
+      "placeholders": [],
+      "notes": "Multiplayer Online card desc 2"
+    },
+    "ui.mp_ui.conn_lan_d3": {
+      "category": "ui_mp",
+      "en": "NO INTERNET NEEDED",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Multiplayer LAN card desc 3"
+    },
+    "ui.mp_ui.conn_online_d3": {
+      "category": "ui_mp",
+      "en": "NO PORT FORWARDING",
+      "translation": "",
+      "max_chars": 24,
+      "placeholders": [],
+      "notes": "Multiplayer Online card desc 3"
+    },
+    "ui.mp_ui.mode_lan_hdr": {
+      "category": "ui_mp",
+      "en": "LAN MULTIPLAYER",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [],
+      "notes": "LAN mode selection header"
+    },
+    "ui.mp_ui.mode_online_hdr": {
+      "category": "ui_mp",
+      "en": "ONLINE MULTIPLAYER",
+      "translation": "",
+      "max_chars": 22,
+      "placeholders": [],
+      "notes": "Online mode selection header"
+    },
+    "ui.mp_ui.mode_skirm_title": {
+      "category": "ui_mp",
+      "en": "SKIRMISH",
+      "translation": "",
+      "max_chars": 16,
+      "placeholders": [],
+      "notes": "Skirmish mode card title"
+    },
+    "ui.mp_ui.mode_coop_onl": {
+      "category": "ui_mp",
+      "en": "ONLINE WITH ROOM CODES",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Online Co-op card desc 2"
+    },
+    "ui.mp_ui.mode_skirm_onl": {
+      "category": "ui_mp",
+      "en": "1V1, 2P OR VS AI ONLINE",
+      "translation": "",
+      "max_chars": 28,
+      "placeholders": [],
+      "notes": "Online Skirmish card desc 2"
     }
   }
 }
