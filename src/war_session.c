@@ -62,6 +62,8 @@ static unsigned int unit_attack_sfx(uint8_t type)
 
 static void drain_sim_sounds(WarSession *session)
 {
+    unsigned int played_sfx[8];
+    int played_sfx_n = 0;
     int i;
 
     if (!session || !session->war) {
@@ -75,55 +77,50 @@ static void drain_sim_sounds(WarSession *session)
         int orc = session->player_race ? 1 : 0;
         int visible = session_in_view(session, ev->tx, ev->ty);
         unsigned int r = (unsigned int)(session->sim.tick + (uint32_t)i);
+        unsigned int sfx_id = 0;
 
         switch (ev->kind) {
         case WAR_SND_ATTACK:
             if (visible) {
-                war_audio_play_sfx(session->war, session->war_size,
-                                   unit_attack_sfx(ev->unit_type));
+                sfx_id = unit_attack_sfx(ev->unit_type);
             }
             break;
         case WAR_SND_HIT:
             if (visible) {
-                unsigned int hit_id =
-                    (ev->unit_type == 4 || ev->unit_type == 5) ? 0x215u : 0x1eeu;
-
-                war_audio_play_sfx(session->war, session->war_size, hit_id);
+                sfx_id = (ev->unit_type == 4 || ev->unit_type == 5)
+                             ? 0x215u
+                             : 0x1eeu;
             }
             break;
         case WAR_SND_UNIT_DIE:
             if (visible) {
-                war_audio_play_sfx(session->war, session->war_size,
-                                   0x1deu + (r % 5u));
+                sfx_id = 0x1deu + (r % 5u);
             }
             break;
         case WAR_SND_BLDG_DESTROY:
             if (visible || ev->owner == session->fog_owner) {
-                war_audio_play_sfx(session->war, session->war_size,
-                                   0x1e3u + (r % 3u));
+                sfx_id = 0x1e3u + (r % 3u);
             }
             break;
         case WAR_SND_BLDG_PLACE:
             if (visible || ev->owner == session->fog_owner) {
-                war_audio_play_sfx(session->war, session->war_size, 0x217u);
+                sfx_id = 0x217u;
             }
             break;
         case WAR_SND_CHOP:
             if (visible) {
-                war_audio_play_sfx(session->war, session->war_size, 0x1dcu);
+                sfx_id = 0x1dcu;
             }
             break;
         case WAR_SND_SPELL_CAST:
             if (visible || ev->owner == session->fog_owner) {
-                unsigned int sid =
+                sfx_id =
                     (ev->unit_type == 0x14 || ev->unit_type == 0x15)
                         ? 0x21cu
                         : ((ev->unit_type == 0x16 || ev->unit_type == 0x17 ||
                             ev->unit_type == 0x18 || ev->unit_type == 0x19)
                                ? 0x216u
                                : 0x1efu);
-
-                war_audio_play_sfx(session->war, session->war_size, sid);
             }
             break;
         case WAR_SND_WORK_COMPLETE:
@@ -153,6 +150,23 @@ static void drain_sim_sounds(WarSession *session)
             break;
         default:
             break;
+        }
+        if (sfx_id != 0) {
+            int dup = 0;
+            int k;
+
+            for (k = 0; k < played_sfx_n; k++) {
+                if (played_sfx[k] == sfx_id) {
+                    dup = 1;
+                    break;
+                }
+            }
+            if (!dup) {
+                if (played_sfx_n < 8) {
+                    played_sfx[played_sfx_n++] = sfx_id;
+                }
+                war_audio_play_sfx(session->war, session->war_size, sfx_id);
+            }
         }
     }
     session->sim.sound_event_count = 0;
@@ -1324,12 +1338,16 @@ void war_session_order_tile(WarSession *session, int tile_x, int tile_y,
     if (!session || session->sim.selected_count <= 0) {
         return;
     }
-    if (tile_x < 0 || tile_x >= 64 || tile_y < 0 || tile_y >= 64) {
+    if (tile_x < 0 || tile_y < 0 ||
+        ((forced_order & (uint8_t)~WAR_ORDER_QUEUE_FLAG) !=
+             WAR_ORDER_BUILD_LINE &&
+         (tile_x >= 64 || tile_y >= 64))) {
         return;
     }
     all_buildings = 1;
     if (target_ref == 0 &&
-        (forced_order & (uint8_t)~WAR_ORDER_QUEUE_FLAG) != WAR_ORDER_RALLY) {
+        (forced_order & (uint8_t)~WAR_ORDER_QUEUE_FLAG) != WAR_ORDER_RALLY &&
+        (forced_order & (uint8_t)~WAR_ORDER_QUEUE_FLAG) != WAR_ORDER_DEMOLISH) {
         for (i = 0; i < session->sim.selected_count; i++) {
             const WarSimUnit *unit =
                 &session->sim.units[session->sim.selected[i]];

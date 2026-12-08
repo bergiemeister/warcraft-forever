@@ -245,6 +245,8 @@ int war_terrain_load(WarTerrain *terrain, const unsigned char *war,
     for (i = 0; i < WAR_MAP_TILES; i++) {
         terrain->tiles[i] = rd16(tile_data + i * 2);
         terrain->flags[i] = rd16(flags_data + i * 2);
+        terrain->orig_tiles[i] = terrain->tiles[i];
+        terrain->orig_flags[i] = terrain->flags[i];
     }
     free(tile_data);
     free(flags_data);
@@ -538,6 +540,80 @@ int war_terrain_damage_wall(WarTerrain *terrain, int tx, int ty, int dmg)
         terrain->tiles[idx] =
             (uint16_t)((terrain->tiles[idx] & 0x07ffu) |
                        ((uint16_t)(hp & 0x1f) << 11));
+    }
+    return 1;
+}
+
+int war_terrain_remove_road_or_wall(WarTerrain *terrain, int tx, int ty)
+{
+    static const uint16_t road_autotile_map[16] = {
+        13, 4, 3, 7, 1, 5, 13, 9, 2, 6, 15, 10, 12, 8, 14, 11
+    };
+    static const uint16_t wall_autotile_map[16] = {
+        2, 2, 9, 3, 9, 1, 9, 5, 12, 12, 11, 6, 8, 4, 10, 7
+    };
+    int idx;
+    int is_wall;
+    int is_road;
+    uint16_t clear_tile = 0;
+
+    if (!terrain || tx < 0 || ty < 0 || tx >= WAR_MAP_SIZE ||
+        ty >= WAR_MAP_SIZE) {
+        return 0;
+    }
+    idx = ty * WAR_MAP_SIZE + tx;
+    is_wall = (terrain->flags[idx] & 0x000cu) == 0x000cu;
+    is_road = !is_wall && (terrain->flags[idx] & 0x0003u) != 0;
+    if (!is_wall && !is_road) {
+        return 0;
+    }
+    if ((terrain->orig_flags[idx] & 0x03cfu) == 0 &&
+        terrain->orig_tiles[idx] != 0) {
+        clear_tile = terrain->orig_tiles[idx];
+    } else {
+        uint16_t limit = terrain->table_b_base ? terrain->table_b_base : 10u;
+        int k;
+
+        for (k = 0; k < WAR_MAP_TILES; k++) {
+            if (terrain->orig_flags[k] == 0 &&
+                (terrain->orig_tiles[k] & 0x7ffu) < limit &&
+                terrain->orig_tiles[k] != 0) {
+                clear_tile = terrain->orig_tiles[k];
+                break;
+            }
+        }
+        if (clear_tile == 0) {
+            clear_tile = (uint16_t)(terrain->tiles[idx] & 0x0000u);
+        }
+    }
+    terrain->flags[idx] &= (uint16_t)~0x001fu;
+    terrain->tiles[idx] = clear_tile;
+    if (is_road && terrain->table_c) {
+        terrain_autotile_cell(terrain, tx + 1, ty, 0, 3u, road_autotile_map,
+                              terrain->table_c, terrain->table_c_len,
+                              terrain->table_c_stride, terrain->table_c_base, 0);
+        terrain_autotile_cell(terrain, tx - 1, ty, 0, 3u, road_autotile_map,
+                              terrain->table_c, terrain->table_c_len,
+                              terrain->table_c_stride, terrain->table_c_base, 0);
+        terrain_autotile_cell(terrain, tx, ty + 1, 0, 3u, road_autotile_map,
+                              terrain->table_c, terrain->table_c_len,
+                              terrain->table_c_stride, terrain->table_c_base, 0);
+        terrain_autotile_cell(terrain, tx, ty - 1, 0, 3u, road_autotile_map,
+                              terrain->table_c, terrain->table_c_len,
+                              terrain->table_c_stride, terrain->table_c_base, 0);
+    } else if (is_wall && terrain->table_b) {
+        terrain_autotile_cell(terrain, tx + 1, ty, 0, 0x0cu, wall_autotile_map,
+                              terrain->table_b, terrain->table_b_len,
+                              terrain->table_b_stride, terrain->table_b_base, 0);
+        terrain_autotile_cell(terrain, tx - 1, ty, 0, 0x0cu, wall_autotile_map,
+                              terrain->table_b, terrain->table_b_len,
+                              terrain->table_b_stride, terrain->table_b_base, 0);
+        terrain_autotile_cell(terrain, tx, ty + 1, 0, 0x0cu, wall_autotile_map,
+                              terrain->table_b, terrain->table_b_len,
+                              terrain->table_b_stride, terrain->table_b_base, 0);
+        terrain_autotile_cell(terrain, tx, ty - 1, 0, 0x0cu, wall_autotile_map,
+                              terrain->table_b, terrain->table_b_len,
+                              terrain->table_b_stride, terrain->table_b_base, 0);
     }
     return 1;
 }

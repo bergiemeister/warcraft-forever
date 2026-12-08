@@ -1,5 +1,6 @@
 #include "war_gameplay.h"
 
+#include "war_audio.h"
 #include "war_commands.h"
 #include "war_fog.h"
 #include "war_font.h"
@@ -195,6 +196,59 @@ void war_gameplay_set_status_notice(WarGameplay *gameplay, const char *text,
     gameplay->status_notice_slot = slot;
 }
 
+void war_gameplay_add_ping(WarGameplay *gameplay, uint8_t seat, int16_t tx,
+                           int16_t ty)
+{
+    uint32_t now = SDL_GetTicks();
+    int slot = -1;
+    uint32_t oldest = 0xffffffffu;
+    int i;
+
+    if (!gameplay || tx < 0 || ty < 0 || tx >= WAR_MAP_SIZE ||
+        ty >= WAR_MAP_SIZE) {
+        return;
+    }
+    for (i = 0; i < WAR_GAMEPLAY_MAX_PINGS; i++) {
+        if (!gameplay->pings[i].active) {
+            slot = i;
+            break;
+        }
+        if (gameplay->pings[i].start_ms <= oldest) {
+            oldest = gameplay->pings[i].start_ms;
+            slot = i;
+        }
+    }
+    if (slot < 0) {
+        slot = 0;
+    }
+    gameplay->pings[slot].active = 1;
+    gameplay->pings[slot].seat = seat & 3u;
+    gameplay->pings[slot].tx = tx;
+    gameplay->pings[slot].ty = ty;
+    gameplay->pings[slot].start_ms = now;
+    if (gameplay->session && gameplay->session->war) {
+        war_audio_play_sfx(gameplay->session->war, gameplay->session->war_size,
+                           0x216u);
+    }
+}
+
+void war_gameplay_trigger_ping(WarGameplay *gameplay, int16_t tx, int16_t ty)
+{
+    uint8_t seat = 0;
+
+    if (!gameplay || !gameplay->session || tx < 0 || ty < 0 ||
+        tx >= WAR_MAP_SIZE || ty >= WAR_MAP_SIZE) {
+        return;
+    }
+    seat = gameplay->session->sim.local_seat & 3u;
+    war_gameplay_add_ping(gameplay, seat, tx, ty);
+    gameplay->pending_ping_send = 1;
+    gameplay->pending_ping_tx = tx;
+    gameplay->pending_ping_ty = ty;
+    fprintf(stderr, "team ping: seat=%u tile=%d,%d\n", (unsigned)seat,
+            (int)tx, (int)ty);
+}
+
 void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
                          int logical_x, int logical_y, int logical_w,
                          int logical_h)
@@ -301,6 +355,18 @@ void war_gameplay_update(WarGameplay *gameplay, const WarInput *input,
     }
     if (gameplay->drag.active && input && !input->mouse_held) {
         war_gameplay_selection_finish(gameplay);
+    }
+    {
+        uint32_t now = SDL_GetTicks();
+        int pi;
+
+        for (pi = 0; pi < WAR_GAMEPLAY_MAX_PINGS; pi++) {
+            if (gameplay->pings[pi].active &&
+                now - gameplay->pings[pi].start_ms >=
+                    WAR_GAMEPLAY_PING_DURATION_MS) {
+                gameplay->pings[pi].active = 0;
+            }
+        }
     }
     gameplay->frame++;
 }

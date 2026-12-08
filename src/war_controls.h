@@ -42,7 +42,12 @@ typedef struct {
     uint8_t minimap_drag;
     uint8_t pending_target_ref;
     uint8_t shift_build_used;
+    uint8_t line_drag_active;
     uint8_t gameplay_new;
+    int16_t line_start_x;
+    int16_t line_start_y;
+    int16_t line_end_x;
+    int16_t line_end_y;
     uint16_t groups[WAR_CONTROL_GROUP_COUNT][WAR_CONTROL_GROUP_CAP];
     uint8_t group_counts[WAR_CONTROL_GROUP_COUNT];
     int building_keys[WAR_BUILDING_BIND_COUNT];

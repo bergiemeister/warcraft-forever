@@ -4958,14 +4958,22 @@ int main(int argc, char **argv)
 
                 for (a = 0; a < 4; a++) {
                     for (b = a + 1; b < 4; b++) {
-                        if (grp_sim.units[a].tx == grp_sim.units[b].tx &&
-                            grp_sim.units[a].ty == grp_sim.units[b].ty) {
+                        int32_t dpx = grp_sim.units[a].px - grp_sim.units[b].px;
+                        int32_t dpy = grp_sim.units[a].py - grp_sim.units[b].py;
+
+                        if (dpx < 0) {
+                            dpx = -dpx;
+                        }
+                        if (dpy < 0) {
+                            dpy = -dpy;
+                        }
+                        if (dpx < 8 && dpy < 8) {
                             overlap = 1;
                         }
                     }
                 }
                 if (!check(!overlap,
-                           "v0.1.1 group move places units side by side")) {
+                           "v0.1.1 group move places units side by side (<=0.5 tile overlap)")) {
                     free(war);
                     return 1;
                 }
@@ -6523,9 +6531,9 @@ int main(int argc, char **argv)
             war_gameplay_set_gameplay_mode(&pt_gp, 1);
             war_gameplay_set_graphics_mode(&pt_gp, 1);
 
-            /* 1. 32-unit drag selection in GAMEPLAY: NEW vs 4 in CLASSIC */
+            /* 1. 40-unit drag selection in GAMEPLAY: NEW vs 4 in CLASSIC */
             pt_sess.sim.count = 0;
-            for (i = 0; i < 34; i++) {
+            for (i = 0; i < 44; i++) {
                 WarSimUnit *u = &pt_sess.sim.units[pt_sess.sim.count++];
 
                 memset(u, 0, sizeof(*u));
@@ -6551,10 +6559,10 @@ int main(int argc, char **argv)
             pt_gp.drag.x = WAR_GAMEPLAY_VIEW_X + WAR_GAMEPLAY_VIEW_W;
             pt_gp.drag.y = WAR_GAMEPLAY_VIEW_Y + WAR_GAMEPLAY_VIEW_H;
             war_gameplay_selection_finish(&pt_gp);
-            if (!check(pt_sess.sim.selected_count == 32 &&
-                           war_gameplay_hud_group_slot_at_count(10, 152, 32) == 0 &&
-                           war_gameplay_hud_group_slot_at_count(68, 218, 32) == 31,
-                       "gameplay new supports 32-unit selection and 7x5 hud hit test")) {
+            if (!check(pt_sess.sim.selected_count == 40 &&
+                           war_gameplay_hud_group_slot_at_count(10, 152, 40) == 0 &&
+                           war_gameplay_hud_group_slot_at_count(122, 218, 40) == 39,
+                       "gameplay new supports 40-unit selection and 8x5 hud hit test")) {
                 war_gameplay_leave(&pt_gp);
                 war_session_shutdown(&pt_sess);
                 free(war);
@@ -6599,8 +6607,8 @@ int main(int argc, char **argv)
                 }
                 war_gameplay_selection_begin(&pt_gp, ub.x + ub.w / 2,
                                              ub.y + ub.h / 2);
-                if (!check(pt_sess.sim.selected_count == 32,
-                           "double-click selects all visible units of same type up to 32")) {
+                if (!check(pt_sess.sim.selected_count == 40,
+                           "double-click selects all visible units of same type up to 40")) {
                     war_gameplay_leave(&pt_gp);
                     war_session_shutdown(&pt_sess);
                     free(war);
@@ -6636,8 +6644,9 @@ int main(int argc, char **argv)
             hall_card_old = war_command_card_ex(0x28, 0, 1, 0, 0);
             hall_card_new = war_command_card_ex(0x28, 0, 1, 0, 1);
             if (!check(hall_card_old && hall_card_old->count == 4 &&
-                           hall_card_new && hall_card_new->count == 5 &&
-                           hall_card_new->buttons[4].kind == WAR_COMMAND_RALLY,
+                           hall_card_new && hall_card_new->count == 6 &&
+                           hall_card_new->buttons[4].kind == WAR_COMMAND_RALLY &&
+                           hall_card_new->buttons[5].kind == WAR_COMMAND_DEMOLISH,
                        "rally button exposed only in GAMEPLAY: NEW")) {
                 war_gameplay_leave(&pt_gp);
                 war_session_shutdown(&pt_sess);
@@ -7061,14 +7070,14 @@ int main(int argc, char **argv)
                     }
                 }
                 if (!check(war_loc_init(argv[1], "de") &&
-                               war_loc_entry_count() == 616 &&
+                               war_loc_entry_count() == 661 &&
                                strcmp(war_loc_get("ui.online.title", ""),
                                       "ONLINE-MEHRSPIELER") == 0 &&
                                strcmp(war_loc_get("ui.mp.online", ""),
                                       "@1O@2nline") == 0 &&
                                strcmp(war_loc_get("ui.mp.lan", ""),
                                       "@1L@2AN") == 0,
-                           "online localization entries (616) load in de.json")) {
+                           "online localization entries (661) load in de.json")) {
                     war_loc_shutdown();
                     war_gameplay_leave(&pt_gp);
                     war_session_shutdown(&pt_sess);
@@ -7536,8 +7545,8 @@ int main(int argc, char **argv)
                     for (k = 0; k < 60; k++) {
                         war_sim_tick(s);
                     }
-                    if (!check(r_unit->px > n_unit->px,
-                               "units walk faster on roads (+10%)")) {
+                    if (!check(r_unit->px >= n_unit->px + 10,
+                               "units walk faster on roads (+20%)")) {
                         war_session_shutdown(&fx_sess);
                         free(war);
                         return 1;
@@ -8017,6 +8026,1429 @@ int main(int argc, char **argv)
                     }
                 }
                 war_session_shutdown(&fx_sess);
+
+                /* 7. v0.3.3 Playtest Bugfixes & New Features */
+                {
+                    WarSim ts;
+                    uint16_t tsel[32];
+                    int k;
+
+                    /* 7a. Spearman right-click does NOT reset attack_cooldown; cooldown ticks during move/idle */
+                    war_sim_init(&ts, 1);
+                    ts.count = 2;
+                    ts.units[0].active = 1;
+                    ts.units[0].owner = 0;
+                    ts.units[0].type = 9; /* Spearman */
+                    ts.units[0].tx = 10;
+                    ts.units[0].ty = 10;
+                    ts.units[0].px = 160;
+                    ts.units[0].py = 160;
+                    ts.units[0].hp = 45;
+                    ts.units[1].active = 1;
+                    ts.units[1].owner = 1;
+                    ts.units[1].type = 0; /* Footman */
+                    ts.units[1].tx = 13;
+                    ts.units[1].ty = 10;
+                    ts.units[1].px = 13 * 16;
+                    ts.units[1].py = 10 * 16;
+                    ts.units[1].hp = 500;
+                    tsel[0] = 0;
+                    war_sim_select(&ts, tsel, 1);
+                    war_sim_order(&ts, 13, 10, 2, WAR_ORDER_ATTACK);
+                    war_sim_tick(&ts);
+                    if (!check(ts.units[1].hp < 500 && ts.units[0].attack_cooldown > 0,
+                               "spearman fires initial shot and enters cooldown")) {
+                        free(war);
+                        return 1;
+                    }
+                    {
+                        uint16_t hp_after_first = ts.units[1].hp;
+                        uint8_t cd_before = ts.units[0].attack_cooldown;
+
+                        war_sim_order(&ts, 13, 10, 2, WAR_ORDER_ATTACK);
+                        if (!check(ts.units[0].attack_cooldown == cd_before,
+                                   "right-click attack order preserves remaining cooldown")) {
+                            free(war);
+                            return 1;
+                        }
+                        war_sim_tick(&ts);
+                        if (!check(ts.units[1].hp == hp_after_first &&
+                                       ts.units[0].attack_cooldown == cd_before - 1u,
+                                   "spearman cannot rapid-fire on repeated right-clicks")) {
+                            free(war);
+                            return 1;
+                        }
+                    }
+
+                    /* 7b. Large army (32 units) pathfinding & 0.5-tile overlap without spinning */
+                    war_sim_init(&ts, 1);
+                    ts.count = 34;
+                    for (k = 0; k < 32; k++) {
+                        ts.units[k].active = 1;
+                        ts.units[k].owner = 0;
+                        ts.units[k].type = 0;
+                        ts.units[k].tx = (int16_t)(8 + (k % 8));
+                        ts.units[k].ty = (int16_t)(8 + (k / 8));
+                        ts.units[k].px = ts.units[k].tx * 16;
+                        ts.units[k].py = ts.units[k].ty * 16;
+                        ts.units[k].hp = 60;
+                        tsel[k] = (uint16_t)k;
+                    }
+                    /* Obstacle buildings leaving a 2-tile choke */
+                    ts.units[32].active = 1;
+                    ts.units[32].owner = 1;
+                    ts.units[32].type = 0x20;
+                    ts.units[32].tx = 18;
+                    ts.units[32].ty = 7;
+                    ts.units[32].hp = 400;
+                    ts.units[33].active = 1;
+                    ts.units[33].owner = 1;
+                    ts.units[33].type = 0x20;
+                    ts.units[33].tx = 18;
+                    ts.units[33].ty = 11;
+                    ts.units[33].hp = 400;
+                    war_sim_select(&ts, tsel, 32);
+                    war_sim_order(&ts, 26, 10, 0, WAR_ORDER_MOVE);
+                    {
+                        int has_half_offset = 0;
+                        int idle_count = 0;
+
+                        for (k = 0; k < 32; k++) {
+                            if (ts.units[k].dest_ox != 0 || ts.units[k].dest_oy != 0) {
+                                has_half_offset = 1;
+                            }
+                        }
+                        for (k = 0; k < 640; k++) {
+                            war_sim_tick(&ts);
+                        }
+                        for (k = 0; k < 32; k++) {
+                            if (ts.units[k].order == WAR_ORDER_IDLE &&
+                                ts.units[k].tx >= 20) {
+                                idle_count++;
+                            }
+                        }
+                        if (!check(has_half_offset && idle_count == 32,
+                                   "32-unit army uses 0.5-tile overlap and passes choke without spinning")) {
+                            for (k = 0; k < 32; k++) {
+                                if (ts.units[k].order != WAR_ORDER_IDLE || ts.units[k].tx < 20) {
+                                    fprintf(stderr, "  u%d: px=%d,%d (%d,%d) dst=(%d,%d)+(%d,%d) ord=%u st=%u\n",
+                                            k, ts.units[k].px, ts.units[k].py, ts.units[k].tx, ts.units[k].ty,
+                                            ts.units[k].dest_x, ts.units[k].dest_y, ts.units[k].dest_ox, ts.units[k].dest_oy,
+                                            ts.units[k].order, ts.units[k].stuck_ticks);
+                                }
+                            }
+                            free(war);
+                            return 1;
+                        }
+                    }
+
+                    /* 7c. Road preference, road-line drag build, and demolish (building + road/wall) */
+                    if (!check(war_session_init(&fx_sess, war, war_size, 0x77, 0, 0),
+                               "init session for road-line, demolish, explore, idle-worker checks")) {
+                        free(war);
+                        return 1;
+                    }
+                    {
+                        int16_t lx[128];
+                        int16_t ly[128];
+                        int ln = war_sim_road_line_tiles(20, 20, 24, 22, lx, ly);
+                        uint16_t bsel[1];
+                        int idx_worker = -1;
+                        int idx_barracks = -1;
+                        uint32_t g_before;
+                        uint32_t g_after;
+
+                        if (!check(ln == 7 && lx[0] == 20 && ly[0] == 20 &&
+                                       lx[6] == 24 && ly[6] == 22,
+                                   "road line helper produces connected 4-way L-path")) {
+                            war_session_shutdown(&fx_sess);
+                            free(war);
+                            return 1;
+                        }
+                        for (k = 0; k < fx_sess.sim.count; k++) {
+                            if (fx_sess.sim.units[k].active &&
+                                fx_sess.sim.units[k].owner == 0) {
+                                if (fx_sess.sim.units[k].type == 2 && idx_worker < 0) {
+                                    idx_worker = k;
+                                }
+                                if (fx_sess.sim.units[k].type == 0x22 && idx_barracks < 0) {
+                                    idx_barracks = k;
+                                }
+                            }
+                        }
+                        /* Spawn a Barracks if scenario 0x77 didn't start with one */
+                        if (idx_barracks < 0) {
+                            idx_barracks = fx_sess.sim.count++;
+                            memset(&fx_sess.sim.units[idx_barracks], 0,
+                                   sizeof(fx_sess.sim.units[idx_barracks]));
+                            fx_sess.sim.units[idx_barracks].active = 1;
+                            fx_sess.sim.units[idx_barracks].owner = 0;
+                            fx_sess.sim.units[idx_barracks].type = 0x22;
+                            fx_sess.sim.units[idx_barracks].tx = 28;
+                            fx_sess.sim.units[idx_barracks].ty = 28;
+                            fx_sess.sim.units[idx_barracks].px = 28 * 16;
+                            fx_sess.sim.units[idx_barracks].py = 28 * 16;
+                            fx_sess.sim.units[idx_barracks].hp = 800;
+                        }
+                        fx_sess.sim.gold[0] = 2000;
+                        bsel[0] = (uint16_t)idx_worker;
+                        war_sim_select(&fx_sess.sim, bsel, 1);
+                        g_before = war_sim_player_gold(&fx_sess.sim, 0);
+                        {
+                            int16_t px_pair = (int16_t)(20 | (23 << 8));
+                            int16_t py_pair = (int16_t)(20 | (20 << 8));
+
+                            war_sim_order(
+                                &fx_sess.sim, px_pair, py_pair,
+                                (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG | WAR_SIM_ROAD_TYPE),
+                                WAR_ORDER_BUILD_LINE);
+                        }
+                        g_after = war_sim_player_gold(&fx_sess.sim, 0);
+                        if (!check(g_after < g_before &&
+                                       (fx_sess.terrain.flags[20 * 64 + 20] & 3u) != 0 &&
+                                       (fx_sess.terrain.flags[20 * 64 + 23] & 3u) != 0,
+                                   "road line drag builds multiple road tiles and deducts gold")) {
+                            war_session_shutdown(&fx_sess);
+                            free(war);
+                            return 1;
+                        }
+                        /* Demolish one road tile & one own building */
+                        war_sim_order(&fx_sess.sim, 21, 20, 0, WAR_ORDER_DEMOLISH);
+                        if (!check((fx_sess.terrain.flags[20 * 64 + 21] & 3u) == 0,
+                                   "demolish removes road tile cleanly")) {
+                            war_session_shutdown(&fx_sess);
+                            free(war);
+                            return 1;
+                        }
+                        g_before = war_sim_player_gold(&fx_sess.sim, 0);
+                        war_sim_order(&fx_sess.sim, 28, 28,
+                                      (uint16_t)(idx_barracks + 1),
+                                      WAR_ORDER_DEMOLISH);
+                        if (!check(!fx_sess.sim.units[idx_barracks].active &&
+                                       war_sim_player_gold(&fx_sess.sim, 0) > g_before,
+                                   "demolish destroys own building and refunds gold")) {
+                            war_session_shutdown(&fx_sess);
+                            free(war);
+                            return 1;
+                        }
+
+                        /* 7d. Idle worker indicator & Explore command */
+                        war_gameplay_enter(&fx_gp, &fx_sess, 1);
+                        {
+                            uint16_t idles[32];
+                            int idle_n = war_gameplay_hud_idle_worker_count(
+                                &fx_gp, idles, 32);
+                            const WarCommandCard *c_new = war_command_card_ex(
+                                0, 0, 0, 0, 1);
+                            const WarCommandCard *th_new = war_command_card_ex(
+                                0x28, 0, 1, 0, 1);
+                            int foot_idx = -1;
+
+                            for (k = 0; k < fx_sess.sim.count; k++) {
+                                if (fx_sess.sim.units[k].active &&
+                                    fx_sess.sim.units[k].owner == 0 &&
+                                    fx_sess.sim.units[k].type == 0) {
+                                    foot_idx = k;
+                                    break;
+                                }
+                            }
+                            if (!check(idle_n > 0 &&
+                                           c_new && c_new->count == 5 &&
+                                           c_new->buttons[3].kind == WAR_COMMAND_EXPLORE &&
+                                           c_new->buttons[4].kind == WAR_COMMAND_FORM_MENU &&
+                                           th_new && th_new->count == 6 &&
+                                           th_new->buttons[5].kind == WAR_COMMAND_DEMOLISH,
+                                       "idle workers detected and explore/demolish cards populated")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+                            if (foot_idx >= 0) {
+                                int16_t sx0 = fx_sess.sim.units[foot_idx].tx;
+                                int16_t sy0 = fx_sess.sim.units[foot_idx].ty;
+                                uint16_t fsel[1] = {(uint16_t)foot_idx};
+
+                                war_sim_select(&fx_sess.sim, fsel, 1);
+                                war_sim_order(&fx_sess.sim, 0, 0, 0,
+                                              WAR_ORDER_EXPLORE);
+                                for (k = 0; k < 80; k++) {
+                                    war_sim_tick(&fx_sess.sim);
+                                }
+                                if (!check(fx_sess.sim.units[foot_idx].order == WAR_ORDER_EXPLORE &&
+                                               (fx_sess.sim.units[foot_idx].tx != sx0 ||
+                                                fx_sess.sim.units[foot_idx].ty != sy0),
+                                           "explore order autonomously moves unit toward unexplored tiles")) {
+                                    war_gameplay_leave(&fx_gp);
+                                    war_session_shutdown(&fx_sess);
+                                    free(war);
+                                    return 1;
+                                }
+                            }
+                        }
+                        war_gameplay_leave(&fx_gp);
+                    }
+                    war_session_shutdown(&fx_sess);
+
+                    /* 7e. Worker gold mine queue lines up behind entrance */
+                    war_sim_init(&ts, 1);
+                    ts.count = 4;
+                    ts.units[0].active = 1;
+                    ts.units[0].owner = 0;
+                    ts.units[0].type = 0x28; /* Town Hall */
+                    ts.units[0].tx = 10;
+                    ts.units[0].ty = 18;
+                    ts.units[0].px = 10 * 16;
+                    ts.units[0].py = 18 * 16;
+                    ts.units[0].hp = 1200;
+                    ts.units[1].active = 1;
+                    ts.units[1].owner = 4;
+                    ts.units[1].type = WAR_SIM_GOLD_MINE_TYPE;
+                    ts.units[1].tx = 20;
+                    ts.units[1].ty = 15;
+                    ts.units[1].px = 20 * 16;
+                    ts.units[1].py = 15 * 16;
+                    ts.units[1].gold = 5000;
+                    ts.units[2].active = 1;
+                    ts.units[2].owner = 0;
+                    ts.units[2].type = 2;
+                    ts.units[2].tx = 19;
+                    ts.units[2].ty = 18;
+                    ts.units[2].px = 19 * 16;
+                    ts.units[2].py = 18 * 16;
+                    ts.units[2].hp = 40;
+                    ts.units[3].active = 1;
+                    ts.units[3].owner = 0;
+                    ts.units[3].type = 2;
+                    ts.units[3].tx = 16;
+                    ts.units[3].ty = 18;
+                    ts.units[3].px = 16 * 16;
+                    ts.units[3].py = 18 * 16;
+                    ts.units[3].hp = 40;
+                    tsel[0] = 2;
+                    tsel[1] = 3;
+                    war_sim_select(&ts, tsel, 2);
+                    war_sim_order(&ts, 21, 16, 2, WAR_ORDER_HARVEST);
+                    for (k = 0; k < 220; k++) {
+                        war_sim_tick(&ts);
+                    }
+                    if (!check(ts.harvested_gold[0] >= WAR_SIM_GOLD_LOAD &&
+                                   (ts.units[2].tx != ts.units[3].tx ||
+                                    ts.units[2].ty != ts.units[3].ty),
+                               "workers queue cleanly at gold mine and deposit gold")) {
+                        free(war);
+                        return 1;
+                    }
+
+                    /* 7f. Lockstep match_epoch rejects stale pre-restart packets */
+                    {
+                        WarPacketState p_host;
+                        WarPacketState p_peer;
+                        WarPacket old_sync;
+                        WarPacket old_ord;
+
+                        war_packet_init(&p_host);
+                        war_packet_enable_lockstep(&p_host, 0);
+                        war_packet_set_epoch(&p_host, 2);
+
+                        war_packet_init(&p_peer);
+                        war_packet_enable_lockstep(&p_peer, 1);
+                        war_packet_set_epoch(&p_peer, 1); /* old match epoch */
+                        war_packet_build_tick_sync(&p_peer, 4500u, 0xdeadbeefu,
+                                                   &old_sync);
+                        war_packet_enqueue_order(&p_peer, 10, 10, 0,
+                                                 WAR_ORDER_MOVE);
+                        war_packet_unacked_collect(&p_peer, &old_ord, 1);
+
+                        war_packet_ingest_net(&p_host, old_sync.data,
+                                              old_sync.size);
+                        war_packet_ingest_net(&p_host, old_ord.data,
+                                              old_ord.size);
+                        if (!check(p_host.peer_seen_count == 0 &&
+                                       p_host.peer_tick == 0 &&
+                                       p_host.peer_last_seq == 0,
+                                   "lockstep epoch rejects stale packets after restart")) {
+                            free(war);
+                            return 1;
+                        }
+                    }
+
+                    /* 7g. Controls UI integration: road drag line, demolish (button + Delete + wall), explore ('E'), idle worker (click + Tab) */
+                    if (!check(war_session_init(&fx_sess, war, war_size, 0x77, 0, 0),
+                               "init session for UI controls integration test")) {
+                        free(war);
+                        return 1;
+                    }
+                    fx_sess.sim.gold[0] = 3000;
+                    war_gameplay_enter(&fx_gp, &fx_sess, 1);
+                    war_gameplay_set_gameplay_mode(&fx_gp, 1);
+                    {
+                        int hall_idx = -1;
+                        int wc = 0;
+                        int w0_idx = -1;
+                        int foot_idx = -1;
+                        uint16_t s1[1];
+                        WarInput ui_in;
+                        int sx0;
+                        int sy0;
+                        int sx1;
+                        int sy1;
+                        int vpx;
+                        int vpy;
+
+                        for (k = 0; k < fx_sess.sim.count; k++) {
+                            const WarSimUnit *u = &fx_sess.sim.units[k];
+
+                            if (!u->active || u->owner != 0) {
+                                continue;
+                            }
+                            if ((u->type == 0x28 || u->type == 0x29) && hall_idx < 0) {
+                                hall_idx = k;
+                            } else if ((u->type == 2 || u->type == 3) && wc < 4) {
+                                if (w0_idx < 0) {
+                                    w0_idx = k;
+                                }
+                                wc++;
+                            } else if (u->type == 0 && foot_idx < 0) {
+                                foot_idx = k;
+                            }
+                        }
+                        /* Ensure 2 idle workers exist */
+                        while (wc < 2 && fx_sess.sim.count < WAR_SIM_MAX_UNITS) {
+                            int nw = fx_sess.sim.count++;
+                            memset(&fx_sess.sim.units[nw], 0, sizeof(fx_sess.sim.units[nw]));
+                            fx_sess.sim.units[nw].active = 1;
+                            fx_sess.sim.units[nw].owner = 0;
+                            fx_sess.sim.units[nw].type = 2;
+                            fx_sess.sim.units[nw].tx = (int16_t)(12 + wc);
+                            fx_sess.sim.units[nw].ty = 12;
+                            fx_sess.sim.units[nw].px = (12 + wc) * 16;
+                            fx_sess.sim.units[nw].py = 12 * 16;
+                            fx_sess.sim.units[nw].hp = 40;
+                            if (w0_idx < 0) {
+                                w0_idx = nw;
+                            }
+                            wc++;
+                        }
+                        if (hall_idx >= 0) {
+                            int tx0 = fx_sess.sim.units[hall_idx].tx;
+                            int ty0 = fx_sess.sim.units[hall_idx].ty + 4;
+                            int tx1 = tx0 + 3;
+                            int ty1 = ty0 + 1;
+
+                            if (ty1 >= 62) {
+                                ty0 = 20;
+                                ty1 = 21;
+                            }
+                            /* Reveal target tiles in fog for build placement check */
+                            for (int ry = ty0 - 1; ry <= ty1 + 1; ry++) {
+                                for (int rx = tx0 - 1; rx <= tx1 + 1; rx++) {
+                                    if (rx >= 0 && ry >= 0 && rx < 64 && ry < 64) {
+                                        fx_sess.fog.map[ry * 64 + rx] = 0;
+                                    }
+                                }
+                            }
+                            war_session_center_on_tile(&fx_sess, tx0 + 1, ty0);
+                            fx_gp.scroll_x = fx_sess.scroll_x;
+                            fx_gp.scroll_y = fx_sess.scroll_y;
+                            vpx = war_session_view_px_x(&fx_sess);
+                            vpy = war_session_view_px_y(&fx_sess);
+                            sx0 = WAR_GAMEPLAY_VIEW_X + (tx0 * 16 - vpx) * 2 + 8;
+                            sy0 = WAR_GAMEPLAY_VIEW_Y + (ty0 * 16 - vpy) * 2 + 8;
+                            sx1 = WAR_GAMEPLAY_VIEW_X + (tx1 * 16 - vpx) * 2 + 8;
+                            sy1 = WAR_GAMEPLAY_VIEW_Y + (ty1 * 16 - vpy) * 2 + 8;
+
+                            /* Road drag line via WarControls */
+                            s1[0] = (uint16_t)hall_idx;
+                            war_sim_select(&fx_sess.sim, s1, 1);
+                            war_controls_handle_key(&fx_gp.controls, &fx_gp, 'R', 0);
+                            memset(&ui_in, 0, sizeof(ui_in));
+                            ui_in.mouse_held = 1;
+                            war_controls_handle_click(&fx_gp.controls, &fx_gp, sx0, sy0, 0, 0, 0);
+                            war_controls_update(&fx_gp.controls, &fx_gp, &ui_in, sx1, sy1);
+                            if (!check(fx_gp.controls.line_drag_active == 1 &&
+                                           fx_gp.controls.line_end_x == tx1 &&
+                                           fx_gp.controls.line_end_y == ty1,
+                                       "road drag updates live end tile while mouse held")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+                            ui_in.mouse_held = 0;
+                            war_controls_update(&fx_gp.controls, &fx_gp, &ui_in, sx1, sy1);
+                            war_session_frame(&fx_sess);
+                            if (!check((fx_sess.terrain.flags[ty0 * 64 + tx0] & 3u) != 0 &&
+                                           (fx_sess.terrain.flags[ty1 * 64 + tx1] & 3u) != 0,
+                                       "road drag release builds full road line through WarSession")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+
+                            /* Wall place + Demolish via worker Build Basic 'B' -> 'D' + click */
+                            war_terrain_place_wall(&fx_sess.terrain, tx0, ty0 + 2);
+                            s1[0] = (uint16_t)w0_idx;
+                            war_sim_select(&fx_sess.sim, s1, 1);
+                            war_controls_handle_key(&fx_gp.controls, &fx_gp, 'B', 0);
+                            war_controls_handle_key(&fx_gp.controls, &fx_gp, 'D', 0);
+                            war_controls_update(&fx_gp.controls, &fx_gp, &ui_in, sx0, sy0);
+                            if (!check(fx_gp.controls.target_kind == WAR_COMMAND_DEMOLISH &&
+                                           fx_gp.controls.cursor_shape == WAR_CONTROL_CURSOR_ENEMY_TARGET,
+                                       "demolish target mode highlights road/building with target cursor")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+                            war_controls_handle_click(&fx_gp.controls, &fx_gp, sx0, sy0, 0, 0, 0);
+                            war_session_frame(&fx_sess);
+                            if (!check((fx_sess.terrain.flags[ty0 * 64 + tx0] & 3u) == 0,
+                                       "demolish click removes road tile")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+                            war_controls_handle_key(&fx_gp.controls, &fx_gp, 'B', 0);
+                            war_controls_handle_key(&fx_gp.controls, &fx_gp, 'D', 0);
+                            war_controls_handle_click(&fx_gp.controls, &fx_gp, sx0, sy0 + 64, 0, 0, 0);
+                            war_session_frame(&fx_sess);
+                            if (!check((fx_sess.terrain.flags[(ty0 + 2) * 64 + tx0] & 0x000cu) == 0,
+                                       "demolish click removes wall tile cleanly")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+
+                            /* Delete key demolishes selected own building */
+                            {
+                                int fb = fx_sess.sim.count++;
+                                uint32_t gb = war_sim_player_gold(&fx_sess.sim, 0);
+
+                                memset(&fx_sess.sim.units[fb], 0, sizeof(fx_sess.sim.units[fb]));
+                                fx_sess.sim.units[fb].active = 1;
+                                fx_sess.sim.units[fb].owner = 0;
+                                fx_sess.sim.units[fb].type = 0x20;
+                                fx_sess.sim.units[fb].tx = 30;
+                                fx_sess.sim.units[fb].ty = 30;
+                                fx_sess.sim.units[fb].px = 30 * 16;
+                                fx_sess.sim.units[fb].py = 30 * 16;
+                                fx_sess.sim.units[fb].hp = 400;
+                                s1[0] = (uint16_t)fb;
+                                war_sim_select(&fx_sess.sim, s1, 1);
+                                war_controls_handle_key(&fx_gp.controls, &fx_gp, 127, 0);
+                                war_session_frame(&fx_sess);
+                                if (!check(!fx_sess.sim.units[fb].active &&
+                                               war_sim_player_gold(&fx_sess.sim, 0) > gb,
+                                           "Delete key demolishes selected own building with refund")) {
+                                    war_gameplay_leave(&fx_gp);
+                                    war_session_shutdown(&fx_sess);
+                                    free(war);
+                                    return 1;
+                                }
+                            }
+                        }
+
+                        /* Idle worker HUD button click + Tab cycling */
+                        if (wc >= 2) {
+                            uint16_t first_pick;
+                            uint16_t second_pick;
+
+                            war_controls_handle_click(
+                                &fx_gp.controls, &fx_gp,
+                                WAR_GAMEPLAY_VIEW_X + 10,
+                                WAR_GAMEPLAY_VIEW_Y +
+                                    war_session_view_h(&fx_sess) - 16,
+                                0, 0, 0);
+                            first_pick = fx_sess.sim.selected_count == 1
+                                             ? fx_sess.sim.selected[0]
+                                             : 0xffffu;
+                            war_controls_handle_key(&fx_gp.controls, &fx_gp, '\t', 0);
+                            second_pick = fx_sess.sim.selected_count == 1
+                                              ? fx_sess.sim.selected[0]
+                                              : 0xffffu;
+                            if (!check(first_pick != 0xffffu &&
+                                           second_pick != 0xffffu &&
+                                           first_pick != second_pick,
+                                       "idle worker button click and Tab cycle distinct idle workers")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+                        }
+
+                        /* Explore hotkey 'E' on combat unit */
+                        if (foot_idx >= 0) {
+                            s1[0] = (uint16_t)foot_idx;
+                            war_sim_select(&fx_sess.sim, s1, 1);
+                            war_controls_handle_key(&fx_gp.controls, &fx_gp, 'E', 0);
+                            war_session_frame(&fx_sess);
+                            if (!check(fx_sess.sim.units[foot_idx].order == WAR_ORDER_EXPLORE,
+                                       "E hotkey activates WAR_ORDER_EXPLORE on combat unit")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+                        }
+
+                        /* Road preference in A*: detour along roads preferred over off-road */
+                        {
+                            WarTerrain rt;
+                            WarSim rs;
+                            uint16_t rsel[1] = {0};
+                            int stepped_road = 0;
+
+                            memset(&rt, 0, sizeof(rt));
+                            war_sim_init(&rs, 1);
+                            war_sim_bind_terrain(&rs, &rt);
+                            for (k = 10; k <= 20; k++) {
+                                rt.flags[11 * 64 + k] |= 1u;
+                            }
+                            rt.flags[10 * 64 + 10] |= 1u;
+                            rt.flags[10 * 64 + 20] |= 1u;
+                            rs.count = 1;
+                            rs.units[0].active = 1;
+                            rs.units[0].owner = 0;
+                            rs.units[0].type = 2;
+                            rs.units[0].tx = 10;
+                            rs.units[0].ty = 10;
+                            rs.units[0].px = 10 * 16;
+                            rs.units[0].py = 10 * 16;
+                            rs.units[0].hp = 40;
+                            war_sim_select(&rs, rsel, 1);
+                            war_sim_order(&rs, 20, 10, 0, WAR_ORDER_MOVE);
+                            for (k = 0; k < 60; k++) {
+                                war_sim_tick(&rs);
+                                if (rs.units[0].ty == 11) {
+                                    stepped_road = 1;
+                                }
+                            }
+                            if (!check(stepped_road,
+                                       "pathfinder prefers parallel road tiles for +20% boost")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+                        }
+
+                        /* Ctrl + LMB Team Ping on viewport & minimap (NEW controls) */
+                        {
+                            uint16_t old_sel_count;
+                            int mx;
+                            int my;
+
+                            fx_sess.sim.coop_mode = 1;
+                            fx_sess.sim.local_seat = 0;
+                            memset(fx_gp.pings, 0, sizeof(fx_gp.pings));
+                            fx_gp.pending_ping_send = 0;
+                            old_sel_count = (uint16_t)fx_sess.sim.selected_count;
+                            war_controls_handle_click(
+                                &fx_gp.controls, &fx_gp,
+                                WAR_GAMEPLAY_VIEW_X + 40,
+                                WAR_GAMEPLAY_VIEW_Y + 40, 0, 1, 0);
+                            if (!check(fx_gp.pings[0].active &&
+                                           fx_gp.pending_ping_send == 1 &&
+                                           fx_gp.pings[0].seat == 0 &&
+                                           fx_sess.sim.selected_count ==
+                                               (int)old_sel_count,
+                                       "ctrl+lmb on viewport triggers ping without changing selection")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+                            fx_gp.pending_ping_send = 0;
+                            mx = (3 + 12) * 2 + 1;
+                            my = (6 + 15) * 2 + 1;
+                            war_controls_handle_click(&fx_gp.controls, &fx_gp,
+                                                      mx, my, 0, 1, 0);
+                            if (!check(fx_gp.pending_ping_send == 1 &&
+                                           fx_gp.pending_ping_tx == 12 &&
+                                           fx_gp.pending_ping_ty == 15 &&
+                                           fx_gp.pings[1].active &&
+                                           fx_gp.pings[1].tx == 12 &&
+                                           fx_gp.pings[1].ty == 15,
+                                       "ctrl+lmb on minimap triggers ping at exact map tile")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+                        }
+
+                        /* Road placement with units on tile + building displacement */
+                        {
+                            int bi;
+                            int rx = -1;
+                            int ry = -1;
+                            int bx = -1;
+                            int by = -1;
+                            int unit_idx = -1;
+                            int outsider_idx = -1;
+                            int enemy_idx = -1;
+                            int worker_idx = -1;
+                            int t;
+
+                            for (bi = 0; bi < fx_sess.sim.count; bi++) {
+                                if (fx_sess.sim.units[bi].active &&
+                                    fx_sess.sim.units[bi].owner == 0 &&
+                                    fx_sess.sim.units[bi].type == 2) {
+                                    worker_idx = bi;
+                                    break;
+                                }
+                            }
+                            for (int py = 10; py < 45 && bx < 0; py++) {
+                                for (int px = 10; px < 45 && bx < 0; px++) {
+                                    if (war_sim_can_place_building(
+                                            &fx_sess.sim, 0x20, px, py) &&
+                                        war_sim_can_place_building(
+                                            &fx_sess.sim, 0x20, px + 3, py) &&
+                                        war_fog_visible(&fx_sess.fog, px, py,
+                                                        fx_sess.fog_owner) &&
+                                        war_fog_visible(&fx_sess.fog, px + 1,
+                                                        py + 1,
+                                                        fx_sess.fog_owner)) {
+                                        bx = px;
+                                        by = py;
+                                        rx = px + 3;
+                                        ry = py;
+                                    }
+                                }
+                            }
+                            if (worker_idx >= 0 && bx >= 0 &&
+                                war_sim_place_custom_unit(&fx_sess.sim, rx, ry,
+                                                          0, 0) &&
+                                war_sim_place_custom_unit(&fx_sess.sim, bx, by,
+                                                          0, 0) &&
+                                war_sim_place_custom_unit(&fx_sess.sim, bx + 4,
+                                                          by + 1, 0, 0)) {
+                                for (bi = 0; bi < fx_sess.sim.count; bi++) {
+                                    const WarSimUnit *u = &fx_sess.sim.units[bi];
+
+                                    if (!u->active || war_sim_is_building(u)) {
+                                        continue;
+                                    }
+                                    if (u->tx == rx && u->ty == ry) {
+                                        int road_ok =
+                                            war_controls_build_placement_valid(
+                                                &fx_gp.controls, &fx_sess,
+                                                WAR_SIM_ROAD_TYPE, rx, ry);
+                                        uint16_t sel = (uint16_t)worker_idx;
+
+                                        war_sim_select(&fx_sess.sim, &sel, 1);
+                                        war_sim_add_player_gold(&fx_sess.sim, 0,
+                                                                500);
+                                        war_sim_order(
+                                            &fx_sess.sim, (int16_t)rx,
+                                            (int16_t)ry,
+                                            (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG |
+                                                       WAR_SIM_ROAD_TYPE),
+                                            WAR_ORDER_BUILD);
+                                        if (!check(road_ok &&
+                                                       (fx_sess.sim.terrain_flags
+                                                            [ry * WAR_MAP_SIZE +
+                                                             rx] &
+                                                        0x0003u) != 0 &&
+                                                       u->tx == rx &&
+                                                       u->ty == ry &&
+                                                       u->order ==
+                                                           WAR_ORDER_IDLE,
+                                                   "road builds under unit without displacing it")) {
+                                            war_gameplay_leave(&fx_gp);
+                                            war_session_shutdown(&fx_sess);
+                                            free(war);
+                                            return 1;
+                                        }
+                                    } else if (u->tx == bx && u->ty == by) {
+                                        unit_idx = bi;
+                                    } else if (u->tx == bx + 4 &&
+                                               u->ty == by + 1) {
+                                        outsider_idx = bi;
+                                    }
+                                }
+                                if (unit_idx >= 0 && outsider_idx >= 0) {
+                                    int build_ok =
+                                        war_controls_build_placement_valid(
+                                            &fx_gp.controls, &fx_sess, 0x20, bx,
+                                            by);
+                                    uint16_t sel = (uint16_t)worker_idx;
+                                    int out_tx =
+                                        fx_sess.sim.units[outsider_idx].tx;
+                                    int out_ty =
+                                        fx_sess.sim.units[outsider_idx].ty;
+
+                                    war_sim_select(&fx_sess.sim, &sel, 1);
+                                    war_sim_order(
+                                        &fx_sess.sim, (int16_t)bx, (int16_t)by,
+                                        (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG |
+                                                   0x20),
+                                        WAR_ORDER_BUILD);
+                                    for (t = 0; t < 40; t++) {
+                                        war_sim_tick(&fx_sess.sim);
+                                    }
+                                    {
+                                        const WarSimUnit *du =
+                                            &fx_sess.sim.units[unit_idx];
+                                        const WarSimUnit *ou =
+                                            &fx_sess.sim.units[outsider_idx];
+                                        int outside_fp =
+                                            (du->tx < bx || du->tx >= bx + 2 ||
+                                             du->ty < by || du->ty >= by + 2);
+
+                                        if (!check(build_ok && outside_fp &&
+                                                       ou->tx == out_tx &&
+                                                       ou->ty == out_ty &&
+                                                       ou->order ==
+                                                           WAR_ORDER_IDLE,
+                                                   "building displaces only overlapping own units")) {
+                                            war_gameplay_leave(&fx_gp);
+                                            war_session_shutdown(&fx_sess);
+                                            free(war);
+                                            return 1;
+                                        }
+                                    }
+                                }
+                            }
+                            if (bx >= 0 &&
+                                war_sim_place_custom_unit(&fx_sess.sim, bx + 6,
+                                                          by + 6, 1, 1)) {
+                                for (bi = 0; bi < fx_sess.sim.count; bi++) {
+                                    if (fx_sess.sim.units[bi].active &&
+                                        fx_sess.sim.units[bi].owner == 1 &&
+                                        fx_sess.sim.units[bi].tx == bx + 6 &&
+                                        fx_sess.sim.units[bi].ty == by + 6) {
+                                        enemy_idx = bi;
+                                        break;
+                                    }
+                                }
+                                if (enemy_idx >= 0 &&
+                                    !check(!war_controls_build_placement_valid(
+                                               &fx_gp.controls, &fx_sess, 0x20,
+                                               bx + 6, by + 6),
+                                           "enemy unit still blocks building placement")) {
+                                    war_gameplay_leave(&fx_gp);
+                                    war_session_shutdown(&fx_sess);
+                                    free(war);
+                                    return 1;
+                                }
+                            }
+                        }
+
+                        /* Co-op unit role permissions menu/order + save roundtrip */
+                        {
+                            uint8_t roles[WAR_COOP_ROLE_COUNT] = {
+                                WAR_COOP_PERM_P1, WAR_COOP_PERM_P1,
+                                WAR_COOP_PERM_P2, WAR_COOP_PERM_BOTH,
+                                WAR_COOP_PERM_BOTH
+                            };
+                            int16_t rx = (int16_t)(roles[0] | (roles[1] << 2) |
+                                                   (roles[2] << 4) |
+                                                   (roles[3] << 6));
+                            int16_t ry = (int16_t)roles[4];
+                            int w_idx = -1;
+                            int m_idx = -1;
+                            int r_idx = -1;
+                            int ui;
+                            uint8_t save_buf[65536];
+                            size_t save_len;
+
+                            fx_sess.sim.coop_mode = 1;
+                            fx_sess.sim.local_seat = 0;
+                            fx_sess.fog_owner = 0;
+                            war_sim_place_custom_unit(&fx_sess.sim, 22, 22, 2,
+                                                      0);
+                            war_sim_place_custom_unit(&fx_sess.sim, 23, 22, 0,
+                                                      0);
+                            war_sim_place_custom_unit(&fx_sess.sim, 24, 22, 8,
+                                                      0);
+                            for (ui = 0; ui < fx_sess.sim.count; ui++) {
+                                const WarSimUnit *u = &fx_sess.sim.units[ui];
+
+                                if (!u->active || u->owner != 0) {
+                                    continue;
+                                }
+                                if (w_idx < 0 && u->type == 2) {
+                                    w_idx = ui;
+                                } else if (m_idx < 0 && u->type == 0) {
+                                    m_idx = ui;
+                                } else if (r_idx < 0 && u->type == 8) {
+                                    r_idx = ui;
+                                }
+                            }
+                            war_sim_order(&fx_sess.sim, rx, ry, 0,
+                                          WAR_ORDER_COOP_ROLES);
+                            if (w_idx >= 0 && m_idx >= 0 && r_idx >= 0) {
+                                int p1_ok =
+                                    war_gameplay_is_controllable(
+                                        &fx_sess, &fx_sess.sim.units[w_idx]) &&
+                                    war_gameplay_is_controllable(
+                                        &fx_sess, &fx_sess.sim.units[m_idx]) &&
+                                    !war_gameplay_is_controllable(
+                                        &fx_sess, &fx_sess.sim.units[r_idx]);
+                                int p2_ok;
+                                int p2_idle;
+                                uint16_t mixed[3] = {
+                                    (uint16_t)w_idx, (uint16_t)m_idx,
+                                    (uint16_t)r_idx
+                                };
+
+                                fx_sess.sim.local_seat = 1;
+                                p2_ok =
+                                    !war_gameplay_is_controllable(
+                                        &fx_sess, &fx_sess.sim.units[w_idx]) &&
+                                    !war_gameplay_is_controllable(
+                                        &fx_sess, &fx_sess.sim.units[m_idx]) &&
+                                    war_gameplay_is_controllable(
+                                        &fx_sess, &fx_sess.sim.units[r_idx]);
+                                p2_idle = war_gameplay_hud_idle_worker_count(
+                                    &fx_gp, NULL, 0);
+                                war_sim_select_for(&fx_sess.sim, 1, mixed, 3);
+                                if (!check(p1_ok && p2_ok && p2_idle == 0 &&
+                                               fx_sess.sim.coop_selected_count[1] ==
+                                                   1 &&
+                                               fx_sess.sim.coop_selected[1][0] ==
+                                                   (uint16_t)r_idx,
+                                           "co-op unit role permissions enforce P1/P2 control")) {
+                                    war_gameplay_leave(&fx_gp);
+                                    war_session_shutdown(&fx_sess);
+                                    free(war);
+                                    return 1;
+                                }
+                                save_len = war_save_serialize(
+                                    &fx_sess, save_buf, sizeof(save_buf));
+                                if (save_len > 0) {
+                                    static WarSession rt_sess;
+
+                                    memset(&rt_sess, 0, sizeof(rt_sess));
+                                    if (!check(war_save_deserialize(
+                                                   &rt_sess, war, war_size,
+                                                   save_buf, save_len) &&
+                                                   rt_sess.sim.coop_unit_roles[0] ==
+                                                       WAR_COOP_PERM_P1 &&
+                                                   rt_sess.sim.coop_unit_roles[1] ==
+                                                       WAR_COOP_PERM_P1 &&
+                                                   rt_sess.sim.coop_unit_roles[2] ==
+                                                       WAR_COOP_PERM_P2,
+                                               "co-op unit roles survive save/load roundtrip")) {
+                                        war_session_shutdown(&rt_sess);
+                                        war_gameplay_leave(&fx_gp);
+                                        war_session_shutdown(&fx_sess);
+                                        free(war);
+                                        return 1;
+                                    }
+                                    war_session_shutdown(&rt_sess);
+                                }
+                            }
+                        }
+
+                        /* Wall line drag build (ignoring/displacing own units), direct demolish button, Cleric auto-heal without AI, Mine road optimal, upgrade () tooltips */
+                        {
+                            /* 1. Upgrade tooltips include () descriptions */
+                            WarCommandButton rbtn = {0x48, 'U', WAR_COMMAND_RESEARCH, 0};
+                            WarCommandButton mbtn = {0x40, 'W', WAR_COMMAND_RESEARCH, 1};
+                            WarCommandButton sbtn = {0x50, 'H', WAR_COMMAND_RESEARCH, 9};
+                            const char *rh = war_command_button_help_text_for(&rbtn, 0);
+                            const char *mh = war_command_button_help_text_for(&mbtn, 0);
+                            const char *sh = war_command_button_help_text_for(&sbtn, 0);
+
+                            if (!check(strchr(rh, '(') && strchr(rh, ')') &&
+                                           strchr(mh, '(') && strchr(mh, ')') &&
+                                           strchr(sh, '(') && strchr(sh, ')'),
+                                       "upgrade tooltips include parenthesized effect info")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+
+                            /* 2. Direct Demolish button on selected own building */
+                            {
+                                int bi;
+                                int farm_idx = -1;
+
+                                for (bi = 0; bi < fx_sess.sim.count; bi++) {
+                                    if (fx_sess.sim.units[bi].active &&
+                                        fx_sess.sim.units[bi].owner == 0 &&
+                                        (fx_sess.sim.units[bi].type == 0x20 ||
+                                         fx_sess.sim.units[bi].type == 0x21)) {
+                                        farm_idx = bi;
+                                        break;
+                                    }
+                                }
+                                if (farm_idx >= 0) {
+                                    uint16_t sel = (uint16_t)farm_idx;
+                                    const WarCommandCard *fc;
+                                    int demo_slot = -1;
+                                    int si;
+
+                                    fx_sess.sim.local_seat = 0;
+                                    fx_sess.fog_owner = 0;
+                                    fx_sess.sim.coop_unit_roles[WAR_COOP_ROLE_BUILDINGS] =
+                                        WAR_COOP_PERM_BOTH;
+                                    war_gameplay_set_gameplay_mode(&fx_gp, 1);
+                                    war_sim_select(&fx_sess.sim, &sel, 1);
+                                    fc = war_gameplay_active_card(&fx_gp);
+                                    for (si = 0; fc && si < fc->count; si++) {
+                                        if (fc->buttons[si].kind ==
+                                            WAR_COMMAND_DEMOLISH) {
+                                            demo_slot = si;
+                                            break;
+                                        }
+                                    }
+                                    if (demo_slot >= 0) {
+                                        war_gameplay_command_slot(&fx_gp,
+                                                                  demo_slot);
+                                        war_session_frame(&fx_sess);
+                                        if (!check(!war_controls_target_active(
+                                                       &fx_gp.controls) &&
+                                                       !fx_sess.sim.units[farm_idx]
+                                                            .active,
+                                                   "demolish button on selected building destroys it immediately")) {
+                                            war_gameplay_leave(&fx_gp);
+                                            war_session_shutdown(&fx_sess);
+                                            free(war);
+                                            return 1;
+                                        }
+                                    }
+                                }
+                            }
+
+                            /* 3. Wall line drag build + displacing own unit */
+                            {
+                                int wx = -1;
+                                int wy = -1;
+                                int worker_idx = -1;
+                                int bi;
+
+                                for (bi = 0; bi < fx_sess.sim.count; bi++) {
+                                    if (fx_sess.sim.units[bi].active &&
+                                        fx_sess.sim.units[bi].owner == 0 &&
+                                        (fx_sess.sim.units[bi].type == 2 ||
+                                         fx_sess.sim.units[bi].type == 3)) {
+                                        worker_idx = bi;
+                                        break;
+                                    }
+                                }
+                                for (int py = 12; py < 45 && wx < 0; py++) {
+                                    for (int px = 12; px < 45 && wx < 0; px++) {
+                                        if (war_sim_can_place_building(
+                                                &fx_sess.sim, 0x33, px, py) &&
+                                            war_sim_can_place_building(
+                                                &fx_sess.sim, 0x33, px + 1, py) &&
+                                            war_sim_can_place_building(
+                                                &fx_sess.sim, 0x33, px + 2, py) &&
+                                            war_fog_visible(&fx_sess.fog, px,
+                                                            py,
+                                                            fx_sess.fog_owner) &&
+                                            war_fog_visible(&fx_sess.fog,
+                                                            px + 2, py,
+                                                            fx_sess.fog_owner)) {
+                                            wx = px;
+                                            wy = py;
+                                        }
+                                    }
+                                }
+                                if (worker_idx >= 0 && wx >= 0) {
+                                    uint16_t sel = (uint16_t)worker_idx;
+                                    int16_t px_pair = (int16_t)(
+                                        (wx & 0xff) | (((wx + 2) & 0xff) << 8));
+                                    int16_t py_pair = (int16_t)(
+                                        (wy & 0xff) | ((wy & 0xff) << 8));
+
+                                    fx_sess.sim.coop_unit_roles[WAR_COOP_ROLE_WORKERS] =
+                                        WAR_COOP_PERM_BOTH;
+                                    war_sim_place_custom_unit(&fx_sess.sim,
+                                                              wx + 1, wy, 0, 0);
+                                    war_sim_select(&fx_sess.sim, &sel, 1);
+                                    war_sim_add_player_gold(&fx_sess.sim, 0,
+                                                            500);
+                                    war_sim_order(
+                                        &fx_sess.sim, px_pair, py_pair,
+                                        (uint16_t)(WAR_SIM_BUILD_TARGET_FLAG |
+                                                   WAR_SIM_WALL_TYPE),
+                                        WAR_ORDER_BUILD_LINE);
+                                    for (int t = 0; t < 30; t++) {
+                                        war_sim_tick(&fx_sess.sim);
+                                    }
+                                    {
+                                        int w0 =
+                                            (fx_sess.sim.terrain_flags
+                                                 [wy * WAR_MAP_SIZE + wx] &
+                                             0x000cu) == 0x000cu;
+                                        int w1 =
+                                            (fx_sess.sim.terrain_flags
+                                                 [wy * WAR_MAP_SIZE + (wx + 1)] &
+                                             0x000cu) == 0x000cu;
+                                        int w2 =
+                                            (fx_sess.sim.terrain_flags
+                                                 [wy * WAR_MAP_SIZE + (wx + 2)] &
+                                             0x000cu) == 0x000cu;
+
+                                        if (!check(w0 && w1 && w2,
+                                                   "wall line drag builds all tiles even with own unit on line")) {
+                                            war_gameplay_leave(&fx_gp);
+                                            war_session_shutdown(&fx_sess);
+                                            free(war);
+                                            return 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        /* 4. Cleric auto-heal without ai_enabled + Mine optimal workers with roads + Group movement anti-jitter */
+                        {
+                            static WarSim hsim;
+                            WarTerrain hterr;
+                            int opt_no_road = 0;
+                            int opt_road = 0;
+                            int ass = 0;
+                            int t;
+
+                            memset(&hterr, 0, sizeof(hterr));
+                            war_sim_init(&hsim, 1);
+                            war_sim_bind_terrain(&hsim, &hterr);
+                            hsim.ai_enabled = 0;
+                            hsim.upgrades[0][6] = 1;
+                            hsim.count = 4;
+                            hsim.units[0].active = 1;
+                            hsim.units[0].owner = 0;
+                            hsim.units[0].type = 0x0c; /* Cleric */
+                            hsim.units[0].tx = 10;
+                            hsim.units[0].ty = 10;
+                            hsim.units[0].px = 10 * 16;
+                            hsim.units[0].py = 10 * 16;
+                            hsim.units[0].hp = 40;
+                            hsim.units[0].mana = 12; /* < 15, >= 3 */
+                            hsim.units[1].active = 1;
+                            hsim.units[1].owner = 0;
+                            hsim.units[1].type = 0; /* Injured footman */
+                            hsim.units[1].tx = 12;
+                            hsim.units[1].ty = 10;
+                            hsim.units[1].px = 12 * 16;
+                            hsim.units[1].py = 10 * 16;
+                            hsim.units[1].hp = 20;
+                            hsim.units[2].active = 1;
+                            hsim.units[2].owner = 0;
+                            hsim.units[2].type = WAR_SIM_TOWN_HALL_TYPE;
+                            hsim.units[2].tx = 10;
+                            hsim.units[2].ty = 20;
+                            hsim.units[2].px = 10 * 16;
+                            hsim.units[2].py = 20 * 16;
+                            hsim.units[2].hp = 1200;
+                            hsim.units[3].active = 1;
+                            hsim.units[3].owner = 4;
+                            hsim.units[3].type = WAR_SIM_GOLD_MINE_TYPE;
+                            hsim.units[3].tx = 22;
+                            hsim.units[3].ty = 18;
+                            hsim.units[3].px = 22 * 16;
+                            hsim.units[3].py = 18 * 16;
+                            hsim.units[3].gold = 5000;
+
+                            for (t = 0; t < 20; t++) {
+                                war_sim_tick(&hsim);
+                            }
+                            war_sim_mine_worker_stats(&hsim, 3, 0, &ass,
+                                                      &opt_no_road);
+                            for (int rx = 12; rx <= 23; rx++) {
+                                hterr.flags[20 * WAR_MAP_SIZE + rx] |= 0x0001u;
+                            }
+                            war_sim_mine_worker_stats(&hsim, 3, 0, &ass,
+                                                      &opt_road);
+                            if (!check(hsim.units[1].hp > 20 &&
+                                           opt_road > 0 &&
+                                           opt_road < opt_no_road,
+                                       "cleric auto-heals without AI and roads reduce optimal mine workers")) {
+                                war_gameplay_leave(&fx_gp);
+                                war_session_shutdown(&fx_sess);
+                                free(war);
+                                return 1;
+                            }
+                        }
+
+                        /* 5. Group formations submenu (Line, Box, Spread), worker road preference, 400-unit slot save/load, Yield & Return, 80-unit tick */
+                        {
+                            /* 5a. Formations submenu via HUD slot 4 + 'F'/'1'/'2'/'3' hotkeys */
+                            uint16_t fsel[4];
+                            int fi;
+
+                            for (fi = 0; fi < 4; fi++) {
+                                war_sim_place_custom_unit(&fx_sess.sim,
+                                                          14 + fi, 14,
+                                                          fi < 2 ? 0 : 8, 0);
+                            }
+                            {
+                                int fn = 0;
+                                int ui;
+
+                                for (ui = 0; ui < fx_sess.sim.count && fn < 4;
+                                     ui++) {
+                                    if (fx_sess.sim.units[ui].active &&
+                                        fx_sess.sim.units[ui].owner == 0 &&
+                                        !war_sim_is_building(
+                                            &fx_sess.sim.units[ui])) {
+                                        fsel[fn++] = (uint16_t)ui;
+                                    }
+                                }
+                                if (fn >= 2) {
+                                    SDL_Rect form_btn =
+                                        war_command_slot_rect(4);
+                                    SDL_Rect box_btn =
+                                        war_command_slot_rect(1);
+                                    const WarCommandCard *subcard;
+
+                                    war_sim_select(&fx_sess.sim, fsel, fn);
+                                    if (!check(war_gameplay_command_click(
+                                                   &fx_gp, form_btn.x + 10,
+                                                   form_btn.y + 10) &&
+                                                   fx_gp.command_menu == 0x39,
+                                               "clicking FORM command slot opens formation submenu")) {
+                                        war_gameplay_leave(&fx_gp);
+                                        war_session_shutdown(&fx_sess);
+                                        free(war);
+                                        return 1;
+                                    }
+                                    subcard = war_gameplay_active_card(&fx_gp);
+                                    if (!check(subcard &&
+                                                   subcard->count == 6 &&
+                                                   subcard->buttons[0].kind ==
+                                                       WAR_COMMAND_FORMATION &&
+                                                   subcard->buttons[1].kind ==
+                                                       WAR_COMMAND_FORMATION &&
+                                                   subcard->buttons[2].kind ==
+                                                       WAR_COMMAND_FORMATION &&
+                                                   subcard->buttons[5].kind ==
+                                                       WAR_COMMAND_CANCEL,
+                                               "formation submenu exposes LINE/BOX/SPREAD and CANCEL")) {
+                                        war_gameplay_leave(&fx_gp);
+                                        war_session_shutdown(&fx_sess);
+                                        free(war);
+                                        return 1;
+                                    }
+                                    war_gameplay_command_click(
+                                        &fx_gp, box_btn.x + 10,
+                                        box_btn.y + 10);
+                                    war_session_frame(&fx_sess);
+                                    if (!check(fx_sess.sim.formations[0] ==
+                                                   WAR_FORMATION_BOX &&
+                                                   fx_gp.command_menu == 0,
+                                               "clicking BOX inside formation submenu switches formation and closes submenu")) {
+                                        war_gameplay_leave(&fx_gp);
+                                        war_session_shutdown(&fx_sess);
+                                        free(war);
+                                        return 1;
+                                    }
+                                    war_controls_handle_key(&fx_gp.controls,
+                                                            &fx_gp, 'F', 0);
+                                    war_controls_handle_key(&fx_gp.controls,
+                                                            &fx_gp, '3', 0);
+                                    war_session_frame(&fx_sess);
+                                    if (!check(fx_sess.sim.formations[0] ==
+                                                   WAR_FORMATION_SPREAD &&
+                                                   fx_gp.command_menu == 0,
+                                               "F then 3 selects spread formation via submenu hotkeys")) {
+                                        war_gameplay_leave(&fx_gp);
+                                        war_session_shutdown(&fx_sess);
+                                        free(war);
+                                        return 1;
+                                    }
+                                }
+                            }
+
+                            /* 5a-road. Workers prefer road detour over grass & move faster */
+                            {
+                                static WarSim rsim;
+                                WarTerrain rterr;
+                                uint16_t rsel[1] = {0};
+                                int rx;
+                                int stepped_on_road = 0;
+
+                                memset(&rterr, 0, sizeof(rterr));
+                                war_sim_init(&rsim, 1);
+                                war_sim_bind_terrain(&rsim, &rterr);
+                                rsim.count = 1;
+                                rsim.units[0].active = 1;
+                                rsim.units[0].owner = 0;
+                                rsim.units[0].type = 2; /* Peasant */
+                                rsim.units[0].tx = 10;
+                                rsim.units[0].ty = 10;
+                                rsim.units[0].px = 10 * 16;
+                                rsim.units[0].py = 10 * 16;
+                                rsim.units[0].hp = 30;
+                                /* Road runs 2 tiles south at y=12 from x=10..20 */
+                                for (rx = 10; rx <= 20; rx++) {
+                                    rterr.flags[12 * WAR_MAP_SIZE + rx] |=
+                                        0x0001u;
+                                }
+                                war_sim_select(&rsim, rsel, 1);
+                                war_sim_order(&rsim, 20, 10, 0, WAR_ORDER_MOVE);
+                                for (rx = 0; rx < 180; rx++) {
+                                    war_sim_tick(&rsim);
+                                    if (rsim.units[0].ty == 12) {
+                                        stepped_on_road = 1;
+                                    }
+                                }
+                                if (!check(stepped_on_road &&
+                                               rsim.units[0].tx == 20 &&
+                                               rsim.units[0].ty == 10,
+                                           "worker detours onto parallel road and reaches target")) {
+                                    war_gameplay_leave(&fx_gp);
+                                    war_session_shutdown(&fx_sess);
+                                    free(war);
+                                    return 1;
+                                }
+                            }
+
+                            /* 5b. 400-unit late-game slot save/load (formerly >18400 byte Save Failed) */
+                            {
+                                char slot_path[512];
+                                const char *tdir = getenv("TEMP");
+                                static WarSession big_load;
+                                int orig_count = fx_sess.sim.count;
+
+                                if (!tdir || !*tdir) {
+                                    tdir = ".";
+                                }
+                                while (fx_sess.sim.count < 400) {
+                                    int bi = fx_sess.sim.count++;
+
+                                    memset(&fx_sess.sim.units[bi], 0,
+                                           sizeof(fx_sess.sim.units[bi]));
+                                    fx_sess.sim.units[bi].active = 1;
+                                    fx_sess.sim.units[bi].owner = 0;
+                                    fx_sess.sim.units[bi].type = 0;
+                                    fx_sess.sim.units[bi].tx =
+                                        (int16_t)(5 + (bi % 40));
+                                    fx_sess.sim.units[bi].ty =
+                                        (int16_t)(5 + (bi / 40));
+                                    fx_sess.sim.units[bi].px =
+                                        fx_sess.sim.units[bi].tx * 16;
+                                    fx_sess.sim.units[bi].py =
+                                        fx_sess.sim.units[bi].ty * 16;
+                                    fx_sess.sim.units[bi].hp = 60;
+                                }
+                                fx_sess.mission.result = WAR_MISSION_VICTORY;
+                                snprintf(slot_path, sizeof(slot_path),
+                                         "%s\\test_big_400.sav", tdir);
+                                memset(&big_load, 0, sizeof(big_load));
+                                if (!check(war_slot_write(&fx_sess, slot_path,
+                                                          "BIG400") &&
+                                               war_slot_load(&big_load, war,
+                                                             war_size,
+                                                             slot_path) &&
+                                               big_load.sim.count == 400 &&
+                                               big_load.sim.formations[0] ==
+                                                   WAR_FORMATION_SPREAD,
+                                           "400-unit post-victory slot save and load succeeds")) {
+                                    war_session_shutdown(&big_load);
+                                    remove(slot_path);
+                                    war_gameplay_leave(&fx_gp);
+                                    war_session_shutdown(&fx_sess);
+                                    free(war);
+                                    return 1;
+                                }
+                                war_session_shutdown(&big_load);
+                                remove(slot_path);
+                                fx_sess.sim.count = orig_count;
+                                fx_sess.mission.result = WAR_MISSION_NONE;
+                            }
+
+                            /* 5c. Yield & Return + 80-unit tick smoke */
+                            {
+                                static WarSim ysim;
+                                WarTerrain yterr;
+                                uint16_t ysel[1] = {0};
+                                uint16_t msel[WAR_SIM_MAX_SELECTED];
+                                int t;
+                                int yielded = 0;
+                                int returned = 0;
+
+                                memset(&yterr, 0, sizeof(yterr));
+                                war_sim_init(&ysim, 1);
+                                war_sim_bind_terrain(&ysim, &yterr);
+                                ysim.count = 2;
+                                /* Unit 0 surrounded by Unit 1 in front */
+                                ysim.units[0].active = 1;
+                                ysim.units[0].owner = 0;
+                                ysim.units[0].type = 0;
+                                ysim.units[0].tx = 10;
+                                ysim.units[0].ty = 10;
+                                ysim.units[0].px = 160;
+                                ysim.units[0].py = 160;
+                                ysim.units[0].hp = 60;
+                                ysim.units[1].active = 1;
+                                ysim.units[1].owner = 0;
+                                ysim.units[1].type = 0;
+                                ysim.units[1].tx = 11;
+                                ysim.units[1].ty = 10;
+                                ysim.units[1].px = 168;
+                                ysim.units[1].py = 160;
+                                ysim.units[1].hp = 60;
+                                war_sim_select(&ysim, ysel, 1);
+                                war_sim_order(&ysim, 15, 10, 0, WAR_ORDER_MOVE);
+                                for (t = 0; t < 160; t++) {
+                                    war_sim_tick(&ysim);
+                                    if (ysim.units[1].yield_active != 0) {
+                                        yielded = 1;
+                                    }
+                                    if (yielded &&
+                                        ysim.units[1].yield_active == 0 &&
+                                        ysim.units[1].px == 168 &&
+                                        ysim.units[1].py == 160) {
+                                        returned = 1;
+                                    }
+                                }
+                                if (!check(yielded && returned &&
+                                               ysim.units[0].tx >= 14,
+                                           "idle ally yields to let trapped unit out then returns home")) {
+                                    war_gameplay_leave(&fx_gp);
+                                    war_session_shutdown(&fx_sess);
+                                    free(war);
+                                    return 1;
+                                }
+
+                                /* 80 moving units tick cleanly */
+                                ysim.count = 80;
+                                for (t = 0; t < 80; t++) {
+                                    memset(&ysim.units[t], 0,
+                                           sizeof(ysim.units[t]));
+                                    ysim.units[t].active = 1;
+                                    ysim.units[t].owner = 0;
+                                    ysim.units[t].type = 0;
+                                    ysim.units[t].tx = (int16_t)(5 + (t % 10));
+                                    ysim.units[t].ty = (int16_t)(5 + (t / 10));
+                                    ysim.units[t].px = ysim.units[t].tx * 16;
+                                    ysim.units[t].py = ysim.units[t].ty * 16;
+                                    ysim.units[t].hp = 60;
+                                    if (t < 40) {
+                                        msel[t] = (uint16_t)t;
+                                    }
+                                }
+                                war_sim_select(&ysim, msel, 40);
+                                war_sim_order(&ysim, 35, 25, 0, WAR_ORDER_MOVE);
+                                for (t = 0; t < 60; t++) {
+                                    war_sim_tick(&ysim);
+                                }
+                                if (!check(ysim.units[0].px > 100 &&
+                                               ysim.units[39].px > 100,
+                                           "40 selected / 80 active units path cleanly with cache")) {
+                                    war_gameplay_leave(&fx_gp);
+                                    war_session_shutdown(&fx_sess);
+                                    free(war);
+                                    return 1;
+                                }
+                            }
+                        }
+                    }
+                    war_gameplay_leave(&fx_gp);
+                    war_session_shutdown(&fx_sess);
+                }
             }
         }
         free(war);

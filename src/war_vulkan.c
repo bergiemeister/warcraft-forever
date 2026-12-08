@@ -1092,8 +1092,8 @@ WarVulkan *war_vulkan_create(SDL_Window *window, int frame_w, int frame_h)
 
     memset(&app, 0, sizeof(app));
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    app.pApplicationName = "Warcraft - Forever";
-    app.applicationVersion = VK_MAKE_VERSION(0, 2, 0);
+    app.pApplicationName = "Warcraft Orc & Humans Forever";
+    app.applicationVersion = VK_MAKE_VERSION(0, 3, 3);
     app.pEngineName = "WarcraftForever";
     app.engineVersion = VK_MAKE_VERSION(0, 2, 0);
     app.apiVersion = VK_API_VERSION_1_0;

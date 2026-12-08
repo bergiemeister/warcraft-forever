@@ -16,6 +16,16 @@
 #define WAR_GAMEPLAY_EDGE_MARGIN 8
 #define WAR_GAMEPLAY_SCROLL_SPEED 32
 #define WAR_GAMEPLAY_MAX_SELECTION WAR_SIM_MAX_SELECTED
+#define WAR_GAMEPLAY_MAX_PINGS 8
+#define WAR_GAMEPLAY_PING_DURATION_MS 3500u
+
+typedef struct {
+    uint8_t active;
+    uint8_t seat;
+    int16_t tx;
+    int16_t ty;
+    uint32_t start_ms;
+} WarMapPing;
 
 typedef struct {
     int active;
@@ -50,6 +60,11 @@ struct WarGameplay {
     int camera_scroll_speed;
     int paused;
     int restart_countdown_sec;
+    int idle_worker_cycle;
+    WarMapPing pings[WAR_GAMEPLAY_MAX_PINGS];
+    uint8_t pending_ping_send;
+    int16_t pending_ping_tx;
+    int16_t pending_ping_ty;
     uint32_t last_click_ms;
     int last_click_unit;
     int last_click_x;
@@ -63,6 +78,9 @@ struct WarGameplay {
 
 void war_gameplay_set_status_notice(WarGameplay *gameplay, const char *text,
                                     int slot);
+void war_gameplay_add_ping(WarGameplay *gameplay, uint8_t seat, int16_t tx,
+                           int16_t ty);
+void war_gameplay_trigger_ping(WarGameplay *gameplay, int16_t tx, int16_t ty);
 void war_gameplay_init(WarGameplay *gameplay, WarSession *session);
 void war_gameplay_set_controls(WarGameplay *gameplay, int use_new_controls);
 void war_gameplay_set_gameplay_mode(WarGameplay *gameplay, int gameplay_new);

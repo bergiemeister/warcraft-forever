@@ -7,7 +7,7 @@
 #include "war_map.h"
 
 #define WAR_SIM_MAX_UNITS 512
-#define WAR_SIM_MAX_SELECTED 32
+#define WAR_SIM_MAX_SELECTED 40
 #define WAR_ORDER_IDLE 0
 #define WAR_ORDER_STOP 2
 #define WAR_ORDER_MOVE 3
@@ -24,7 +24,28 @@
 #define WAR_ORDER_PAUSE 14
 #define WAR_ORDER_DEBUG_RES 15
 #define WAR_ORDER_DEBUG_WIN 16
+#define WAR_ORDER_EXPLORE 17
+#define WAR_ORDER_BUILD_LINE 18
+#define WAR_ORDER_DEMOLISH 19
+#define WAR_ORDER_COOP_ROLES 20
+#define WAR_ORDER_FORMATION 21
 #define WAR_ORDER_QUEUE_FLAG 0x80u
+
+#define WAR_FORMATION_LINE 0
+#define WAR_FORMATION_BOX 1
+#define WAR_FORMATION_SPREAD 2
+#define WAR_FORMATION_COUNT 3
+
+#define WAR_COOP_ROLE_WORKERS 0
+#define WAR_COOP_ROLE_MELEE 1
+#define WAR_COOP_ROLE_RANGED 2
+#define WAR_COOP_ROLE_CASTERS 3
+#define WAR_COOP_ROLE_BUILDINGS 4
+#define WAR_COOP_ROLE_COUNT 5
+
+#define WAR_COOP_PERM_BOTH 0
+#define WAR_COOP_PERM_P1 1
+#define WAR_COOP_PERM_P2 2
 #define WAR_SIM_ORDER_QUEUE_CAP 8
 #define WAR_SIM_TRAIN_QUEUE_CAP 15
 #define WAR_SIM_INCOME_BUCKETS 60
@@ -142,6 +163,11 @@ typedef struct {
     int16_t ty;
     int16_t dest_x;
     int16_t dest_y;
+    int8_t dest_ox;
+    int8_t dest_oy;
+    uint8_t stuck_ticks;
+    int16_t prev_tile_x;
+    int16_t prev_tile_y;
     uint16_t hp;
     uint16_t anim_ip;
     uint32_t gold;
@@ -201,6 +227,19 @@ typedef struct {
     uint16_t rally_target_ref;
     uint8_t rally_set;
     uint8_t rally_kind;
+    int16_t path_goal_x;
+    int16_t path_goal_y;
+    int16_t path_next_x;
+    int16_t path_next_y;
+    int16_t path_cur_x;
+    int16_t path_cur_y;
+    uint8_t path_ttl;
+    uint8_t yield_active;
+    uint8_t yield_ticks;
+    int32_t yield_home_px;
+    int32_t yield_home_py;
+    int32_t yield_wait_px;
+    int32_t yield_wait_py;
 } WarSimUnit;
 
 typedef struct {
@@ -255,6 +294,13 @@ typedef struct {
     uint8_t debug_win_flag;
     uint16_t coop_selected[4][WAR_SIM_MAX_SELECTED];
     int coop_selected_count[4];
+    uint8_t coop_unit_roles[WAR_COOP_ROLE_COUNT];
+    uint8_t formations[4];
+    uint8_t tick_cache_ready;
+    int tick_mobile_count;
+    int tick_mobile_idx[WAR_SIM_MAX_UNITS];
+    uint8_t tick_penalty[WAR_MAP_SIZE][WAR_MAP_SIZE];
+    uint8_t explored[WAR_MAP_TILES];
 } WarSim;
 
 int war_sim_is_building(const WarSimUnit *unit);
@@ -309,6 +355,14 @@ int war_sim_can_place_building_for(const WarSim *sim, uint8_t type, int x,
 int war_sim_can_place_building_for_set(const WarSim *sim, uint8_t type, int x,
                                        int y, const uint16_t *ignore_indices,
                                        int ignore_count);
+int war_sim_can_place_road(const WarSim *sim, int x, int y);
+int war_sim_can_place_building_displacing(const WarSim *sim, uint8_t type,
+                                          uint8_t owner, int x, int y);
+int war_sim_coop_unit_role(const WarSimUnit *unit);
+int war_sim_coop_seat_can_control(const WarSim *sim, uint8_t seat,
+                                  const WarSimUnit *unit);
+void war_sim_set_coop_roles(WarSim *sim,
+                            const uint8_t roles[WAR_COOP_ROLE_COUNT]);
 void war_sim_select(WarSim *sim, const uint16_t *indices, int count);
 void war_sim_select_for(WarSim *sim, uint8_t seat, const uint16_t *indices,
                         int count);
@@ -323,6 +377,8 @@ int war_sim_unit_build(WarSim *sim, WarSimUnit *worker, uint8_t building_type,
                        int16_t x, int16_t y);
 int war_sim_unit_cast(WarSim *sim, WarSimUnit *caster, uint8_t spell_id,
                       int16_t x, int16_t y, uint16_t unit_ref);
+int war_sim_road_line_tiles(int x0, int y0, int x1, int y1,
+                            int16_t out_x[128], int16_t out_y[128]);
 void war_sim_tick(WarSim *sim);
 
 #endif

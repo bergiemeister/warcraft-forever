@@ -80,5 +80,11 @@ $sdlDll = Join-Path $sdl "bin\SDL2.dll"
 if (Test-Path -LiteralPath $sdlDll) {
     Copy-Item -LiteralPath $sdlDll -Destination $outDir -Force
 }
+$locSrc = Join-Path $here "localization"
+if (Test-Path -LiteralPath $locSrc) {
+    $locDst = Join-Path $outDir "localization"
+    New-Item -ItemType Directory -Path $locDst -Force | Out-Null
+    Copy-Item -Path (Join-Path $locSrc "*.json") -Destination $locDst -Force
+}
 & $out $DataDir
 exit $LASTEXITCODE

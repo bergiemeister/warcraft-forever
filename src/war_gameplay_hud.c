@@ -145,6 +145,107 @@ static void draw_button(SDL_Renderer *renderer, const SDL_Rect *rect,
     war_draw_text(renderer, label, text_x, text_y, TEXT_SCALE);
 }
 
+static void draw_demolish_bomb_icon(SDL_Renderer *renderer, int ix, int iy,
+                                    int active)
+{
+    int s = HUD_SCALE;
+    int cx = ix + 12 * s;
+    int cy = iy + 11 * s + (active ? s : 0);
+    int r;
+
+    for (r = -5; r <= 5; r++) {
+        int half_w = 5;
+        SDL_Rect row;
+
+        if (r == -5 || r == 5) {
+            half_w = 2;
+        } else if (r == -4 || r == 4) {
+            half_w = 4;
+        }
+        row.x = cx - half_w * s;
+        row.y = cy + r * s;
+        row.w = (half_w * 2 + 1) * s;
+        row.h = s;
+        SDL_SetRenderDrawColor(renderer, 30, 32, 38, 255);
+        SDL_RenderFillRect(renderer, &row);
+    }
+    /* Specular highlight on upper-left of bomb sphere */
+    fill_rect(renderer, cx - 3 * s, cy - 3 * s, 2 * s, 2 * s, 148, 154, 168);
+    fill_rect(renderer, cx - 4 * s, cy - 2 * s, s, 2 * s, 110, 116, 128);
+    /* Brass fuse neck */
+    fill_rect(renderer, cx + 2 * s, cy - 6 * s, 3 * s, 2 * s, 188, 144, 56);
+    /* Fuse cord */
+    fill_rect(renderer, cx + 4 * s, cy - 7 * s, 2 * s, s, 160, 112, 64);
+    fill_rect(renderer, cx + 6 * s, cy - 8 * s, 2 * s, s, 160, 112, 64);
+    /* Spark */
+    fill_rect(renderer, cx + 8 * s, cy - 9 * s, 2 * s, 2 * s, 255, 110, 32);
+    fill_rect(renderer, cx + 8 * s, cy - 8 * s, s, s, 255, 240, 96);
+    fill_rect(renderer, cx + 10 * s, cy - 10 * s, s, s, 255, 220, 64);
+}
+
+static void draw_formation_button_icon(SDL_Renderer *renderer,
+                                       const WarSession *session,
+                                       int ix, int iy, uint8_t kind,
+                                       uint8_t arg, int active)
+{
+    int s = HUD_SCALE;
+    int yoff = active ? s : 0;
+    int bw = 24 * s;
+    int bh = 15 * s;
+    const char *lbl = "FRM";
+
+    fill_rect(renderer, ix, iy + yoff, bw, bh,
+              active ? 44 : 24, active ? 36 : 20, active ? 16 : 14);
+    if (kind == WAR_COMMAND_FORM_MENU) {
+        for (int dc = 0; dc < 3; dc++) {
+            fill_rect(renderer, ix + 10 + dc * 11, iy + yoff + 4, 6, 4,
+                      236, 204, 96);
+            fill_rect(renderer, ix + 10 + dc * 11, iy + yoff + 11, 6, 4,
+                      150, 190, 232);
+        }
+        lbl = "FRM";
+    } else if (arg == WAR_FORMATION_LINE) {
+        for (int dc = 0; dc < 4; dc++) {
+            fill_rect(renderer, ix + 8 + dc * 9, iy + yoff + 4, 5, 4,
+                      active ? 255 : 224, active ? 236 : 200,
+                      active ? 112 : 120);
+            fill_rect(renderer, ix + 8 + dc * 9, iy + yoff + 11, 5, 4,
+                      active ? 255 : 200, active ? 236 : 180,
+                      active ? 112 : 112);
+        }
+        lbl = "LIN";
+    } else if (arg == WAR_FORMATION_BOX) {
+        for (int dc = 0; dc < 3; dc++) {
+            for (int dr = 0; dr < 3; dr++) {
+                int inner = (dc == 1 && dr == 1);
+
+                fill_rect(renderer, ix + 13 + dc * 9, iy + yoff + 3 + dr * 4,
+                          5, 3,
+                          inner ? 96 : (active ? 255 : 224),
+                          inner ? 208 : (active ? 236 : 200),
+                          inner ? 255 : (active ? 112 : 120));
+            }
+        }
+        lbl = "BOX";
+    } else {
+        static const int sx[6] = {7, 21, 35, 13, 28, 21};
+        static const int sy[6] = {4, 4, 4, 11, 11, 8};
+
+        for (int di = 0; di < 6; di++) {
+            fill_rect(renderer, ix + sx[di], iy + yoff + sy[di], 5, 4,
+                      active ? 255 : 224, active ? 236 : 200,
+                      active ? 112 : 120);
+        }
+        lbl = "SPR";
+    }
+    {
+        int tw = war_font_score_text_width(lbl, 1);
+
+        war_draw_score_text_ui(renderer, lbl, ix + (bw - tw) / 2,
+                               iy + yoff + 19, 1, session->palette, active);
+    }
+}
+
 static void draw_command_button(SDL_Renderer *renderer,
                                 const WarSession *session,
                                 const WarCommandButton *button, int slot,
@@ -162,7 +263,17 @@ static void draw_command_button(SDL_Renderer *renderer,
                         HUD_SCALE);
         drawn = 1;
     }
-    if (session->command_icons.frame_count > button->icon) {
+    if (button->kind == WAR_COMMAND_DEMOLISH) {
+        draw_demolish_bomb_icon(renderer, rect.x + 2 * HUD_SCALE,
+                                rect.y + 2 * HUD_SCALE, active);
+        drawn = 1;
+    } else if (button->kind == WAR_COMMAND_FORM_MENU ||
+               button->kind == WAR_COMMAND_FORMATION) {
+        draw_formation_button_icon(renderer, session, rect.x + 2 * HUD_SCALE,
+                                   rect.y + 2 * HUD_SCALE, button->kind,
+                                   button->arg, active);
+        drawn = 1;
+    } else if (session->command_icons.frame_count > button->icon) {
         war_grp_draw(renderer, &session->command_icons, button->icon,
                      rect.x + 2 * HUD_SCALE,
                      rect.y + (active ? 3 : 2) * HUD_SCALE, session->palette, 0,
@@ -322,10 +433,99 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                              "click to cancel production"));
         return 1;
     }
+    if (war_gameplay_hud_idle_worker_hit(gameplay, gameplay->mouse_x,
+                                         gameplay->mouse_y)) {
+        int cnt = war_gameplay_hud_idle_worker_count(gameplay, NULL, 0);
+
+        snprintf(out, size,
+                 war_loc_get("hud.status.idle_workers_fmt",
+                             "idle workers: %d (click or TAB)"),
+                 cnt);
+        return 1;
+    }
+    if (gameplay->controls.line_drag_active &&
+        (gameplay->controls.target_kind == WAR_COMMAND_ROAD ||
+         gameplay->controls.target_kind == WAR_COMMAND_WALL)) {
+        int is_wall = gameplay->controls.target_kind == WAR_COMMAND_WALL;
+        uint8_t btype = is_wall ? WAR_SIM_WALL_TYPE : WAR_SIM_ROAD_TYPE;
+        int16_t lx[128];
+        int16_t ly[128];
+        int ntiles = war_sim_road_line_tiles(
+            gameplay->controls.line_start_x, gameplay->controls.line_start_y,
+            gameplay->controls.line_end_x, gameplay->controls.line_end_y,
+            lx, ly);
+        int valid_n = 0;
+        int k;
+
+        for (k = 0; k < ntiles; k++) {
+            int already_built =
+                session->terrain_ready &&
+                (is_wall
+                     ? ((session->terrain.flags[ly[k] * WAR_MAP_SIZE + lx[k]] &
+                         0x000cu) == 0x000cu)
+                     : ((session->terrain.flags[ly[k] * WAR_MAP_SIZE + lx[k]] &
+                         0x0003u) != 0));
+
+            if (!already_built &&
+                war_controls_build_placement_valid(
+                    &gameplay->controls, session, btype, lx[k], ly[k])) {
+                valid_n++;
+            }
+        }
+        snprintf(out, size,
+                 is_wall
+                     ? war_loc_get("hud.status.wall_line_fmt", "build wall x%d")
+                     : war_loc_get("hud.status.road_line_fmt", "build road x%d"),
+                 valid_n);
+        if (show_costs) {
+            *show_costs = valid_n > 0 ? 1 : 0;
+        }
+        if (gold_cost) {
+            *gold_cost = (uint32_t)valid_n * war_sim_gold_cost(btype);
+        }
+        if (lumber_cost) {
+            *lumber_cost = 0;
+        }
+        return 1;
+    }
     if (war_controls_target_active(&gameplay->controls)) {
+        if (gameplay->controls.target_kind == WAR_COMMAND_DEMOLISH) {
+            snprintf(out, size, "%s",
+                     war_loc_get("hud.status.select_demolish",
+                                 "Select structure, road or wall to demolish"));
+            return 1;
+        }
         snprintf(out, size, "%s",
                  war_loc_get("hud.status.select_target", "Select target"));
         return 1;
+    }
+    {
+        uint32_t now = SDL_GetTicks();
+        uint32_t best_age = 2200u;
+        int best_i = -1;
+        int pi;
+
+        for (pi = 0; pi < WAR_GAMEPLAY_MAX_PINGS; pi++) {
+            if (gameplay->pings[pi].active) {
+                uint32_t age = now - gameplay->pings[pi].start_ms;
+
+                if (age < best_age) {
+                    best_age = age;
+                    best_i = pi;
+                }
+            }
+        }
+        if (best_i >= 0) {
+            uint8_t s = gameplay->pings[best_i].seat;
+            const char *pname =
+                (s < 4 && session->player_names[s][0])
+                    ? session->player_names[s]
+                    : (s == 1 ? "P2" : "P1");
+
+            snprintf(out, size, war_loc_get("hud.status.ping_fmt", "ping: %s"),
+                     pname);
+            return 1;
+        }
     }
     if (session->sim.selected_count == 1) {
         const WarSimUnit *unit = &session->sim.units[session->sim.selected[0]];
@@ -399,11 +599,30 @@ static void draw_bottom_status_bar(SDL_Renderer *renderer,
                                       &gold_cost, &lumber_cost)) {
         return;
     }
-    war_draw_score_text_ui(
-        renderer, status_text,
-        (WAR_HUD_MESSAGE_X + WAR_HUD_STATUS_TEXT_X) * HUD_SCALE,
-        (WAR_HUD_MESSAGE_Y + WAR_HUD_STATUS_TEXT_Y) * HUD_SCALE, HUD_SCALE,
-        session->palette, 0);
+    if (show_costs) {
+        int max_w = (WAR_HUD_COST_LUMBER_ICON_X - WAR_HUD_STATUS_TEXT_X - 4) *
+                    HUD_SCALE;
+        int w1x = war_font_score_text_width(status_text, 1);
+        int pct = HUD_SCALE * 100;
+
+        if (w1x > 0 && w1x * pct / 100 > max_w) {
+            pct = max_w * 100 / w1x;
+            if (pct < 110) {
+                pct = 110;
+            }
+        }
+        war_draw_score_text_ui_percent(
+            renderer, status_text,
+            (WAR_HUD_MESSAGE_X + WAR_HUD_STATUS_TEXT_X) * HUD_SCALE,
+            (WAR_HUD_MESSAGE_Y + WAR_HUD_STATUS_TEXT_Y) * HUD_SCALE, pct,
+            session->palette, 0);
+    } else {
+        war_draw_score_text_ui(
+            renderer, status_text,
+            (WAR_HUD_MESSAGE_X + WAR_HUD_STATUS_TEXT_X) * HUD_SCALE,
+            (WAR_HUD_MESSAGE_Y + WAR_HUD_STATUS_TEXT_Y) * HUD_SCALE, HUD_SCALE,
+            session->palette, 0);
+    }
     if (show_costs) {
         char cost_buf[16];
 
@@ -774,8 +993,11 @@ static void group_grid_layout(int slots, int *cols, int *rows, int *cell_w,
     } else if (slots <= 25) {
         c = 5;
         r = 5;
-    } else {
+    } else if (slots <= 35) {
         c = 7;
+        r = 5;
+    } else {
+        c = 8;
         r = 5;
     }
     if (cols) {
@@ -1149,14 +1371,22 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
         }
     }
     if (card) {
+        uint8_t cur_fmt = session->sim.formations[session->sim.local_seat & 3u];
+
         for (int slot = 0; slot < card->count; slot++) {
+            int btn_active;
+
             if (!war_command_button_available(&session->sim, unit,
                                               gameplay->command_menu,
                                               &card->buttons[slot])) {
                 continue;
             }
+            btn_active =
+                (gameplay->pending_order == card->buttons[slot].kind) ||
+                (card->buttons[slot].kind == WAR_COMMAND_FORMATION &&
+                 cur_fmt == card->buttons[slot].arg);
             draw_command_button(renderer, session, &card->buttons[slot], slot,
-                                gameplay->pending_order == card->buttons[slot].kind);
+                                btn_active);
         }
     } else if (session->sim.selected_count == 1 && has_unit_info &&
                unit_info.show_info_panel) {
@@ -1523,6 +1753,181 @@ static void draw_global_production_bar(SDL_Renderer *renderer,
     }
 }
 
+int war_gameplay_hud_idle_worker_count(const WarGameplay *gameplay,
+                                       uint16_t *out_indices, int cap)
+{
+    const WarSession *session;
+    int count = 0;
+    int i;
+
+    if (!gameplay || !gameplay->session) {
+        return 0;
+    }
+    session = gameplay->session;
+    for (i = 0; i < session->sim.count; i++) {
+        const WarSimUnit *u = &session->sim.units[i];
+
+        if (!u->active || !war_gameplay_is_controllable(session, u)) {
+            continue;
+        }
+        if (u->type != WAR_SIM_WORKER_TYPE &&
+            u->type != WAR_SIM_WORKER_TYPE_ALT) {
+            continue;
+        }
+        if (u->order != WAR_ORDER_IDLE || u->order_queue_count > 0) {
+            continue;
+        }
+        if (out_indices && count < cap) {
+            out_indices[count] = (uint16_t)i;
+        }
+        count++;
+    }
+    return count;
+}
+
+static void idle_worker_button_rect(const WarGameplay *gameplay, SDL_Rect *out)
+{
+    int vh;
+
+    if (!out) {
+        return;
+    }
+    vh = gameplay && gameplay->session
+             ? war_session_view_h(gameplay->session)
+             : WAR_GAMEPLAY_VIEW_H;
+    out->x = WAR_GAMEPLAY_VIEW_X + 4;
+    out->y = WAR_GAMEPLAY_VIEW_Y + vh - 28;
+    out->w = 40;
+    out->h = 24;
+}
+
+int war_gameplay_hud_idle_worker_hit(const WarGameplay *gameplay, int x, int y)
+{
+    SDL_Rect r;
+
+    if (!gameplay || !gameplay->gameplay_new || !gameplay->session) {
+        return 0;
+    }
+    if (war_gameplay_hud_idle_worker_count(gameplay, NULL, 0) <= 0) {
+        return 0;
+    }
+    idle_worker_button_rect(gameplay, &r);
+    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+static void draw_idle_worker_button(SDL_Renderer *renderer,
+                                    const WarGameplay *gameplay)
+{
+    const WarSession *session = gameplay ? gameplay->session : NULL;
+    int count;
+    SDL_Rect box;
+    int hover;
+    int icon;
+    char cbuf[16];
+    int cw;
+
+    if (!renderer || !gameplay || !gameplay->gameplay_new || !session) {
+        return;
+    }
+    count = war_gameplay_hud_idle_worker_count(gameplay, NULL, 0);
+    if (count <= 0) {
+        return;
+    }
+    idle_worker_button_rect(gameplay, &box);
+    hover = war_gameplay_hud_idle_worker_hit(gameplay, gameplay->mouse_x,
+                                             gameplay->mouse_y);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 16, 12, 8, hover ? 220 : 170);
+    SDL_RenderFillRect(renderer, &box);
+    SDL_SetRenderDrawColor(renderer, hover ? 255 : 212, hover ? 232 : 180,
+                           hover ? 128 : 84, 230);
+    SDL_RenderDrawRect(renderer, &box);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    icon = unit_face[session->player_race ? WAR_SIM_WORKER_TYPE_ALT
+                                          : WAR_SIM_WORKER_TYPE];
+    if (icon >= 0 && icon < session->command_icons.frame_count) {
+        war_grp_draw_scaled_alpha(renderer, &session->command_icons, icon,
+                                  box.x + 2, box.y + 3, 22, 18,
+                                  session->palette, 230);
+    }
+    snprintf(cbuf, sizeof(cbuf), "%d", count);
+    cw = war_font_score_text_width(cbuf, 1) * 135 / 100;
+    war_draw_score_text_ui_percent(renderer, cbuf,
+                                   box.x + box.w - cw - 3, box.y + 7, 135,
+                                   session->palette, 1);
+}
+
+static void draw_minimap_pings(SDL_Renderer *renderer,
+                               const WarGameplay *gameplay)
+{
+    uint32_t now = SDL_GetTicks();
+    SDL_Rect mm_clip = {
+        MINIMAP_ORIGIN_X * HUD_SCALE, MINIMAP_ORIGIN_Y * HUD_SCALE,
+        64 * HUD_SCALE, 64 * HUD_SCALE
+    };
+    int any = 0;
+    int i;
+
+    if (!renderer || !gameplay) {
+        return;
+    }
+    for (i = 0; i < WAR_GAMEPLAY_MAX_PINGS; i++) {
+        if (gameplay->pings[i].active &&
+            now - gameplay->pings[i].start_ms < WAR_GAMEPLAY_PING_DURATION_MS) {
+            any = 1;
+            break;
+        }
+    }
+    if (!any) {
+        return;
+    }
+    SDL_RenderSetClipRect(renderer, &mm_clip);
+    for (i = 0; i < WAR_GAMEPLAY_MAX_PINGS; i++) {
+        const WarMapPing *pg = &gameplay->pings[i];
+        uint32_t age;
+        int rad;
+        int mx;
+        int my;
+        Uint8 pr;
+        Uint8 pg_c;
+        Uint8 pb;
+        SDL_Rect r;
+
+        if (!pg->active) {
+            continue;
+        }
+        age = now - pg->start_ms;
+        if (age >= WAR_GAMEPLAY_PING_DURATION_MS) {
+            continue;
+        }
+        mx = (MINIMAP_ORIGIN_X + pg->tx) * HUD_SCALE + 1;
+        my = (MINIMAP_ORIGIN_Y + pg->ty) * HUD_SCALE + 1;
+        if (pg->seat == 1) {
+            pr = WAR_GAMEPLAY_P2_SELECT_R;
+            pg_c = WAR_GAMEPLAY_P2_SELECT_G;
+            pb = WAR_GAMEPLAY_P2_SELECT_B;
+        } else if (pg->seat == 0) {
+            pr = WAR_GAMEPLAY_SELECT_R;
+            pg_c = WAR_GAMEPLAY_SELECT_G;
+            pb = WAR_GAMEPLAY_SELECT_B;
+        } else {
+            pr = 252;
+            pg_c = 220;
+            pb = 48;
+        }
+        rad = 2 + (int)((age % 700u) * 8u / 700u);
+        SDL_SetRenderDrawColor(renderer, pr, pg_c, pb, 255);
+        r.x = mx - rad;
+        r.y = my - rad;
+        r.w = rad * 2;
+        r.h = rad * 2;
+        SDL_RenderDrawRect(renderer, &r);
+        SDL_RenderDrawLine(renderer, mx - 3, my, mx + 3, my);
+        SDL_RenderDrawLine(renderer, mx, my - 3, mx, my + 3);
+    }
+    SDL_RenderSetClipRect(renderer, NULL);
+}
+
 void war_gameplay_hud_render(SDL_Renderer *renderer,
                              const WarGameplay *gameplay)
 {
@@ -1533,9 +1938,11 @@ void war_gameplay_hud_render(SDL_Renderer *renderer,
     if (gameplay->session->score.page == 0) {
         draw_minimap_points(renderer, gameplay);
         draw_minimap_viewport(renderer, gameplay->session);
+        draw_minimap_pings(renderer, gameplay);
     }
     draw_status(renderer, gameplay);
     draw_global_production_bar(renderer, gameplay);
+    draw_idle_worker_button(renderer, gameplay);
 }
 
 int war_gameplay_hud_group_slot_at_count(int x, int y, int selected_count)

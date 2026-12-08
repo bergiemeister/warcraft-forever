@@ -48,6 +48,7 @@ typedef struct {
     int save_ack_count;
     uint8_t lockstep_enabled;
     uint8_t local_seat;
+    uint8_t match_epoch;
     uint32_t current_tick;
     uint32_t local_seq;
     uint32_t peer_ack_seq;
@@ -64,6 +65,7 @@ typedef struct {
 
 void war_packet_init(WarPacketState *state);
 void war_packet_enable_lockstep(WarPacketState *state, uint8_t local_seat);
+void war_packet_set_epoch(WarPacketState *state, uint8_t epoch);
 int war_packet_lockstep_can_advance(const WarPacketState *state,
                                     uint32_t sim_tick);
 int war_packet_build_tick_sync(const WarPacketState *state, uint32_t sim_tick,

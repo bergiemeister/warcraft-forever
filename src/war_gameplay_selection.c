@@ -3,6 +3,7 @@
 #include "war_audio.h"
 #include "war_commands.h"
 #include "war_fog.h"
+#include "war_gameplay_hud.h"
 #include "war_gameplay_units.h"
 #include "war_loc.h"
 
@@ -101,7 +102,9 @@ const WarCommandCard *war_gameplay_active_card(const WarGameplay *gameplay)
     if (!war_gameplay_is_controllable(session, unit)) {
         return NULL;
     }
-    if ((unit->type == 2 || unit->type == 3) && gameplay->command_menu) {
+    if (gameplay->command_menu &&
+        (gameplay->command_menu == 0x39 || unit->type == 2 ||
+         unit->type == 3)) {
         card = war_command_card(gameplay->command_menu, unit->owner, 0,
                                 session->player_race);
         if (card && card->count > 0) {
@@ -430,6 +433,51 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
             int hit = war_gameplay_find_unit_at_point(gameplay, x, y);
             const WarSimUnit *tu;
 
+            if (spell_id == 0x11) {
+                int best_inj = -1;
+                int best_score = 0x7fffffff;
+                int wx;
+                int wy;
+                int ui;
+
+                war_session_screen_to_world_px(session, x, y, &wx, &wy);
+                for (ui = 0; ui < session->sim.count; ui++) {
+                    const WarSimUnit *cand = &session->sim.units[ui];
+                    SDL_Rect b;
+                    int under;
+                    int near_px;
+
+                    if (!cand->active || war_sim_is_building(cand) ||
+                        cand->type == WAR_SIM_CORPSE_TYPE ||
+                        !war_gameplay_is_friendly(session, cand) ||
+                        !war_gameplay_unit_screen_bounds(gameplay, cand, &b)) {
+                        continue;
+                    }
+                    if (cand->hp >= war_sim_unit_max_hp(cand->type)) {
+                        continue;
+                    }
+                    under = (x >= b.x && x < b.x + b.w &&
+                             y >= b.y && y < b.y + b.h);
+                    {
+                        int ddx = (cand->px + 8) - wx;
+                        int ddy = (cand->py + 8) - wy;
+                        int d2 = ddx * ddx + ddy * ddy;
+
+                        near_px = (d2 <= 24 * 24);
+                        if (under || (hit < 0 && near_px)) {
+                            int sc = under ? d2 : (10000 + d2);
+
+                            if (sc < best_score) {
+                                best_score = sc;
+                                best_inj = ui;
+                            }
+                        }
+                    }
+                }
+                if (best_inj >= 0) {
+                    hit = best_inj;
+                }
+            }
             if (hit < 0) {
                 gameplay->pending_order = 0;
                 return;
@@ -573,6 +621,23 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
                 session->sim.selected_count);
         return 1;
     }
+    if (button->kind == WAR_COMMAND_EXPLORE) {
+        if (!war_packet_enqueue_order(&session->packets, 0, 0, 0,
+                                      WAR_ORDER_EXPLORE)) {
+            return 1;
+        }
+        war_controls_cancel(&gameplay->controls, gameplay);
+        if (session->war) {
+            unsigned int r = (unsigned int)session->tick;
+            unsigned int vid = session->player_race ? (0x1ffu + (r % 4u))
+                                                    : (0x203u + (r % 2u));
+
+            war_audio_play_voice(session->war, session->war_size, vid);
+        }
+        fprintf(stderr, "command button: explore selected=%d\n",
+                session->sim.selected_count);
+        return 1;
+    }
     if (button->kind == WAR_COMMAND_TRAIN && button->arg < 0x20 &&
         war_sim_is_building(unit)) {
         uint32_t gcost = war_sim_gold_cost(button->arg);
@@ -700,6 +765,28 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
             return 1;
         }
     }
+    if (button->kind == WAR_COMMAND_FORM_MENU &&
+        session->sim.selected_count > 1 && !war_sim_is_building(unit)) {
+        gameplay->command_menu = button->arg;
+        war_controls_cancel(&gameplay->controls, gameplay);
+        fprintf(stderr, "command button: formation menu=%02x\n",
+                (unsigned)button->arg);
+        return 1;
+    }
+    if (button->kind == WAR_COMMAND_FORMATION &&
+        session->sim.selected_count > 1 && !war_sim_is_building(unit)) {
+        if (war_packet_enqueue_order(&session->packets, (int16_t)button->arg, 1,
+                                     0, WAR_ORDER_FORMATION)) {
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1e7u);
+            }
+        }
+        gameplay->command_menu = 0;
+        war_controls_cancel(&gameplay->controls, gameplay);
+        fprintf(stderr, "command button: formation=%u selected=%d\n",
+                (unsigned)button->arg, session->sim.selected_count);
+        return 1;
+    }
     if (button->kind == WAR_COMMAND_BUILD &&
         (button->arg == 0x35 || button->arg == 0x36 ||
          button->arg == 0x37 || button->arg == 0x38)) {
@@ -741,6 +828,16 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         }
         war_controls_begin(&gameplay->controls, gameplay, button->kind,
                            button->arg);
+        return 1;
+    }
+    if (button->kind == WAR_COMMAND_DEMOLISH && war_sim_is_building(unit)) {
+        if (!war_packet_enqueue_order(&session->packets, -1, -1, 0,
+                                      WAR_ORDER_DEMOLISH)) {
+            return 1;
+        }
+        war_controls_cancel(&gameplay->controls, gameplay);
+        fprintf(stderr, "command button: demolish building selected=%d\n",
+                session->sim.selected_count);
         return 1;
     }
     if (war_controls_target_command(button->kind)) {

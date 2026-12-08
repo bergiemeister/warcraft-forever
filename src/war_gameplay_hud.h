@@ -29,5 +29,8 @@ int war_gameplay_hud_global_prod_hit(const WarGameplay *gameplay, int x, int y,
                                      uint16_t *out_bldg_ref,
                                      uint8_t *out_kind, uint8_t *out_arg,
                                      uint8_t *out_seat);
+int war_gameplay_hud_idle_worker_count(const WarGameplay *gameplay,
+                                       uint16_t *out_indices, int cap);
+int war_gameplay_hud_idle_worker_hit(const WarGameplay *gameplay, int x, int y);
 
 #endif

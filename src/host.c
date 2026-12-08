@@ -72,9 +72,12 @@
 #define OPTION_GRAPHICS_STYLE_CODE 0x54
 #define OPTION_SCROLL_SPEED_CODE 0x55
 #define OPTION_GRAPHICS_SCALE_CODE 0x56
+#define OPTION_COOP_ROLES_CODE 0x57
+#define OPTION_COOP_ROLE_BASE 0x80
+#define OPTION_COOP_ROLE_RESET 0x85
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft - Forever v0.3.2"
+#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.3.3"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -166,6 +169,7 @@
 #define COOP_CODE_CHAT_EDIT 214u
 #define COOP_CODE_SCAN_PICK_BASE 215u
 #define COOP_CODE_OPTIONS 218u
+#define COOP_CODE_ROLES 219u
 #define LAN_PORT_DEFAULT 25565u
 #define LAN_DISCOVERY_PORT 17774u
 #define LAN_NET_PKT_HELLO 0x51u
@@ -215,6 +219,7 @@
 #define MP_NET_PKT_RESTART_DECLINE 0x66u
 #define MP_NET_PKT_RESTART_EXEC 0x67u
 #define MP_NET_PKT_RESTART_SYNC 0x68u
+#define MP_NET_PKT_PING 0x69u
 #define MP_LOAD_CHUNK_BYTES 800u
 #define MP_LOAD_MAX_BLOB 98304u
 #define MP_LOAD_TIMEOUT_MS 5000u
@@ -251,6 +256,7 @@ typedef enum {
     UI_STATE_OPTIONS_LANGUAGE,
     UI_STATE_OPTIONS_MISC,
     UI_STATE_OPTIONS_KEYS,
+    UI_STATE_COOP_ROLES,
     UI_STATE_GAME_MENU,
     UI_STATE_GAME_SAVE,
     UI_STATE_GAME_LOAD,
@@ -325,6 +331,7 @@ static WarDialog gameplay_options_dialog;
 static WarDialog language_dialog;
 static WarDialog misc_dialog;
 static WarDialog keys_dialog;
+static WarDialog coop_roles_dialog;
 static WarDialog game_options_dialog;
 static WarDialog game_graphics_dialog;
 static WarDialog game_resolution_dialog;
@@ -333,6 +340,7 @@ static WarDialog game_gameplay_options_dialog;
 static WarDialog game_language_dialog;
 static WarDialog game_misc_dialog;
 static WarDialog game_keys_dialog;
+static WarDialog game_coop_roles_dialog;
 static WarDialog game_menu_dialog;
 static WarDialog game_save_dialog;
 static WarDialog game_load_dialog;
@@ -351,6 +359,7 @@ static UiState game_debug_return_state = UI_STATE_MAIN;
 static UiState game_save_return_state = UI_STATE_GAME_MENU;
 static UiState game_load_return_state = UI_STATE_MAIN;
 static UiState options_return_state = UI_STATE_MAIN;
+static UiState coop_roles_return_state = UI_STATE_OPTIONS;
 static char save_status_notice[64];
 typedef struct {
     int active;
@@ -376,6 +385,8 @@ static uint32_t mp_restart_exec_seed;
 static unsigned int mp_restart_exec_sc;
 static int mp_restart_freeze_sec;
 static uint32_t mp_restart_freeze_next_ms;
+static uint32_t mp_local_ping_seq;
+static uint32_t mp_peer_ping_seq;
 static const char *host_data_dir;
 static int coop_briefing_pending;
 static unsigned int coop_obj_scenario;
@@ -446,6 +457,7 @@ static int coop_opts_snap_speed;
 static int coop_opts_snap_pop;
 static int coop_opts_snap_gnew;
 static uint8_t coop_opts_snap_diff;
+static uint8_t coop_unit_roles[WAR_COOP_ROLE_COUNT];
 static WarDialog lan_lobby_dialog;
 static int lan_lobby_ready;
 static WarLanConfig lan_config = {
@@ -524,6 +536,7 @@ static int gameplay_options_ready;
 static int language_ready;
 static int misc_ready;
 static int keys_ready;
+static int coop_roles_ready;
 static int game_options_ready;
 static int game_graphics_ready;
 static int game_resolution_ready;
@@ -532,6 +545,7 @@ static int game_gameplay_options_ready;
 static int game_language_ready;
 static int game_misc_ready;
 static int game_keys_ready;
+static int game_coop_roles_ready;
 static int option_mode = 2;
 static int option_size = OPTION_SIZE_DEFAULT;
 static SDL_Texture *option_screen_texture;
@@ -1431,6 +1445,9 @@ static void build_options_dialog(void)
 {
     unsigned char *data = (unsigned char *)malloc(512);
     size_t used = 0;
+    int show_coop_roles =
+        (options_return_state == UI_STATE_LOBBY) ||
+        (gameplay.session && gameplay.session->sim.coop_mode);
 
     if (!data) {
         fprintf(stderr, "options dialog: allocation failed\n");
@@ -1452,9 +1469,19 @@ static void build_options_dialog(void)
     option_add_styled_item(&options_dialog, data, &used, 168, 48,
                            OPTION_LANGUAGE_CODE, 'L',
                            war_loc_get("ui.options.language", "LANGUAGE"), 112);
-    option_add_styled_item(&options_dialog, data, &used, 104, 68,
-                           OPTION_MISC_CODE, 'O',
-                           war_loc_get("ui.options.other", "OTHER"), 112);
+    if (show_coop_roles) {
+        option_add_styled_item(&options_dialog, data, &used, 40, 68,
+                               OPTION_COOP_ROLES_CODE, 'U',
+                               war_loc_get("ui.coop.roles_btn", "CO-OP UNITS"),
+                               112);
+        option_add_styled_item(&options_dialog, data, &used, 168, 68,
+                               OPTION_MISC_CODE, 'O',
+                               war_loc_get("ui.options.other", "OTHER"), 112);
+    } else {
+        option_add_styled_item(&options_dialog, data, &used, 104, 68,
+                               OPTION_MISC_CODE, 'O',
+                               war_loc_get("ui.options.other", "OTHER"), 112);
+    }
     option_add_styled_item(&options_dialog, data, &used, 133, 104,
                            OPTION_BACK_CODE, 'B',
                            war_loc_get("ui.common.back", "BACK"), 54);
@@ -1803,6 +1830,10 @@ static void build_game_options_dialog(void)
 {
     unsigned char *data = (unsigned char *)malloc(512);
     size_t used = 0;
+    int show_coop_roles =
+        (gameplay.session && gameplay.session->sim.coop_mode);
+    int y0 = show_coop_roles ? 18 : 22;
+    int dy = show_coop_roles ? 15 : 17;
 
     if (!data) {
         fprintf(stderr, "game options dialog: allocation failed\n");
@@ -1812,21 +1843,27 @@ static void build_game_options_dialog(void)
     option_reset_dialog(&game_options_dialog, data, 512);
     option_add_text(&game_options_dialog, data, &used, 76, 7,
                     war_loc_get("ui.options.title", "OPTIONS"));
-    option_add_game_item(&game_options_dialog, data, &used, 20, 22,
+    option_add_game_item(&game_options_dialog, data, &used, 20, y0,
                          OPTION_GRAPHICS_CODE, 'G',
                          war_loc_get("ui.options.graphics", "GRAPHICS"), 112);
-    option_add_game_item(&game_options_dialog, data, &used, 20, 39,
+    option_add_game_item(&game_options_dialog, data, &used, 20, y0 + dy,
                          OPTION_AUDIO_CODE, 'A',
                          war_loc_get("ui.options.audio", "AUDIO"), 112);
-    option_add_game_item(&game_options_dialog, data, &used, 20, 56,
+    option_add_game_item(&game_options_dialog, data, &used, 20, y0 + dy * 2,
                          OPTION_GAMEPLAY_CODE, 'P',
                          war_loc_get("ui.options.gameplay", "GAMEPLAY"), 112);
-    option_add_game_item(&game_options_dialog, data, &used, 20, 73,
+    option_add_game_item(&game_options_dialog, data, &used, 20, y0 + dy * 3,
                          OPTION_LANGUAGE_CODE, 'L',
                          war_loc_get("ui.options.language", "LANGUAGE"), 112);
-    option_add_game_item(&game_options_dialog, data, &used, 20, 90,
+    option_add_game_item(&game_options_dialog, data, &used, 20, y0 + dy * 4,
                          OPTION_MISC_CODE, 'O',
                          war_loc_get("ui.options.other", "OTHER"), 112);
+    if (show_coop_roles) {
+        option_add_game_item(&game_options_dialog, data, &used, 20, y0 + dy * 5,
+                             OPTION_COOP_ROLES_CODE, 'U',
+                             war_loc_get("ui.coop.roles_btn", "CO-OP UNITS"),
+                             112);
+    }
     option_add_game_item(&game_options_dialog, data, &used, 49, 113,
                          OPTION_BACK_CODE, 'B',
                          war_loc_get("ui.common.back", "BACK"), 54);
@@ -2178,6 +2215,9 @@ static WarDialog *options_dialog_for_state(UiState state)
     if (state == UI_STATE_OPTIONS_KEYS) {
         return game ? &game_keys_dialog : &keys_dialog;
     }
+    if (state == UI_STATE_COOP_ROLES) {
+        return game ? &game_coop_roles_dialog : &coop_roles_dialog;
+    }
     return NULL;
 }
 
@@ -2244,12 +2284,129 @@ static void rebuild_misc_dialog(void)
     }
 }
 
+static const char *coop_role_name(int role)
+{
+    static const char *const keys[WAR_COOP_ROLE_COUNT] = {
+        "ui.coop.role_0", "ui.coop.role_1", "ui.coop.role_2",
+        "ui.coop.role_3", "ui.coop.role_4"
+    };
+    static const char *const defs[WAR_COOP_ROLE_COUNT] = {
+        "WORKERS", "MELEE", "RANGED", "CASTERS", "BUILDINGS"
+    };
+
+    if (role < 0 || role >= WAR_COOP_ROLE_COUNT) {
+        return "";
+    }
+    return war_loc_get(keys[role], defs[role]);
+}
+
+static const char *coop_perm_name(uint8_t perm)
+{
+    if (perm == WAR_COOP_PERM_P1) {
+        return war_loc_get("ui.coop.perm_1", "P1");
+    }
+    if (perm == WAR_COOP_PERM_P2) {
+        return war_loc_get("ui.coop.perm_2", "P2");
+    }
+    return war_loc_get("ui.coop.perm_0", "BOTH");
+}
+
+static void build_coop_roles_dialog(void)
+{
+    unsigned char *data = (unsigned char *)malloc(1024);
+    size_t used = 0;
+    char label[64];
+    int host_can_edit = (coop_role == COOP_ROLE_HOST);
+    int i;
+
+    if (!data) {
+        fprintf(stderr, "coop roles dialog: allocation failed\n");
+        coop_roles_ready = 0;
+        return;
+    }
+    option_reset_dialog(&coop_roles_dialog, data, 1024);
+    option_add_text(&coop_roles_dialog, data, &used, 160, 10,
+                    host_can_edit
+                        ? war_loc_get("ui.coop.roles_title", "CO-OP UNITS")
+                        : war_loc_get("ui.coop.roles_view", "CO-OP UNITS (VIEW)"));
+    for (i = 0; i < WAR_COOP_ROLE_COUNT; i++) {
+        snprintf(label, sizeof(label), "%s: %s", coop_role_name(i),
+                 coop_perm_name(coop_unit_roles[i]));
+        option_add_styled_item(&coop_roles_dialog, data, &used, 64, 22 + i * 16,
+                               OPTION_COOP_ROLE_BASE + (uint16_t)i, '1' + i,
+                               label, 192);
+    }
+    option_add_styled_item(&coop_roles_dialog, data, &used, 40, 104,
+                           OPTION_COOP_ROLE_RESET, 'R',
+                           war_loc_get("ui.coop.roles_reset", "ALL: BOTH"),
+                           112);
+    option_add_styled_item(&coop_roles_dialog, data, &used, 168, 104,
+                           OPTION_BACK_CODE, 'B',
+                           war_loc_get("ui.common.back", "BACK"), 112);
+    coop_roles_dialog.size = used;
+    coop_roles_ready = 1;
+}
+
+static void build_game_coop_roles_dialog(void)
+{
+    unsigned char *data = (unsigned char *)malloc(1024);
+    size_t used = 0;
+    char label[64];
+    int host_can_edit = (!gameplay.session ||
+                         gameplay.session->sim.local_seat == 0);
+    int i;
+
+    if (!data) {
+        fprintf(stderr, "game coop roles dialog: allocation failed\n");
+        game_coop_roles_ready = 0;
+        return;
+    }
+    option_reset_dialog(&game_coop_roles_dialog, data, 1024);
+    option_add_text(&game_coop_roles_dialog, data, &used, 76, 7,
+                    host_can_edit
+                        ? war_loc_get("ui.coop.roles_title", "CO-OP UNITS")
+                        : war_loc_get("ui.coop.roles_host_only", "HOST ONLY"));
+    for (i = 0; i < WAR_COOP_ROLE_COUNT; i++) {
+        uint8_t p = (gameplay.session && gameplay.session->sim.coop_mode)
+                        ? coop_unit_roles[i]
+                        : 0u;
+
+        snprintf(label, sizeof(label), "%s: %s", coop_role_name(i),
+                 coop_perm_name(p));
+        option_add_game_item(&game_coop_roles_dialog, data, &used, 20,
+                             18 + i * 15, OPTION_COOP_ROLE_BASE + (uint16_t)i,
+                             '1' + i, label, 112);
+        if (game_coop_roles_dialog.count > 0) {
+            game_coop_roles_dialog.items[game_coop_roles_dialog.count - 1]
+                .text_scale = 135;
+        }
+    }
+    option_add_game_item(&game_coop_roles_dialog, data, &used, 16, 113,
+                         OPTION_COOP_ROLE_RESET, 'R',
+                         war_loc_get("ui.coop.roles_reset_short", "RESET"), 54);
+    option_add_game_item(&game_coop_roles_dialog, data, &used, 82, 113,
+                         OPTION_BACK_CODE, 'B',
+                         war_loc_get("ui.common.back", "BACK"), 54);
+    game_coop_roles_dialog.size = used;
+    prepare_game_options_dialog(&game_coop_roles_dialog);
+    game_coop_roles_ready = 1;
+}
+
 static void rebuild_keys_dialog(void)
 {
     if (options_use_game_layout()) {
         build_game_keys_dialog();
     } else {
         build_keys_dialog();
+    }
+}
+
+static void rebuild_coop_roles_dialog(void)
+{
+    if (options_use_game_layout()) {
+        build_game_coop_roles_dialog();
+    } else {
+        build_coop_roles_dialog();
     }
 }
 
@@ -4152,6 +4309,7 @@ static void coop_close_net(WarNet *net, int *net_ready, uint8_t seat)
     coop_lobby_state.p1_ready = 0;
     coop_lobby_state.p2_ready = 0;
     coop_lobby_state.chat_editing = 0;
+    memset(coop_unit_roles, 0, sizeof(coop_unit_roles));
     online_session_active = 0;
     online_room_code[0] = '\0';
 }
@@ -4399,9 +4557,9 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
     dialog->y = 0;
 
     if (!online_session_active) {
-        mp_add_item(dialog, data, &used, 88, 7, 28, 13, COOP_CODE_ROLE_HOST,
+        mp_add_item(dialog, data, &used, 84, 7, 26, 13, COOP_CODE_ROLE_HOST,
                     'H', war_loc_get("ui.mp_ui.host_tab", "Host"), 0, 0, 115);
-        mp_add_item(dialog, data, &used, 118, 7, 34, 13, COOP_CODE_ROLE_JOIN,
+        mp_add_item(dialog, data, &used, 112, 7, 28, 13, COOP_CODE_ROLE_JOIN,
                     'J', war_loc_get("ui.mp_ui.join_tab", "Join"), 0, 0, 115);
     }
 
@@ -4409,9 +4567,12 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
         const char *primary_label =
             war_loc_get("ui.mp_lobby.start_host", "@1S@2tart Host");
 
-        mp_add_item(dialog, data, &used, online_session_active ? 104 : 154, 7,
-                    online_session_active ? 46 : 40, 13, COOP_CODE_OPTIONS, 'O',
-                    war_loc_get("ui.main.options", "Options"), 0, 0, 110);
+        mp_add_item(dialog, data, &used, online_session_active ? 84 : 142, 7,
+                    online_session_active ? 34 : 32, 13, COOP_CODE_OPTIONS, 'O',
+                    war_loc_get("ui.main.options", "Options"), 0, 0, 105);
+        mp_add_item(dialog, data, &used, online_session_active ? 120 : 176, 7,
+                    online_session_active ? 34 : 34, 13, COOP_CODE_ROLES, 'U',
+                    war_loc_get("ui.coop.lobby_roles", "Units"), 0, 0, 105);
 
         mp_add_item(dialog, data, &used, 41, 78, 10, 13, COOP_CODE_RACE_PREV,
                     0, "<", 0, 0, 105);
@@ -4499,6 +4660,10 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
         mp_add_item(dialog, data, &used, 204, 137, 108, 16, COOP_CODE_PRIMARY,
                     'C', join_label, 0, 0, 125);
         if (coop_peer_connected) {
+            mp_add_item(dialog, data, &used, online_session_active ? 104 : 144,
+                        7, online_session_active ? 46 : 44, 13,
+                        COOP_CODE_ROLES, 'U',
+                        war_loc_get("ui.coop.lobby_roles", "Units"), 0, 0, 105);
             mp_add_item(dialog, data, &used, 204, 156, 108, 16, COOP_CODE_READY,
                         'Y',
                         coop_lobby_state.p2_ready
@@ -4521,7 +4686,8 @@ static void coop_send_control_pkt(WarNet *net, int net_ready, uint8_t type,
                                   uint8_t difficulty, uint8_t speed,
                                   uint32_t match_id)
 {
-    uint8_t pkt[54];
+    uint8_t pkt[59];
+    int ri;
 
     if (!net || !net_ready || !net->ready || net->peer_len == 0) {
         return;
@@ -4542,6 +4708,9 @@ static void coop_send_control_pkt(WarNet *net, int net_ready, uint8_t type,
     pkt[20] = coop_lobby_state.p2_ready;
     snprintf((char *)(pkt + 22), 16, "%s", coop_lobby_state.slot_names[0]);
     snprintf((char *)(pkt + 38), 16, "%s", coop_lobby_state.slot_names[1]);
+    for (ri = 0; ri < WAR_COOP_ROLE_COUNT; ri++) {
+        pkt[54 + ri] = coop_unit_roles[ri];
+    }
     war_net_send(net, pkt, sizeof(pkt));
 }
 
@@ -4587,6 +4756,16 @@ static int start_coop_campaign_session(WarSession *session, int *session_active,
                      ? coop_lobby_state.slot_names[1]
                      : "P2");
         war_sim_set_pop_limit(&session->sim, (uint16_t)pop);
+        war_sim_set_coop_roles(&session->sim, coop_unit_roles);
+        if (networked) {
+            uint8_t ep =
+                (uint8_t)(((seed ^ (seed >> 8) ^ mp_restart_match_id) % 63u) +
+                          1u);
+
+            war_packet_set_epoch(&session->packets, ep);
+        }
+        mp_local_ping_seq = 0;
+        mp_peer_ping_seq = 0;
         war_gameplay_enter(gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(gameplay, gnew);
         war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
@@ -5155,6 +5334,14 @@ static int start_lan_game_session(WarSession *session, int *session_active,
                      "AI");
         }
         war_sim_set_pop_limit(&session->sim, (uint16_t)pop);
+        if (networked) {
+            uint32_t s = cfg ? cfg->seed : 0u;
+            uint8_t ep = (uint8_t)(((s ^ mp_restart_match_id) % 63u) + 1u);
+
+            war_packet_set_epoch(&session->packets, ep);
+        }
+        mp_local_ping_seq = 0;
+        mp_peer_ping_seq = 0;
         war_gameplay_enter(gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(gameplay, gnew);
         war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
@@ -6827,6 +7014,30 @@ static void pump_net(WarSession *session, int *session_active, int *coop_active,
             }
         }
     }
+    if (gameplay && gameplay->pending_ping_send) {
+        gameplay->pending_ping_send = 0;
+        if (net->peer_len > 0) {
+            uint8_t ppkt[12];
+            int k;
+
+            mp_local_ping_seq++;
+            if (mp_local_ping_seq == 0) {
+                mp_local_ping_seq = 1u;
+            }
+            memset(ppkt, 0, sizeof(ppkt));
+            ppkt[0] = MP_NET_PKT_PING;
+            ppkt[1] = session->sim.local_seat & 3u;
+            ppkt[2] = session->fog_owner < 5
+                          ? session->sim.team[session->fog_owner]
+                          : 0u;
+            coop_wr16(ppkt + 4, (uint16_t)gameplay->pending_ping_tx);
+            coop_wr16(ppkt + 6, (uint16_t)gameplay->pending_ping_ty);
+            coop_wr32(ppkt + 8, mp_local_ping_seq);
+            for (k = 0; k < 2; k++) {
+                war_net_send(net, ppkt, sizeof(ppkt));
+            }
+        }
+    }
     if (mp_restart_state == 1 &&
         SDL_GetTicks() - mp_restart_last_tx_ms >= 300u) {
         mp_restart_last_tx_ms = SDL_GetTicks();
@@ -6914,7 +7125,8 @@ static void pump_net(WarSession *session, int *session_active, int *coop_active,
                     return;
                 } else if (session->sim.local_seat == 0 &&
                            mp_restart_state == 0 && mp_restart_match_id > 0 &&
-                           mp_restart_freeze_sec > 0 &&
+                           (mp_restart_freeze_sec > 0 ||
+                            session->sim.tick < 600u) &&
                            rseq == mp_restart_handled_seq) {
                     mp_send_restart_exec(net, 0u, mp_restart_exec_seed,
                                          (uint16_t)mp_restart_exec_sc,
@@ -6967,6 +7179,28 @@ static void pump_net(WarSession *session, int *session_active, int *coop_active,
                 if (session->sim.local_seat != 0 && session->sim.paused) {
                     mp_restart_freeze_sec = (int)buffer[2];
                     gameplay->restart_countdown_sec = mp_restart_freeze_sec;
+                }
+                continue;
+            }
+            if (size >= 12 && buffer[0] == MP_NET_PKT_PING) {
+                uint8_t pseat = buffer[1] & 3u;
+                int16_t ptx = (int16_t)coop_rd16(buffer + 4);
+                int16_t pty = (int16_t)coop_rd16(buffer + 6);
+                uint32_t pseq = coop_rd32(buffer + 8);
+
+                if (pseat != (session->sim.local_seat & 3u) &&
+                    pseq > mp_peer_ping_seq) {
+                    int allowed = session->sim.coop_mode
+                                      ? 1
+                                      : (session->sim.lan_mode &&
+                                         war_sim_are_allies(&session->sim,
+                                                            session->fog_owner,
+                                                            pseat));
+
+                    mp_peer_ping_seq = pseq;
+                    if (allowed && gameplay) {
+                        war_gameplay_add_ping(gameplay, pseat, ptx, pty);
+                    }
                 }
                 continue;
             }
@@ -7283,6 +7517,19 @@ static void pump_coop_lobby(WarSession *session, int *session_active,
                     pname[15] = '\0';
                     war_mp_lobby_set_name(&coop_lobby_state, 0, pname);
                 }
+                if (size >= 59) {
+                    int ri;
+
+                    for (ri = 0; ri < WAR_COOP_ROLE_COUNT; ri++) {
+                        uint8_t v = buf[54 + ri];
+
+                        coop_unit_roles[ri] =
+                            v > WAR_COOP_PERM_P2 ? WAR_COOP_PERM_BOTH : v;
+                    }
+                    if (ui_state && *ui_state == UI_STATE_COOP_ROLES) {
+                        rebuild_coop_roles_dialog();
+                    }
+                }
                 war_mp_lobby_set_name(&coop_lobby_state, 1, option_player_name);
                 if (!was_connected) {
                     war_mp_lobby_chat_push(&coop_lobby_state, 0,
@@ -7343,6 +7590,16 @@ static void pump_coop_lobby(WarSession *session, int *session_active,
                         memcpy(pname, buf + 38, 16);
                         pname[15] = '\0';
                         war_mp_lobby_set_name(&coop_lobby_state, 1, pname);
+                    }
+                    if (size >= 59) {
+                        int ri;
+
+                        for (ri = 0; ri < WAR_COOP_ROLE_COUNT; ri++) {
+                            uint8_t v = buf[54 + ri];
+
+                            coop_unit_roles[ri] =
+                                v > WAR_COOP_PERM_P2 ? WAR_COOP_PERM_BOTH : v;
+                        }
                     }
                     if (net_mode_from_env() == WAR_NET_MODE_NONE &&
                         host_data_dir &&
@@ -7660,7 +7917,14 @@ static int apply_mp_loaded_blob(const uint8_t *blob, size_t blob_size,
     war_fog_rebuild(&session->fog, &session->sim, session->fog_owner,
                     session->sim.lan_mode ? 1 : 0);
     war_packet_enable_lockstep(&session->packets, my_seat);
+    war_packet_set_epoch(&session->packets,
+                         (uint8_t)((mp_xfer.transfer_id % 63u) + 1u));
     session->packets.current_tick = session->sim.tick;
+    mp_restart_state = 0;
+    mp_restart_req_seq = 0;
+    mp_restart_handled_seq = 0;
+    mp_restart_match_id = 0;
+    mp_restart_freeze_sec = 0;
     *session_active = 1;
     *coop_active = 1;
     coop_campaign_session = session->sim.coop_mode ? 1 : 0;
@@ -8424,7 +8688,7 @@ static void draw_slot_overlay(SDL_Renderer *renderer)
 
 static int is_options_state(UiState state)
 {
-    return state >= UI_STATE_OPTIONS && state <= UI_STATE_OPTIONS_KEYS;
+    return state >= UI_STATE_OPTIONS && state <= UI_STATE_COOP_ROLES;
 }
 
 static int is_game_menu_substate(UiState state)
@@ -9184,25 +9448,38 @@ static int load_game_quit_dialog(const unsigned char *war, size_t war_size,
                                  unsigned int race, WarDialog *dialog,
                                  int *ready)
 {
-    unsigned int id = GAME_QUIT_DIALOG_ID_BASE + (race ? 1 : 0);
-    int i;
+    unsigned char *data = (unsigned char *)malloc(512);
+    size_t used = 0;
 
+    (void)war;
+    (void)war_size;
+    (void)race;
     war_dialog_free(dialog);
-    if (!war_dialog_load(war, war_size, id, dialog)) {
-        fprintf(stderr, "game quit dialog: cannot decode resource %04x\n", id);
-        *ready = 0;
+    if (!data) {
+        fprintf(stderr, "game quit dialog: allocation failed\n");
+        if (ready) {
+            *ready = 0;
+        }
         return 0;
     }
-    war_dialog_set_origin(dialog,
-                          center_game_dialog_x(dialog, GAME_QUIT_DIALOG_X),
-                          DIALOG_ORIGIN_Y);
-    *ready = 1;
-    fprintf(stderr, "game quit dialog: resource=%04x %d items codes=", id,
-            dialog->count);
-    for (i = 0; i < dialog->count; i++) {
-        fprintf(stderr, "%s%d", i ? "," : "", dialog->items[i].code);
+    option_reset_dialog(dialog, data, 512);
+    option_add_text_type(dialog, data, &used, 76, 16,
+                         war_loc_get("ui.quit.title", "QUIT GAME?"), 5);
+    option_add_game_item(dialog, data, &used, 20, 36, GAME_QUIT_CODE_MENU, 'M',
+                         war_loc_get("ui.quit.main_menu", "MAIN MENU"), 112);
+    option_add_game_item(dialog, data, &used, 20, 58, GAME_QUIT_CODE_DOS, 'Q',
+                         war_loc_get("ui.quit.quit_os", "QUIT TO OS"), 112);
+    option_add_game_item(dialog, data, &used, 49, 94, GAME_QUIT_CODE_CANCEL,
+                         'C', war_loc_get("ui.common.cancel", "CANCEL"), 54);
+    dialog->size = used;
+    prepare_game_dialog(dialog);
+    if (ready) {
+        *ready = 1;
     }
-    fprintf(stderr, "\n");
+    fprintf(stderr, "game quit dialog: compact %dx%d origin=%d,%d items=%d\n",
+            dialog->art_count ? dialog->arts[0].w : 152,
+            dialog->art_count ? dialog->arts[0].h : 136,
+            dialog->x, dialog->y, dialog->count);
     return 1;
 }
 
@@ -9447,6 +9724,10 @@ static void restart_mp_session_synced(WarSession *session, int *session_active,
     int was_coop_camp = coop_campaign_session || (session && session->sim.coop_mode);
     int was_lan = lan_session_active || (session && session->sim.lan_mode);
 
+    if (was_coop_camp && session && session->sim.coop_mode) {
+        memcpy(coop_unit_roles, session->sim.coop_unit_roles,
+               WAR_COOP_ROLE_COUNT);
+    }
     war_audio_stop_voices();
     war_gameplay_leave(gameplay);
     war_session_shutdown(session);
@@ -9846,6 +10127,8 @@ int main(int argc, char **argv)
             current = &misc_dialog;
         } else if (ui_state == UI_STATE_OPTIONS_KEYS && keys_ready) {
             current = &keys_dialog;
+        } else if (ui_state == UI_STATE_COOP_ROLES && coop_roles_ready) {
+            current = &coop_roles_dialog;
         } else if (ui_state == UI_STATE_GAME_MENU && game_menu_ready) {
             current = &game_menu_dialog;
         } else if (ui_state == UI_STATE_GAME_SAVE && game_save_ready) {
@@ -9895,9 +10178,7 @@ int main(int argc, char **argv)
             int base_x = (ui_state == UI_STATE_MISSION_VICTORY_DIALOG ||
                           ui_state == UI_STATE_MISSION_DEFEAT_DIALOG)
                              ? MISSION_END_DIALOG_X
-                             : (ui_state == UI_STATE_GAME_QUIT
-                                    ? GAME_QUIT_DIALOG_X
-                                    : GAME_DIALOG_X);
+                             : GAME_DIALOG_X;
 
             ((WarDialog *)current)->x = center_game_dialog_x(current, base_x);
         }
@@ -10123,6 +10404,11 @@ int main(int argc, char **argv)
                 ui_state = UI_STATE_OPTIONS_GRAPHICS;
             } else if (ui_state == UI_STATE_OPTIONS_KEYS) {
                 ui_state = UI_STATE_OPTIONS_MISC;
+            } else if (ui_state == UI_STATE_COOP_ROLES) {
+                ui_state = coop_roles_return_state;
+                if (ui_state == UI_STATE_LOBBY) {
+                    build_coop_lobby_dialog(&lobby, &lobby_ready);
+                }
             } else if (ui_state == UI_STATE_OPTIONS_GAMEPLAY &&
                        (options_return_state == UI_STATE_LOBBY ||
                         options_return_state == UI_STATE_LAN_GAME)) {
@@ -10571,6 +10857,20 @@ int main(int argc, char **argv)
             }
             if (lobby_ready) {
                 current = &lobby;
+            }
+        }
+        if (is_options_state(ui_state) &&
+            options_return_state == UI_STATE_LOBBY && !session_active) {
+            pump_coop_lobby(&session, &session_active, &coop_active, &gameplay,
+                            &net, &net_ready, &lobby, &lobby_ready, &ui_state,
+                            war, war_size);
+            if (session_active) {
+                issue_test_command(&session);
+                render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
+                option_present(renderer);
+                SDL_Delay(16);
+                frame++;
+                continue;
             }
         }
         if (ui_state == UI_STATE_LAN_GAME && !session_active) {
@@ -11144,6 +11444,21 @@ int main(int argc, char **argv)
                 fprintf(stderr, "score page: %u\n", (unsigned)session.score.page);
                 input.score_page_key = 0;
             }
+            if (input.speed_delta != 0) {
+                if (!session.sim.coop_mode && !session.sim.lan_mode &&
+                    !net_ready && !coop_active) {
+                    char sbuf[48];
+                    char lbl[32];
+
+                    set_game_speed(option_speed + input.speed_delta * 5);
+                    format_speed_label(option_speed, lbl, sizeof(lbl));
+                    snprintf(sbuf, sizeof(sbuf),
+                             war_loc_get("hud.status.speed_fmt", "SPEED: %s"),
+                             lbl);
+                    war_gameplay_set_status_notice(&gameplay, sbuf, -1);
+                }
+                input.speed_delta = 0;
+            }
             if (input.key == 'P' || input.key == 'p') {
                 if (session.sim.coop_mode && mp_restart_freeze_sec == 0) {
                     war_packet_enqueue_order(&session.packets, 0, 0, 0,
@@ -11158,7 +11473,7 @@ int main(int argc, char **argv)
                     fprintf(stderr, "gameplay pause: %d\n", gameplay.paused);
                 }
             }
-            if (session.sim.coop_mode) {
+            if (session.sim.coop_mode || session.sim.lan_mode) {
                 gameplay.paused = session.sim.paused ? 1 : 0;
             }
             control_key_handled = gameplay.paused
@@ -11214,7 +11529,8 @@ int main(int argc, char **argv)
                                     current_logical_w, current_logical_h);
                 war_controls_update(&gameplay.controls, &gameplay, &input,
                                     logical_x, logical_y);
-                if (!gameplay.paused || session.sim.coop_mode) {
+                if (!gameplay.paused || session.sim.coop_mode ||
+                    session.sim.lan_mode) {
                     if (net_ready && !session.packets.lockstep_enabled) {
                         war_packet_enqueue_idle(&session.packets,
                                                 war_sim_sync_id(&session.sim));
@@ -11351,7 +11667,7 @@ int main(int argc, char **argv)
                    (session.sim.coop_mode || session.sim.lan_mode ||
                     session.net_play_flag) &&
                    is_game_dialog_ui_state(ui_state)) {
-            if (session.sim.coop_mode) {
+            if (session.sim.coop_mode || session.sim.lan_mode) {
                 gameplay.paused = session.sim.paused ? 1 : 0;
             }
             if (net_ready && !session.packets.lockstep_enabled) {
@@ -11362,6 +11678,14 @@ int main(int argc, char **argv)
                      war, war_size, &ui_state);
             if (!mp_xfer.active && session_active) {
                 advance_session_frame(&session);
+                if (session.sim.coop_mode && ui_state == UI_STATE_COOP_ROLES &&
+                    session.sim.local_seat != 0 &&
+                    memcmp(coop_unit_roles, session.sim.coop_unit_roles,
+                           WAR_COOP_ROLE_COUNT) != 0) {
+                    memcpy(coop_unit_roles, session.sim.coop_unit_roles,
+                           WAR_COOP_ROLE_COUNT);
+                    rebuild_coop_roles_dialog();
+                }
                 if (handle_campaign_result(&session, &session_active, frame) &&
                     !campaign_auto_limit()) {
                     if (session.net_play_flag || session.sim.lan_mode ||
@@ -11382,6 +11706,14 @@ int main(int argc, char **argv)
                                          &ui_state);
                     }
                 }
+            }
+            if (session_active && is_gameplay_ui_state(ui_state)) {
+                render_gameplay_synced(window, &renderer, &gameplay, ui_state,
+                                       &session, session_active);
+                option_present(renderer);
+                SDL_Delay(16);
+                frame++;
+                continue;
             }
         }
         if (current->count && focus >= current->count) {
@@ -11757,6 +12089,16 @@ int main(int argc, char **argv)
                 rebuild_misc_dialog();
                 ui_state = UI_STATE_OPTIONS_MISC;
             } else if (ui_state == UI_STATE_OPTIONS &&
+                       code == OPTION_COOP_ROLES_CODE) {
+                if (session_active && session.sim.coop_mode &&
+                    session.sim.local_seat != 0) {
+                    memcpy(coop_unit_roles, session.sim.coop_unit_roles,
+                           WAR_COOP_ROLE_COUNT);
+                }
+                coop_roles_return_state = UI_STATE_OPTIONS;
+                rebuild_coop_roles_dialog();
+                ui_state = UI_STATE_COOP_ROLES;
+            } else if (ui_state == UI_STATE_OPTIONS &&
                        code == OPTION_BACK_CODE) {
                 ui_state = options_return_state;
             } else if (ui_state == UI_STATE_OPTIONS_GRAPHICS &&
@@ -12004,6 +12346,65 @@ int main(int argc, char **argv)
                 rebuild_keys_dialog();
                 fprintf(stderr, "keybindings: capture slot=%d (%s)\n", slot,
                         option_key_rows[slot]);
+            } else if (ui_state == UI_STATE_COOP_ROLES &&
+                       code == OPTION_BACK_CODE) {
+                ui_state = coop_roles_return_state;
+                if (ui_state == UI_STATE_LOBBY) {
+                    build_coop_lobby_dialog(&lobby, &lobby_ready);
+                }
+            } else if (ui_state == UI_STATE_COOP_ROLES &&
+                       ((code >= OPTION_COOP_ROLE_BASE &&
+                         code < OPTION_COOP_ROLE_BASE + WAR_COOP_ROLE_COUNT) ||
+                        code == OPTION_COOP_ROLE_RESET)) {
+                int can_edit = session_active
+                                   ? (session.sim.coop_mode &&
+                                      session.sim.local_seat == 0)
+                                   : (coop_role == COOP_ROLE_HOST);
+
+                if (can_edit) {
+                    if (code == OPTION_COOP_ROLE_RESET) {
+                        memset(coop_unit_roles, 0, sizeof(coop_unit_roles));
+                    } else {
+                        int role_idx = (int)(code - OPTION_COOP_ROLE_BASE);
+
+                        coop_unit_roles[role_idx] =
+                            (uint8_t)((coop_unit_roles[role_idx] + 1u) % 3u);
+                    }
+                    if (session_active && session.sim.coop_mode) {
+                        if (session.packets.lockstep_enabled) {
+                            int16_t rx = (int16_t)(
+                                (coop_unit_roles[0] & 3u) |
+                                ((coop_unit_roles[1] & 3u) << 2) |
+                                ((coop_unit_roles[2] & 3u) << 4) |
+                                ((coop_unit_roles[3] & 3u) << 6));
+                            int16_t ry = (int16_t)(coop_unit_roles[4] & 3u);
+
+                            war_packet_enqueue_order(&session.packets, rx, ry, 0,
+                                                     WAR_ORDER_COOP_ROLES);
+                        } else {
+                            war_sim_set_coop_roles(&session.sim,
+                                                   coop_unit_roles);
+                        }
+                    } else if (coop_hosting && coop_peer_connected) {
+                        coop_lobby_state.p1_ready = 0;
+                        coop_lobby_state.p2_ready = 0;
+                        coop_cancel_countdown(&net, net_ready, 1);
+                        mp_send_sys_chat(&net, net_ready, &coop_lobby_state,
+                                         COOP_NET_PKT_CHAT,
+                                         "HOST UPDATED UNIT ROLES");
+                        coop_send_control_pkt(
+                            &net, net_ready, COOP_NET_PKT_WELCOME,
+                            (uint8_t)(coop_race & 1u), (uint8_t)coop_mission,
+                            (uint16_t)coop_scenario_id(coop_race, coop_mission),
+                            coop_seed, coop_difficulty, (uint8_t)option_speed,
+                            coop_match_id);
+                    }
+                    rebuild_coop_roles_dialog();
+                    fprintf(stderr, "coop roles: %u,%u,%u,%u,%u\n",
+                            coop_unit_roles[0], coop_unit_roles[1],
+                            coop_unit_roles[2], coop_unit_roles[3],
+                            coop_unit_roles[4]);
+                }
             } else if (ui_state == UI_STATE_GAME_MENU &&
                        code == GAME_MENU_CODE_SAVE) {
                 game_save_return_state = UI_STATE_GAME_MENU;
@@ -12821,6 +13222,12 @@ int main(int argc, char **argv)
                     rebuild_gameplay_options_dialog();
                     ui_state = UI_STATE_OPTIONS_GAMEPLAY;
                 }
+            } else if (ui_state == UI_STATE_LOBBY &&
+                       code == COOP_CODE_ROLES) {
+                options_return_state = UI_STATE_LOBBY;
+                coop_roles_return_state = UI_STATE_LOBBY;
+                build_coop_roles_dialog();
+                ui_state = UI_STATE_COOP_ROLES;
             } else if (ui_state == UI_STATE_LOBBY &&
                        (code == COOP_CODE_RACE_PREV ||
                         code == COOP_CODE_RACE_NEXT)) {

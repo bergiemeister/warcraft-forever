@@ -13,6 +13,8 @@
 typedef struct {
     uint16_t tiles[WAR_MAP_TILES];
     uint16_t flags[WAR_MAP_TILES];
+    uint16_t orig_tiles[WAR_MAP_TILES];
+    uint16_t orig_flags[WAR_MAP_TILES];
     unsigned char *quads;
     size_t quads_size;
     unsigned char *pixels;
@@ -59,6 +61,7 @@ void war_terrain_chop_tree(WarTerrain *terrain, int tx, int ty);
 void war_terrain_place_road(WarTerrain *terrain, int tx, int ty);
 void war_terrain_place_wall(WarTerrain *terrain, int tx, int ty);
 int war_terrain_damage_wall(WarTerrain *terrain, int tx, int ty, int dmg);
+int war_terrain_remove_road_or_wall(WarTerrain *terrain, int tx, int ty);
 void war_terrain_render(SDL_Renderer *renderer, const WarTerrain *terrain,
                         int scroll_x, int scroll_y);
 void war_terrain_render_px(SDL_Renderer *renderer, const WarTerrain *terrain,

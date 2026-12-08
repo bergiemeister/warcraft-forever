@@ -440,17 +440,12 @@ static void midi_apply_channel_volumes(void)
         return;
     }
     for (ch = 0; ch < MIDI_CHANNELS; ch++) {
-        uint8_t scaled = (uint8_t)((int)midi_ch[ch].volume *
-                                   music_volume_pct / 100);
+        uint8_t scaled = (uint8_t)(((int)midi_ch[ch].volume *
+                                    music_volume_pct + 50) / 100);
         if (scaled > 127) {
             scaled = 127;
         }
         midi_send_short((uint8_t)(0xb0u | ch), 7, scaled);
-    }
-    {
-        DWORD v16 = (DWORD)(0xffffu * (unsigned)music_volume_pct / 100u);
-
-        midiOutSetVolume(midi_out, (v16 << 16) | v16);
     }
 }
 
@@ -563,11 +558,18 @@ static void midi_step_tick(void)
                 uint8_t vel = evnt_ptr[evnt_pos++];
                 uint32_t dur = read_vlq(evnt_ptr, evnt_size, &evnt_pos);
 
-                if (vel == 0) {
+                if (vel == 0 || music_volume_pct <= 0) {
                     midi_note_ticks[mch][note] = 0;
                     midi_send_short((uint8_t)(0x80u | mch), note, 0);
                 } else {
-                    midi_send_short((uint8_t)(0x90u | mch), note, vel);
+                    int svel = ((int)vel * music_volume_pct + 50) / 100;
+
+                    if (svel < 1) {
+                        svel = 1;
+                    } else if (svel > 127) {
+                        svel = 127;
+                    }
+                    midi_send_short((uint8_t)(0x90u | mch), note, (uint8_t)svel);
                     midi_note_ticks[mch][note] =
                         dur > 0 ? (int32_t)dur : -1;
                 }
@@ -579,7 +581,17 @@ static void midi_step_tick(void)
                     uint8_t scaled;
 
                     midi_ch[mch].volume = val;
-                    scaled = (uint8_t)((int)val * music_volume_pct / 100);
+                    scaled = (uint8_t)(((int)val * music_volume_pct + 50) / 100);
+                    if (scaled > 127) {
+                        scaled = 127;
+                    }
+                    midi_send_short((uint8_t)(0xb0u | mch), 7, scaled);
+                } else if (cc == 121) {
+                    uint8_t scaled;
+
+                    midi_send_short((uint8_t)(0xb0u | mch), cc, val);
+                    scaled = (uint8_t)(((int)midi_ch[mch].volume *
+                                        music_volume_pct + 50) / 100);
                     if (scaled > 127) {
                         scaled = 127;
                     }
@@ -1061,6 +1073,9 @@ void war_music_set_volume(int volume_pct)
     music_volume_pct = volume_pct;
 #ifdef _WIN32
     if (midi_out) {
+        if (music_volume_pct <= 0) {
+            midi_all_notes_off();
+        }
         midi_apply_channel_volumes();
     }
     if (midi_mutex) {

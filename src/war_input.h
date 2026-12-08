@@ -18,6 +18,7 @@ typedef struct {
     int debug_key;
     int help_key;
     int score_page_key;
+    int speed_delta;
     int scroll_dx;
     int scroll_dy;
     int wheel_dy;

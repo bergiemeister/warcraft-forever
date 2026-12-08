@@ -14,6 +14,7 @@
 #endif
 
 #define SLOT_FILE_SIZE (0x2cu + WAR_SLOT_IMAGE_SIZE)
+#define SLOT_FILE_SIZE_LEGACY (0x2cu + WAR_SLOT_IMAGE_SIZE_LEGACY)
 #define SLOT_WRAPPER_OFF 0x56au
 #define SLOT_SCENARIO_OFF 0x57eu
 #define SLOT_STATE_OFF 0x1136u
@@ -22,7 +23,8 @@
 #define SLOT_OBJECT_MAP_OFF 0x5336u
 #define SLOT_FOG_OFF 0x9336u
 #define SLOT_UNITS_OFF 0xb336u
-#define SLOT_OBJECTS_OFF 0xfb16u
+#define SLOT_OBJECTS_OFF 0x1b336u
+#define SLOT_OBJECTS_OFF_LEGACY 0xfb16u
 
 static const unsigned char slot_magic[8] = {
     'W', 'N', 'A', 'T', 'S', 'L', 'O', 'T'
@@ -66,10 +68,12 @@ static uint32_t slot_checksum(const unsigned char *image, size_t size)
     return sum;
 }
 
-static int read_slot_file(const char *path, unsigned char *buf)
+static int read_slot_file(const char *path, unsigned char *buf,
+                          size_t *out_image_size)
 {
     FILE *fp;
     long size;
+    size_t read_sz;
 
     if (!path || !buf) {
         return 0;
@@ -83,11 +87,25 @@ static int read_slot_file(const char *path, unsigned char *buf)
         return 0;
     }
     size = ftell(fp);
-    if (size < (long)SLOT_FILE_SIZE || fseek(fp, 0, SEEK_SET) != 0) {
+    if (fseek(fp, 0, SEEK_SET) != 0) {
         fclose(fp);
         return 0;
     }
-    if (fread(buf, 1, SLOT_FILE_SIZE, fp) != SLOT_FILE_SIZE) {
+    if (size >= (long)SLOT_FILE_SIZE) {
+        read_sz = SLOT_FILE_SIZE;
+        if (out_image_size) {
+            *out_image_size = WAR_SLOT_IMAGE_SIZE;
+        }
+    } else if (size >= (long)SLOT_FILE_SIZE_LEGACY) {
+        read_sz = SLOT_FILE_SIZE_LEGACY;
+        if (out_image_size) {
+            *out_image_size = WAR_SLOT_IMAGE_SIZE_LEGACY;
+        }
+    } else {
+        fclose(fp);
+        return 0;
+    }
+    if (fread(buf, 1, read_sz, fp) != read_sz) {
         fclose(fp);
         return 0;
     }
@@ -176,6 +194,9 @@ int war_slot_write(const WarSession *session, const char *path, const char *name
     payload = war_save_serialize(session, image + SLOT_UNITS_OFF,
                                  (size_t)(SLOT_OBJECTS_OFF - SLOT_UNITS_OFF));
     if (!payload) {
+        fprintf(stderr, "war_slot_write: serialize overflow units=%d cap=%u\n",
+                session->sim.count,
+                (unsigned)(SLOT_OBJECTS_OFF - SLOT_UNITS_OFF));
         free(file);
         return 0;
     }
@@ -222,6 +243,8 @@ int war_slot_load(WarSession *session, const unsigned char *war, size_t war_size
 {
     unsigned char *file;
     unsigned char *image;
+    size_t img_size = WAR_SLOT_IMAGE_SIZE;
+    size_t max_payload;
     uint32_t payload;
     int ok;
 
@@ -232,13 +255,16 @@ int war_slot_load(WarSession *session, const unsigned char *war, size_t war_size
     if (!file) {
         return 0;
     }
-    if (!read_slot_file(path, file) ||
+    if (!read_slot_file(path, file, &img_size) ||
         memcmp(file + 0x28, "War1", 4) != 0) {
         free(file);
         return 0;
     }
     image = file + 0x2c;
-    if (rd32(file + 0x20) != slot_checksum(image, WAR_SLOT_IMAGE_SIZE) ||
+    max_payload = (img_size == WAR_SLOT_IMAGE_SIZE_LEGACY)
+                      ? (size_t)(SLOT_OBJECTS_OFF_LEGACY - SLOT_UNITS_OFF)
+                      : (size_t)(SLOT_OBJECTS_OFF - SLOT_UNITS_OFF);
+    if (rd32(file + 0x20) != slot_checksum(image, img_size) ||
         rd16(image) != 0x43 ||
         memcmp(image + SLOT_WRAPPER_OFF, slot_magic, sizeof(slot_magic)) != 0 ||
         rd32(image + SLOT_WRAPPER_OFF + 8) != 1) {
@@ -246,7 +272,7 @@ int war_slot_load(WarSession *session, const unsigned char *war, size_t war_size
         return 0;
     }
     payload = rd32(image + SLOT_WRAPPER_OFF + 12);
-    if (payload > (uint32_t)(SLOT_OBJECTS_OFF - SLOT_UNITS_OFF)) {
+    if (payload > (uint32_t)max_payload) {
         free(file);
         return 0;
     }
@@ -307,6 +333,7 @@ int war_slot_probe(const char *path, char *name, size_t cap)
 {
     unsigned char *file;
     unsigned char *image;
+    size_t img_size = WAR_SLOT_IMAGE_SIZE;
     int ok = 0;
 
     if (!path || !name || cap == 0) {
@@ -316,12 +343,12 @@ int war_slot_probe(const char *path, char *name, size_t cap)
     if (!file) {
         return 0;
     }
-    if (read_slot_file(path, file) &&
+    if (read_slot_file(path, file, &img_size) &&
         memcmp(file + 0x28, "War1", 4) == 0) {
         image = file + 0x2c;
         if (rd16(image) == 0x43 &&
             memcmp(image + SLOT_WRAPPER_OFF, slot_magic, sizeof(slot_magic)) == 0 &&
-            rd32(file + 0x20) == slot_checksum(image, WAR_SLOT_IMAGE_SIZE)) {
+            rd32(file + 0x20) == slot_checksum(image, img_size)) {
             memset(name, 0, cap);
             strncpy(name, (const char *)file, cap - 1);
             ok = 1;

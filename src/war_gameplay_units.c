@@ -54,8 +54,12 @@ int war_gameplay_is_controllable(const WarSession *session,
     if (!session) {
         return unit->owner == 0;
     }
-    if (session->sim.lan_mode || session->sim.coop_mode) {
+    if (session->sim.lan_mode) {
         return unit->owner == session->fog_owner;
+    }
+    if (session->sim.coop_mode) {
+        return war_sim_coop_seat_can_control(&session->sim,
+                                             session->sim.local_seat, unit);
     }
     return war_gameplay_is_friendly(session, unit);
 }
@@ -643,8 +647,70 @@ void war_gameplay_units_render_place_box_scaled(SDL_Renderer *renderer,
     SDL_Rect view;
     int valid = 0;
 
-    if (!renderer || !gameplay || !gameplay->session || scale < 1 ||
-        !place_box_rect_scaled(gameplay, origin_x, origin_y, scale, 1, &rect,
+    if (!renderer || !gameplay || !gameplay->session || scale < 1) {
+        return;
+    }
+    if (gameplay->controls.line_drag_active &&
+        (gameplay->controls.target_kind == WAR_COMMAND_ROAD ||
+         gameplay->controls.target_kind == WAR_COMMAND_WALL)) {
+        const WarSession *session = gameplay->session;
+        int is_wall = gameplay->controls.target_kind == WAR_COMMAND_WALL;
+        uint8_t btype = is_wall ? WAR_SIM_WALL_TYPE : WAR_SIM_ROAD_TYPE;
+        int16_t lx[128];
+        int16_t ly[128];
+        int ntiles = war_sim_road_line_tiles(
+            gameplay->controls.line_start_x, gameplay->controls.line_start_y,
+            gameplay->controls.line_end_x, gameplay->controls.line_end_y,
+            lx, ly);
+        int vpx = war_session_view_px_x(session);
+        int vpy = war_session_view_px_y(session);
+        uint8_t owner = session->sim.selected_count > 0
+                            ? session->sim.units[session->sim.selected[0]].owner
+                            : session->fog_owner;
+        uint32_t budget = war_sim_player_gold(&session->sim, owner);
+        uint32_t tile_cost = war_sim_gold_cost(btype);
+        int k;
+
+        view.x = origin_x;
+        view.y = origin_y;
+        view.w = war_session_world_view_w(session) * scale;
+        view.h = war_session_world_view_h(session) * scale;
+        SDL_RenderSetClipRect(renderer, &view);
+        for (k = 0; k < ntiles; k++) {
+            int already_built =
+                session->terrain_ready &&
+                (is_wall
+                     ? ((session->terrain.flags[ly[k] * WAR_MAP_SIZE + lx[k]] &
+                         0x000cu) == 0x000cu)
+                     : ((session->terrain.flags[ly[k] * WAR_MAP_SIZE + lx[k]] &
+                         0x0003u) != 0));
+            int tile_ok =
+                !already_built &&
+                war_controls_build_placement_valid(
+                    &gameplay->controls, session, btype, lx[k], ly[k]) &&
+                budget >= tile_cost;
+            SDL_Rect tr;
+
+            if (tile_ok) {
+                budget -= tile_cost;
+            }
+            tr.x = origin_x + (lx[k] * 16 - vpx) * scale;
+            tr.y = origin_y + (ly[k] * 16 - vpy) * scale;
+            tr.w = 16 * scale;
+            tr.h = 16 * scale;
+            SDL_SetRenderDrawColor(renderer, tile_ok ? 0 : 255,
+                                   tile_ok ? 255 : 48, tile_ok ? 0 : 48, 255);
+            SDL_RenderDrawRect(renderer, &tr);
+            if (tr.w > 2 && tr.h > 2) {
+                SDL_Rect inner = {tr.x + 1, tr.y + 1, tr.w - 2, tr.h - 2};
+
+                SDL_RenderDrawRect(renderer, &inner);
+            }
+        }
+        SDL_RenderSetClipRect(renderer, NULL);
+        return;
+    }
+    if (!place_box_rect_scaled(gameplay, origin_x, origin_y, scale, 1, &rect,
                                &valid)) {
         return;
     }
@@ -1022,6 +1088,70 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
             mark.h = 6 * scale;
             SDL_RenderDrawRect(renderer, &mark);
             SDL_RenderDrawLine(renderer, rx, ry - 6 * scale, rx, ry + 3 * scale);
+        }
+    }
+    {
+        uint32_t now = SDL_GetTicks();
+
+        for (i = 0; i < WAR_GAMEPLAY_MAX_PINGS; i++) {
+            const WarMapPing *pg = &gameplay->pings[i];
+            uint32_t age;
+            uint32_t phase;
+            int px;
+            int py;
+            int rad;
+            Uint8 pr;
+            Uint8 pg_c;
+            Uint8 pb;
+            const char *pname;
+            SDL_Rect box;
+
+            if (!pg->active) {
+                continue;
+            }
+            age = now - pg->start_ms;
+            if (age >= WAR_GAMEPLAY_PING_DURATION_MS) {
+                continue;
+            }
+            px = origin_x + (pg->tx * 16 + 8 - war_session_view_px_x(session)) *
+                                scale;
+            py = origin_y + (pg->ty * 16 + 8 - war_session_view_px_y(session)) *
+                                scale;
+            if (pg->seat == 1) {
+                pr = WAR_GAMEPLAY_P2_SELECT_R;
+                pg_c = WAR_GAMEPLAY_P2_SELECT_G;
+                pb = WAR_GAMEPLAY_P2_SELECT_B;
+            } else if (pg->seat == 0) {
+                pr = WAR_GAMEPLAY_SELECT_R;
+                pg_c = WAR_GAMEPLAY_SELECT_G;
+                pb = WAR_GAMEPLAY_SELECT_B;
+            } else {
+                pr = 252;
+                pg_c = 220;
+                pb = 48;
+            }
+            phase = age % 800u;
+            rad = (4 + (int)(phase * 18u / 800u)) * scale;
+            SDL_SetRenderDrawColor(renderer, pr, pg_c, pb, 255);
+            SDL_RenderDrawLine(renderer, px, py - rad, px + rad, py);
+            SDL_RenderDrawLine(renderer, px + rad, py, px, py + rad);
+            SDL_RenderDrawLine(renderer, px, py + rad, px - rad, py);
+            SDL_RenderDrawLine(renderer, px - rad, py, px, py - rad);
+            box.x = px - 3 * scale;
+            box.y = py - 3 * scale;
+            box.w = 6 * scale;
+            box.h = 6 * scale;
+            SDL_RenderDrawRect(renderer, &box);
+            pname = (pg->seat < 4 && session->player_names[pg->seat][0])
+                        ? session->player_names[pg->seat]
+                        : (pg->seat == 1 ? "P2" : "P1");
+            if (pname && pname[0] && scale >= 2) {
+                int tw = war_font_score_text_width(pname, 1);
+
+                war_draw_score_text_ui(renderer, pname, px - tw / 2,
+                                       py - 12 * scale, 1, session->palette,
+                                       1);
+            }
         }
     }
     SDL_RenderSetClipRect(renderer, NULL);

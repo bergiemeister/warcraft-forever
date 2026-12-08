@@ -1,8 +1,18 @@
-# Warcraft: Orcs & Humans — Warcraft - Forever (v0.3.2)
+# Warcraft Orc & Humans Forever (v0.3.3)
 
 Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1.22h) with Online & LAN 2-player Campaign Co-op, Online & LAN Skirmish, a lightweight Docker/C11 UDP Relay Server (`Server/`), synchronized UDP Save/Load, Vulkan presentation (`OFF` / `INTEGER` / `SHARP`), optional 16:9 ingame widescreen & 2x zoom (`GRAPHICS: NEW`), and optional modern RTS gameplay enhancements (`GAMEPLAY: NEW`).
 
 **No copyrighted game assets are included in this repository.** You must supply `DATA\` and `DRIVERS\` from your own legal copy of *Warcraft: Orcs & Humans* (DOS CD v1.22h, with patched `DATA.WAR` for the 5-button Multiplayer main menu).
+
+## Features in v0.3.3
+
+- **Army Control, Pathfinding, Economy & QoL (`v0.3.3`):**
+  - **40-Unit Selection & `8x5` Group Roster:** Raised max selection limit in `GAMEPLAY: NEW` to `40` (`WAR_SIM_MAX_SELECTED = 40`), with `0.5`-tile overlap (`8 px` half-tile spacing), `50+`-unit performance optimization (`tick_mobile_idx`, `tick_penalty`, 8-tick `path_ttl` cache), and idle ally yield-and-return when pulling an inner unit out of a group.
+  - **3 Group Formations Submenu (`FRM` / `F` -> `LINE [1]`, `BOX [2]`, `SPREAD [3]`):** Compact command-panel submenu (`0x39`) with Line, protected-ranged Box, and anti-splash Spread formations persisted via `FORM` save chunk.
+  - **Worker Road Preference & `1.6x` Road Speed:** Workers strongly prefer paved roads (`6`/`8` vs `15`/`21` off-road) and move at `1.6x` speed on roads (`10` vs `16` ticks/tile), with `war_sim_mine_worker_stats()` reflecting the exact road/off-road travel time for optimal mine saturation.
+  - **Line-Drag Road & Wall Building, Direct Demolish Bomb & Auto-Explore:** Drag LMB lines for Roads & Walls (clearing own units off build tiles), custom Bomb pixel-art icon on `WAR_COMMAND_DEMOLISH` (works directly on selected buildings or `Delete`), `E` Auto-Explore, clickable Idle Worker indicator + `TAB`, `CTRL + LMB` Team Ping (`MP_NET_PKT_PING`), `()` upgrade effect tooltips (`661` localization entries), and Cleric auto-heal without AI (`>= 3` mana).
+  - **Co-op Permissions, Match Epoch & SP Speed Hotkeys:** In-lobby & in-game **Co-op Unit Permissions** (`UI_STATE_COOP_ROLES` for `WORKERS`/`MELEE`/`RANGED`/`CASTERS`/`BUILDINGS`), Co-op `match_epoch` restart desync protection, compact `152x136` in-game Quit dialog, and Singleplayer `Num +` / `Num -` speed control.
+  - **Audio, MIDI & Save Stability:** Decoupled Windows MIDI volume from waveOut SFX, bounded SFX mixer (`<= 4` active channels, `~72 ms` dedup, `1/sqrt(n)` multi-channel normalization so large battles obey `Master x Sounds` without clipping), and expanded `.sav` slot unit payload to `64 KB` (`0x1c20eu`, backwards-compatible with legacy saves) fixing post-victory `SAVE FAILED` in large missions.
 
 ## Features in v0.3.2
 
@@ -41,10 +51,10 @@ Set `OPENCODE_TOOLCHAIN` (or `MINGW_GCC` and `SDL2_DIR`), then run:
 
 ```powershell
 .\build.ps1            # builds build\war-native.exe (with embedded icon)
-.\build.ps1 -Gui       # builds window-only build\Warcraft-Coop-v0.3.2.exe (with embedded icon)
+.\build.ps1 -Gui       # builds window-only build\Warcraft Orc & Humans Forever.exe (with embedded icon)
 .\build-tests.ps1      # runs core unit/integration tests against your DATA\ folder
 ```
 
 ## Running
 
-Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft-Coop-v0.3.2.exe`. Saves and `native-settings.cfg` are written to `saves\`.
+Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft Orc & Humans Forever.exe`. Saves and `native-settings.cfg` are written to `saves\`.

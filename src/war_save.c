@@ -29,6 +29,8 @@
 #define WAR_SAVE_RALY_TAG 0x52414c59u
 #define WAR_SAVE_NAME_TAG 0x4e414d45u
 #define WAR_SAVE_PLGL_TAG 0x504c474cu
+#define WAR_SAVE_ROLE_TAG 0x524f4c45u
+#define WAR_SAVE_FORM_TAG 0x464f524du
 
 static const unsigned char save_magic[8] = {
     'W', 'A', 'R', 'N', 'A', 'T', 'S', '2'
@@ -352,6 +354,28 @@ size_t war_save_serialize(const WarSession *session, unsigned char *buf,
             off = put32(buf, off, session->sim.gold[i]);
         }
         off = put16(buf, off, session->sim.mission_objectives);
+    }
+    if (session->sim.coop_mode && off + 4u + WAR_COOP_ROLE_COUNT <= cap) {
+        off = put32(buf, off, WAR_SAVE_ROLE_TAG);
+        for (i = 0; i < WAR_COOP_ROLE_COUNT; i++) {
+            buf[off++] = session->sim.coop_unit_roles[i];
+        }
+    }
+    {
+        int any_form = 0;
+
+        for (i = 0; i < 4; i++) {
+            if (session->sim.formations[i] != 0) {
+                any_form = 1;
+                break;
+            }
+        }
+        if (any_form && off + 8u <= cap) {
+            off = put32(buf, off, WAR_SAVE_FORM_TAG);
+            for (i = 0; i < 4; i++) {
+                buf[off++] = session->sim.formations[i];
+            }
+        }
     }
     return off;
 }
@@ -744,6 +768,31 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
         off += 2;
     } else {
         session->sim.mission_objectives = session->mission.objectives;
+    }
+    if (off < size && rd32(buf + off) == WAR_SAVE_ROLE_TAG) {
+        uint8_t roles[WAR_COOP_ROLE_COUNT];
+
+        if (off + 4u + WAR_COOP_ROLE_COUNT > size) {
+            war_session_shutdown(session);
+            return 0;
+        }
+        off += 4;
+        for (i = 0; i < WAR_COOP_ROLE_COUNT; i++) {
+            roles[i] = buf[off++];
+        }
+        war_sim_set_coop_roles(&session->sim, roles);
+    }
+    if (off < size && rd32(buf + off) == WAR_SAVE_FORM_TAG) {
+        if (off + 8u > size) {
+            war_session_shutdown(session);
+            return 0;
+        }
+        off += 4;
+        for (i = 0; i < 4; i++) {
+            uint8_t f = buf[off++];
+
+            session->sim.formations[i] = f < WAR_FORMATION_COUNT ? f : 0u;
+        }
     }
     if (off != size) {
         war_session_shutdown(session);

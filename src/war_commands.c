@@ -65,7 +65,7 @@ static const WarCommandCard human_build_basic = {
     {BTN(0x0e, 'F', WAR_COMMAND_BUILD, 0x20),
      BTN(0x16, 'L', WAR_COMMAND_BUILD, 0x2a),
      BTN(0x10, 'B', WAR_COMMAND_BUILD, 0x22),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0),
      BTN(0, 0, WAR_COMMAND_NONE, 0),
      BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
 };
@@ -75,7 +75,7 @@ static const WarCommandCard orc_build_basic = {
     {BTN(0x0f, 'F', WAR_COMMAND_BUILD, 0x21),
      BTN(0x17, 'L', WAR_COMMAND_BUILD, 0x2b),
      BTN(0x11, 'B', WAR_COMMAND_BUILD, 0x23),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0),
      BTN(0, 0, WAR_COMMAND_NONE, 0),
      BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
 };
@@ -327,21 +327,148 @@ static const WarCommandCard orc_barracks_new = {
 };
 
 static const WarCommandCard human_town_hall_new = {
-    5,
+    6,
     {BTN(0x04, 'T', WAR_COMMAND_TRAIN, 2),
      BTN(0x2a, 'R', WAR_COMMAND_ROAD, 0x34),
      BTN(0x29, 'W', WAR_COMMAND_WALL, 0x35),
      BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0),
-     BTN(0x21, 'Y', WAR_COMMAND_RALLY, 0)}
+     BTN(0x21, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0)}
 };
 
 static const WarCommandCard orc_town_hall_new = {
-    5,
+    6,
     {BTN(0x05, 'T', WAR_COMMAND_TRAIN, 3),
      BTN(0x2a, 'R', WAR_COMMAND_ROAD, 0x34),
      BTN(0x29, 'W', WAR_COMMAND_WALL, 0x35),
      BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0),
-     BTN(0x22, 'Y', WAR_COMMAND_RALLY, 0)}
+     BTN(0x22, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0)}
+};
+
+static const WarCommandCard human_combat_new = {
+    5,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x3f, 'A', WAR_COMMAND_ATTACK, 0),
+     BTN(0x56, 'E', WAR_COMMAND_EXPLORE, 0),
+     BTN(0x21, 'F', WAR_COMMAND_FORM_MENU, 0x39)}
+};
+
+static const WarCommandCard orc_combat_new = {
+    5,
+    {BTN(0x22, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x42, 'A', WAR_COMMAND_ATTACK, 0),
+     BTN(0x5a, 'E', WAR_COMMAND_EXPLORE, 0),
+     BTN(0x22, 'F', WAR_COMMAND_FORM_MENU, 0x39)}
+};
+
+static const WarCommandCard human_archer_new = {
+    5,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x47, 'A', WAR_COMMAND_ATTACK, 0),
+     BTN(0x56, 'E', WAR_COMMAND_EXPLORE, 0),
+     BTN(0x21, 'F', WAR_COMMAND_FORM_MENU, 0x39)}
+};
+
+static const WarCommandCard orc_spearman_new = {
+    5,
+    {BTN(0x22, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x4a, 'A', WAR_COMMAND_ATTACK, 0),
+     BTN(0x5a, 'E', WAR_COMMAND_EXPLORE, 0),
+     BTN(0x22, 'F', WAR_COMMAND_FORM_MENU, 0x39)}
+};
+
+static const WarCommandCard noble_new = {
+    5,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x56, 'E', WAR_COMMAND_EXPLORE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x21, 'F', WAR_COMMAND_FORM_MENU, 0x39)}
+};
+
+static const WarCommandCard formation_submenu = {
+    6,
+    {BTN(0x21, '1', WAR_COMMAND_FORMATION, WAR_FORMATION_LINE),
+     BTN(0x21, '2', WAR_COMMAND_FORMATION, WAR_FORMATION_BOX),
+     BTN(0x21, '3', WAR_COMMAND_FORMATION, WAR_FORMATION_SPREAD),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard cancel_only_new = {
+    6,
+    {BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_lumber_mill_new = {
+    6,
+    {BTN(0x48, 'U', WAR_COMMAND_RESEARCH, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_lumber_mill_new = {
+    6,
+    {BTN(0x4b, 'U', WAR_COMMAND_RESEARCH, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_stable_new = {
+    6,
+    {BTN(0x4d, 'B', WAR_COMMAND_RESEARCH, 2),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_kennel_new = {
+    6,
+    {BTN(0x45, 'B', WAR_COMMAND_RESEARCH, 2),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_blacksmith_new = {
+    6,
+    {BTN(0x40, 'W', WAR_COMMAND_RESEARCH, 1),
+     BTN(0x50, 'H', WAR_COMMAND_RESEARCH, 9),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_blacksmith_new = {
+    6,
+    {BTN(0x43, 'A', WAR_COMMAND_RESEARCH, 1),
+     BTN(0x53, 'S', WAR_COMMAND_RESEARCH, 9),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'D', WAR_COMMAND_DEMOLISH, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
 };
 
 static const WarCommandCard human_church_new = {
@@ -390,7 +517,9 @@ const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
                                            int building, int race,
                                            int gameplay_new)
 {
-    const WarCommandCard *combat = race ? &orc_combat : &human_combat;
+    const WarCommandCard *combat =
+        gameplay_new ? (race ? &orc_combat_new : &human_combat_new)
+                     : (race ? &orc_combat : &human_combat);
 
     (void)owner;
     (void)building;
@@ -403,6 +532,8 @@ const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
             return &orc_build_basic;
         case 0x38:
             return &orc_build_advanced;
+        case 0x39:
+            return &formation_submenu;
         default:
             break;
     }
@@ -412,9 +543,9 @@ const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
             case 0x03:
                 return race ? &orc_worker : &human_worker;
             case 0x08:
-                return &human_archer;
+                return gameplay_new ? &human_archer_new : &human_archer;
             case 0x09:
-                return &orc_spearman;
+                return gameplay_new ? &orc_spearman_new : &orc_spearman;
             case 0x0a:
                 return &conjurer;
             case 0x0b:
@@ -431,7 +562,7 @@ const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
                 return &no_commands;
             case 0x11:
             case 0x12:
-                return &noble;
+                return gameplay_new ? &noble_new : &noble;
             default:
                 return combat;
         }
@@ -439,7 +570,7 @@ const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
     switch (type) {
         case 0x20:
         case 0x21:
-            return &cancel_only;
+            return gameplay_new ? &cancel_only_new : &cancel_only;
         case 0x22:
             return gameplay_new ? &human_barracks_new : &human_barracks;
         case 0x23:
@@ -459,17 +590,17 @@ const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
         case 0x31:
             return gameplay_new ? &orc_town_hall_new : &orc_town_hall;
         case 0x2a:
-            return &human_lumber_mill;
+            return gameplay_new ? &human_lumber_mill_new : &human_lumber_mill;
         case 0x2b:
-            return &orc_lumber_mill;
+            return gameplay_new ? &orc_lumber_mill_new : &orc_lumber_mill;
         case 0x2c:
-            return &human_stable;
+            return gameplay_new ? &human_stable_new : &human_stable;
         case 0x2d:
-            return &orc_kennel;
+            return gameplay_new ? &orc_kennel_new : &orc_kennel;
         case 0x2e:
-            return &human_blacksmith;
+            return gameplay_new ? &human_blacksmith_new : &human_blacksmith;
         case 0x2f:
-            return &orc_blacksmith;
+            return gameplay_new ? &orc_blacksmith_new : &orc_blacksmith;
         default:
             return &no_commands;
     }
@@ -519,6 +650,14 @@ const char *war_command_label(uint8_t kind)
             return war_loc_get("cmd.short.wall", "WALL");
         case WAR_COMMAND_RALLY:
             return war_loc_get("cmd.short.rally", "RALLY");
+        case WAR_COMMAND_EXPLORE:
+            return war_loc_get("cmd.short.explore", "EXPL");
+        case WAR_COMMAND_DEMOLISH:
+            return war_loc_get("cmd.short.demolish", "DEMO");
+        case WAR_COMMAND_FORM_MENU:
+            return war_loc_get("cmd.short.form_menu", "FORM");
+        case WAR_COMMAND_FORMATION:
+            return war_loc_get("cmd.short.formation", "FORM");
         default:
             return "NONE";
     }
@@ -557,6 +696,14 @@ const char *war_command_label_text(uint8_t kind)
             return war_loc_get("cmd.label.wall", "@1w@2all");
         case WAR_COMMAND_RALLY:
             return war_loc_get("cmd.label.rally", "rall@1y@2");
+        case WAR_COMMAND_EXPLORE:
+            return war_loc_get("cmd.label.explore", "@1e@2xplore");
+        case WAR_COMMAND_DEMOLISH:
+            return war_loc_get("cmd.label.demolish", "@1d@2emolish");
+        case WAR_COMMAND_FORM_MENU:
+            return war_loc_get("cmd.label.form_menu", "@1f@2ormations");
+        case WAR_COMMAND_FORMATION:
+            return war_loc_get("cmd.label.formation", "@1f@2ormation");
         default:
             return "";
     }
@@ -570,18 +717,24 @@ const char *war_command_button_help_text_for(const WarCommandButton *button,
     }
     if (orc && button->kind == WAR_COMMAND_RESEARCH) {
         switch (button->arg) {
+            case 3:
+                return war_loc_get("cmd.help.research.minor_summoning_orc",
+                                   "research @1m@2inor summoning (scorpions)");
             case 4:
                 return war_loc_get("cmd.help.research.cloud_of_poison",
-                                   "research cloud of @1p@2oison");
+                                   "research cloud of @1p@2oison (aoe dot)");
+            case 5:
+                return war_loc_get("cmd.help.research.major_summoning_orc",
+                                   "research m@1a@2jor summoning (daemon)");
             case 6:
                 return war_loc_get("cmd.help.research.raise_dead",
-                                   "research @1r@2aise dead");
+                                   "research @1r@2aise dead (skeletons)");
             case 7:
                 return war_loc_get("cmd.help.research.dark_vision",
-                                   "research @1d@2ark vision");
+                                   "research @1d@2ark vision (reveal map)");
             case 8:
                 return war_loc_get("cmd.help.research.unholy_armor",
-                                   "research @1u@2nholy armor");
+                                   "research @1u@2nholy armor (shield)");
             default:
                 break;
         }
@@ -698,6 +851,24 @@ const char *war_command_button_help_text(const WarCommandButton *button)
             return war_loc_get("cmd.help.wall", "build @1w@2all");
         case WAR_COMMAND_RALLY:
             return war_loc_get("cmd.help.rally", "set rall@1y@2 point");
+        case WAR_COMMAND_EXPLORE:
+            return war_loc_get("cmd.help.explore", "@1e@2xplore map");
+        case WAR_COMMAND_DEMOLISH:
+            return war_loc_get("cmd.help.demolish",
+                               "@1d@2emolish structure/road/wall");
+        case WAR_COMMAND_FORM_MENU:
+            return war_loc_get("cmd.help.form_menu", "@1f@2ormations");
+        case WAR_COMMAND_FORMATION:
+            if (button->arg == WAR_FORMATION_BOX) {
+                return war_loc_get("hud.status.form_box",
+                                   "formation: box (@12@2)");
+            }
+            if (button->arg == WAR_FORMATION_SPREAD) {
+                return war_loc_get("hud.status.form_spread",
+                                   "formation: spread (@13@2)");
+            }
+            return war_loc_get("hud.status.form_line",
+                               "formation: line (@11@2)");
         case WAR_COMMAND_CANCEL:
             return war_loc_get("cmd.help.cancel", "@1ESC@2 - cancel");
         case WAR_COMMAND_SPELL:
@@ -741,34 +912,34 @@ const char *war_command_button_help_text(const WarCommandButton *button)
             switch (button->arg) {
                 case 0:
                     return war_loc_get("cmd.help.research.ranged",
-                                       "@1u@2pgrade ranged strength");
+                                       "@1u@2pgrade ranged (+2 dmg)");
                 case 1:
                     return war_loc_get("cmd.help.research.melee",
-                                       "upgrade melee strength");
+                                       "upgrade melee (+2 dmg)");
                 case 2:
                     return war_loc_get("cmd.help.research.mounts",
-                                       "@1b@2reed faster mounts");
+                                       "@1b@2reed mounts (+speed)");
                 case 3:
                     return war_loc_get("cmd.help.research.minor_summoning",
-                                       "research @1m@2inor summoning");
+                                       "research @1m@2inor summoning (spiders)");
                 case 4:
                     return war_loc_get("cmd.help.research.rain_of_fire",
-                                       "research @1r@2ain of fire");
+                                       "research @1r@2ain of fire (aoe dmg)");
                 case 5:
                     return war_loc_get("cmd.help.research.major_summoning",
-                                       "research m@1a@2jor summoning");
+                                       "research m@1a@2jor summoning (elem.)");
                 case 6:
                     return war_loc_get("cmd.help.research.healing",
-                                       "research @1h@2ealing");
+                                       "research @1h@2ealing (restore hp)");
                 case 7:
                     return war_loc_get("cmd.help.research.far_seeing",
-                                       "research @1f@2ar seeing");
+                                       "research @1f@2ar seeing (reveal map)");
                 case 8:
                     return war_loc_get("cmd.help.research.invisibility",
-                                       "research @1i@2nvisibility");
+                                       "research @1i@2nvisibility (cloak unit)");
                 case 9:
                     return war_loc_get("cmd.help.research.shield",
-                                       "upgrade @1s@2hield strength");
+                                       "upgrade @1s@2hield (+2 armor)");
                 default:
                     return war_loc_get("cmd.help.research.default",
                                        "@1r@2esearch");
@@ -791,6 +962,9 @@ int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
     if (command_menu != 0) {
         if (button->kind == WAR_COMMAND_CANCEL) {
             return 1;
+        }
+        if (button->kind == WAR_COMMAND_FORMATION) {
+            return sim && sim->selected_count > 1;
         }
         if (button->kind == WAR_COMMAND_BUILD) {
             return war_sim_can_build_type(sim, unit->owner, button->arg);
@@ -851,6 +1025,9 @@ int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
     }
     if (button->kind == WAR_COMMAND_SPELL) {
         return war_sim_can_cast_spell(sim, unit, button->arg);
+    }
+    if (button->kind == WAR_COMMAND_FORM_MENU) {
+        return sim && sim->selected_count > 1 && !war_sim_is_building(unit);
     }
     if (button->kind == WAR_COMMAND_CANCEL) {
         return 0;

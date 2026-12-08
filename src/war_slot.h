@@ -6,7 +6,8 @@
 typedef struct WarSession WarSession;
 
 #define WAR_SLOT_COUNT 7
-#define WAR_SLOT_IMAGE_SIZE 0x109eeu
+#define WAR_SLOT_IMAGE_SIZE 0x1c20eu
+#define WAR_SLOT_IMAGE_SIZE_LEGACY 0x109eeu
 
 int war_slot_path(char *out, size_t cap, const char *dir, int slot);
 int war_slot_write(const WarSession *session, const char *path, const char *name);

@@ -4,7 +4,7 @@
     "language": "de",
     "language_name": "Deutsch (Test)",
     "notes": "Vollstaendige deutsche Test-Lokalisierung fuer Warcraft - Forever (ASCII-kompatibel fuer die Original-Bitmap-Fonts 0xd7/0xd8). Leere Felder fallen automatisch auf 'en' zurueck.",
-    "entry_count": 616
+    "entry_count": 661
   },
   "entries": {
     "cmd.short.move": {
@@ -1277,9 +1277,9 @@
     },
     "cmd.help.research.ranged": {
       "category": "command_help",
-      "en": "@1u@2pgrade ranged strength",
-      "translation": "Fernkampf staerken",
-      "max_chars": 30,
+      "en": "@1u@2pgrade ranged (+2 dmg)",
+      "translation": "Fernkampf (+2 Schaden)",
+      "max_chars": 38,
       "hotkey": "U",
       "command": {
         "kind": 23,
@@ -1295,9 +1295,9 @@
     },
     "cmd.help.research.melee": {
       "category": "command_help",
-      "en": "upgrade melee strength",
-      "translation": "Nahkampf staerken",
-      "max_chars": 30,
+      "en": "upgrade melee (+2 dmg)",
+      "translation": "Nahkampf (+2 Schaden)",
+      "max_chars": 38,
       "hotkey": "W",
       "command": {
         "kind": 23,
@@ -1311,9 +1311,9 @@
     },
     "cmd.help.research.mounts": {
       "category": "command_help",
-      "en": "@1b@2reed faster mounts",
-      "translation": "Reittiere zuechten",
-      "max_chars": 30,
+      "en": "@1b@2reed mounts (+speed)",
+      "translation": "Reittiere (+Tempo)",
+      "max_chars": 38,
       "hotkey": "B",
       "command": {
         "kind": 23,
@@ -1329,9 +1329,9 @@
     },
     "cmd.help.research.minor_summoning": {
       "category": "command_help",
-      "en": "research @1m@2inor summoning",
-      "translation": "kl. Beschwoerung",
-      "max_chars": 30,
+      "en": "research @1m@2inor summoning (spiders)",
+      "translation": "Kl. Beschw. (Spinnen)",
+      "max_chars": 42,
       "hotkey": "M",
       "command": {
         "kind": 23,
@@ -1347,9 +1347,9 @@
     },
     "cmd.help.research.rain_of_fire": {
       "category": "command_help",
-      "en": "research @1r@2ain of fire",
-      "translation": "Feue@1r@2regen forschen",
-      "max_chars": 30,
+      "en": "research @1r@2ain of fire (aoe dmg)",
+      "translation": "Feuerregen (Flaeche)",
+      "max_chars": 40,
       "hotkey": "R",
       "command": {
         "kind": 23,
@@ -1365,9 +1365,9 @@
     },
     "cmd.help.research.major_summoning": {
       "category": "command_help",
-      "en": "research m@1a@2jor summoning",
-      "translation": "gr. Beschwoerung",
-      "max_chars": 30,
+      "en": "research m@1a@2jor summoning (elem.)",
+      "translation": "Gr. Beschw. (Elementar)",
+      "max_chars": 42,
       "hotkey": "A",
       "command": {
         "kind": 23,
@@ -1383,9 +1383,9 @@
     },
     "cmd.help.research.healing": {
       "category": "command_help",
-      "en": "research @1h@2ealing",
-      "translation": "@1H@2eilung erforschen",
-      "max_chars": 30,
+      "en": "research @1h@2ealing (restore hp)",
+      "translation": "Heilung (TP heilen)",
+      "max_chars": 38,
       "hotkey": "H",
       "command": {
         "kind": 23,
@@ -1401,9 +1401,9 @@
     },
     "cmd.help.research.far_seeing": {
       "category": "command_help",
-      "en": "research @1f@2ar seeing",
-      "translation": "@1F@2ernsicht erforschen",
-      "max_chars": 30,
+      "en": "research @1f@2ar seeing (reveal map)",
+      "translation": "Weitsicht (Karte aufdecken)",
+      "max_chars": 42,
       "hotkey": "F",
       "command": {
         "kind": 23,
@@ -1419,9 +1419,9 @@
     },
     "cmd.help.research.invisibility": {
       "category": "command_help",
-      "en": "research @1i@2nvisibility",
-      "translation": "Uns@1i@2chtb. erforschen",
-      "max_chars": 30,
+      "en": "research @1i@2nvisibility (cloak unit)",
+      "translation": "Unsichtbarkeit (Tarnen)",
+      "max_chars": 42,
       "hotkey": "I",
       "command": {
         "kind": 23,
@@ -1437,9 +1437,9 @@
     },
     "cmd.help.research.shield": {
       "category": "command_help",
-      "en": "upgrade @1s@2hield strength",
-      "translation": "@1S@2child staerken",
-      "max_chars": 30,
+      "en": "upgrade @1s@2hield (+2 armor)",
+      "translation": "Ruestung (+2 Ruestung)",
+      "max_chars": 38,
       "hotkey": "S",
       "command": {
         "kind": 23,
@@ -1752,9 +1752,9 @@
     },
     "ui.common.cancel": {
       "category": "ui_common",
-      "en": "@1C@2ancel",
-      "translation": "Abbre@1c@2hen",
-      "max_chars": 12,
+      "en": "CANCEL",
+      "translation": "ABBRECHEN",
+      "max_chars": 14,
       "placeholders": [
         "@1..@2 (hotkey highlight)"
       ],
@@ -6150,6 +6150,475 @@
       "max_chars": 28,
       "placeholders": [],
       "notes": "Online Skirmish card desc 2"
+    },
+    "cmd.short.explore": {
+      "category": "command_short",
+      "en": "EXPL",
+      "translation": "ERKU",
+      "max_chars": 6,
+      "hotkey": "E",
+      "command": {
+        "kind": 29,
+        "kind_name": "WAR_COMMAND_EXPLORE",
+        "arg": 0,
+        "hotkey": "E",
+        "action": "explore"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Explore"
+    },
+    "cmd.short.demolish": {
+      "category": "command_short",
+      "en": "DEMO",
+      "translation": "ABRI",
+      "max_chars": 6,
+      "hotkey": "D",
+      "command": {
+        "kind": 30,
+        "kind_name": "WAR_COMMAND_DEMOLISH",
+        "arg": 0,
+        "hotkey": "D",
+        "action": "demolish"
+      },
+      "placeholders": [],
+      "notes": "Fallback button label for Demolish"
+    },
+    "cmd.label.explore": {
+      "category": "command_label",
+      "en": "@1e@2xplore",
+      "translation": "@1e@2rkunden",
+      "max_chars": 16,
+      "hotkey": "E",
+      "command": {
+        "kind": 29,
+        "kind_name": "WAR_COMMAND_EXPLORE",
+        "arg": 0,
+        "hotkey": "E",
+        "action": "explore"
+      },
+      "placeholders": [
+        "@1",
+        "@2"
+      ],
+      "notes": "Short label for Explore"
+    },
+    "cmd.label.demolish": {
+      "category": "command_label",
+      "en": "@1d@2emolish",
+      "translation": "@1a@2briss",
+      "max_chars": 16,
+      "hotkey": "D",
+      "command": {
+        "kind": 30,
+        "kind_name": "WAR_COMMAND_DEMOLISH",
+        "arg": 0,
+        "hotkey": "D",
+        "action": "demolish"
+      },
+      "placeholders": [
+        "@1",
+        "@2"
+      ],
+      "notes": "Short label for Demolish"
+    },
+    "cmd.help.explore": {
+      "category": "command_help",
+      "en": "@1e@2xplore map",
+      "translation": "karte @1e@2rkunden",
+      "max_chars": 36,
+      "hotkey": "E",
+      "command": {
+        "kind": 29,
+        "kind_name": "WAR_COMMAND_EXPLORE",
+        "arg": 0,
+        "hotkey": "E",
+        "action": "explore"
+      },
+      "placeholders": [
+        "@1",
+        "@2"
+      ],
+      "notes": "Bottom status bar help text for Explore button"
+    },
+    "cmd.help.demolish": {
+      "category": "command_help",
+      "en": "@1d@2emolish structure/road/wall",
+      "translation": "bauwerk/strasse/mauer @1a@2breissen",
+      "max_chars": 42,
+      "hotkey": "D",
+      "command": {
+        "kind": 30,
+        "kind_name": "WAR_COMMAND_DEMOLISH",
+        "arg": 0,
+        "hotkey": "D",
+        "action": "demolish"
+      },
+      "placeholders": [
+        "@1",
+        "@2"
+      ],
+      "notes": "Bottom status bar help text for Demolish button"
+    },
+    "hud.status.idle_workers_fmt": {
+      "category": "hud_status",
+      "en": "idle workers: %d (click or TAB)",
+      "translation": "untaetige arbeiter: %d (klick/TAB)",
+      "max_chars": 42,
+      "hotkey": "",
+      "placeholders": [
+        "%d"
+      ],
+      "notes": "Idle worker HUD indicator hover text"
+    },
+    "hud.status.road_line_fmt": {
+      "category": "hud_status",
+      "en": "build road x%d",
+      "translation": "strasse bauen x%d",
+      "max_chars": 28,
+      "hotkey": "",
+      "placeholders": [
+        "%d"
+      ],
+      "notes": "Road drag line preview status text"
+    },
+    "hud.status.select_demolish": {
+      "category": "hud_status",
+      "en": "Select structure, road or wall to demolish",
+      "translation": "Gebaeude, Strasse oder Mauer waehlen",
+      "max_chars": 48,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Prompt in demolish target mode"
+    },
+    "hud.error.cannot_demolish_there": {
+      "category": "hud_error",
+      "en": "nothing to demolish there",
+      "translation": "nichts zum abreissen dort",
+      "max_chars": 36,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Error shown when demolish target has no own building/road/wall"
+    },
+    "hud.status.ping_fmt": {
+      "category": "hud_status",
+      "en": "ping: %s",
+      "translation": "ping: %s",
+      "max_chars": 28,
+      "hotkey": "",
+      "placeholders": [
+        "%s"
+      ],
+      "notes": "Status bar announcement for ally team ping"
+    },
+    "ui.coop.lobby_roles": {
+      "category": "ui_mp",
+      "en": "Units",
+      "translation": "Einheiten",
+      "max_chars": 10,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op lobby header button for unit control roles"
+    },
+    "ui.coop.roles_btn": {
+      "category": "ui_mp",
+      "en": "CO-OP UNITS",
+      "translation": "CO-OP EINHEITEN",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Options menu button for co-op unit control roles"
+    },
+    "ui.coop.roles_title": {
+      "category": "ui_mp",
+      "en": "CO-OP UNITS",
+      "translation": "CO-OP EINHEITEN",
+      "max_chars": 20,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op unit control dialog title"
+    },
+    "ui.coop.roles_view": {
+      "category": "ui_mp",
+      "en": "CO-OP UNITS (VIEW)",
+      "translation": "CO-OP EINHEITEN (ANSICHT)",
+      "max_chars": 26,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op unit control read-only dialog title"
+    },
+    "ui.coop.roles_host_only": {
+      "category": "ui_mp",
+      "en": "HOST ONLY",
+      "translation": "NUR HOST",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "In-game co-op unit control view-only header"
+    },
+    "ui.coop.roles_reset": {
+      "category": "ui_mp",
+      "en": "ALL: BOTH",
+      "translation": "ALLE: BEIDE",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Reset all co-op unit roles to both players"
+    },
+    "ui.coop.roles_reset_short": {
+      "category": "ui_mp",
+      "en": "RESET",
+      "translation": "RESET",
+      "max_chars": 8,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Compact reset button for in-game co-op roles"
+    },
+    "ui.coop.role_0": {
+      "category": "ui_mp",
+      "en": "WORKERS",
+      "translation": "ARBEITER",
+      "max_chars": 12,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op unit role 0: workers"
+    },
+    "ui.coop.role_1": {
+      "category": "ui_mp",
+      "en": "MELEE",
+      "translation": "NAHKAMPF",
+      "max_chars": 12,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op unit role 1: melee"
+    },
+    "ui.coop.role_2": {
+      "category": "ui_mp",
+      "en": "RANGED",
+      "translation": "FERNKAMPF",
+      "max_chars": 12,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op unit role 2: ranged"
+    },
+    "ui.coop.role_3": {
+      "category": "ui_mp",
+      "en": "CASTERS",
+      "translation": "MAGIER",
+      "max_chars": 12,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op unit role 3: casters"
+    },
+    "ui.coop.role_4": {
+      "category": "ui_mp",
+      "en": "BUILDINGS",
+      "translation": "GEBAEUDE",
+      "max_chars": 12,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op unit role 4: buildings"
+    },
+    "ui.coop.perm_0": {
+      "category": "ui_mp",
+      "en": "BOTH",
+      "translation": "BEIDE",
+      "max_chars": 8,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op permission: both players"
+    },
+    "ui.coop.perm_1": {
+      "category": "ui_mp",
+      "en": "P1",
+      "translation": "P1",
+      "max_chars": 6,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op permission: player 1 only"
+    },
+    "ui.coop.perm_2": {
+      "category": "ui_mp",
+      "en": "P2",
+      "translation": "P2",
+      "max_chars": 6,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Co-op permission: player 2 only"
+    },
+    "cmd.help.research.minor_summoning_orc": {
+      "category": "cmd_help",
+      "en": "research @1m@2inor summoning (scorpions)",
+      "translation": "Kl. Beschw. (Skorpione)",
+      "max_chars": 44,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Tooltip for Research Minor Summoning (Orc)"
+    },
+    "cmd.help.research.cloud_of_poison": {
+      "category": "cmd_help",
+      "en": "research cloud of @1p@2oison (aoe dot)",
+      "translation": "Giftwolke (Flaeche)",
+      "max_chars": 42,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Tooltip for Research Cloud of Poison"
+    },
+    "cmd.help.research.major_summoning_orc": {
+      "category": "cmd_help",
+      "en": "research m@1a@2jor summoning (daemon)",
+      "translation": "Gr. Beschw. (Daemon)",
+      "max_chars": 42,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Tooltip for Research Major Summoning (Orc)"
+    },
+    "cmd.help.research.raise_dead": {
+      "category": "cmd_help",
+      "en": "research @1r@2aise dead (skeletons)",
+      "translation": "Tote erwecken (Skelette)",
+      "max_chars": 40,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Tooltip for Research Raise Dead"
+    },
+    "cmd.help.research.dark_vision": {
+      "category": "cmd_help",
+      "en": "research @1d@2ark vision (reveal map)",
+      "translation": "Dunkelsicht (Karte aufdecken)",
+      "max_chars": 42,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Tooltip for Research Dark Vision"
+    },
+    "cmd.help.research.unholy_armor": {
+      "category": "cmd_help",
+      "en": "research @1u@2nholy armor (shield)",
+      "translation": "Unheilige Ruest. (Schild)",
+      "max_chars": 42,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Tooltip for Research Unholy Armor"
+    },
+    "hud.status.wall_line_fmt": {
+      "category": "hud_status",
+      "en": "build wall x%d",
+      "translation": "Mauer x%d bauen",
+      "max_chars": 24,
+      "hotkey": "",
+      "placeholders": [
+        "%d"
+      ],
+      "notes": "Status bar text while dragging a wall line"
+    },
+    "hud.status.speed_fmt": {
+      "category": "hud_status",
+      "en": "SPEED: %s",
+      "translation": "TEMPO: %s",
+      "max_chars": 24,
+      "hotkey": "",
+      "placeholders": [
+        "%s"
+      ],
+      "notes": "Status bar notice when changing speed with Numpad +/-"
+    },
+    "ui.quit.title": {
+      "category": "ui_dialog",
+      "en": "QUIT GAME?",
+      "translation": "BEENDEN?",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "In-game quit dialog title"
+    },
+    "ui.quit.main_menu": {
+      "category": "ui_dialog",
+      "en": "MAIN MENU",
+      "translation": "HAUPTMENUE",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "In-game quit dialog button: return to main menu"
+    },
+    "ui.quit.quit_os": {
+      "category": "ui_dialog",
+      "en": "QUIT TO OS",
+      "translation": "SPIEL BEENDEN",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "In-game quit dialog button: exit game"
+    },
+    "hud.status.form_line": {
+      "category": "hud_status",
+      "en": "formation: line (@11@2)",
+      "translation": "Formation: Linie (@11@2)",
+      "max_chars": 28,
+      "hotkey": "1",
+      "placeholders": [],
+      "notes": "Formation button 0 tooltip"
+    },
+    "hud.status.form_box": {
+      "category": "hud_status",
+      "en": "formation: box (@12@2)",
+      "translation": "Formation: Karree (@12@2)",
+      "max_chars": 28,
+      "hotkey": "2",
+      "placeholders": [],
+      "notes": "Formation button 1 tooltip"
+    },
+    "hud.status.form_spread": {
+      "category": "hud_status",
+      "en": "formation: spread (@13@2)",
+      "translation": "Formation: Locker (@13@2)",
+      "max_chars": 28,
+      "hotkey": "3",
+      "placeholders": [],
+      "notes": "Formation button 2 tooltip"
+    },
+    "cmd.short.form_menu": {
+      "category": "cmd_short",
+      "en": "FORM",
+      "translation": "FORM",
+      "max_chars": 8,
+      "hotkey": "F",
+      "placeholders": [],
+      "notes": "Short label for formations submenu"
+    },
+    "cmd.short.formation": {
+      "category": "cmd_short",
+      "en": "FORM",
+      "translation": "FORM",
+      "max_chars": 8,
+      "hotkey": "F",
+      "placeholders": [],
+      "notes": "Short label for formation command"
+    },
+    "cmd.label.form_menu": {
+      "category": "cmd_label",
+      "en": "@1f@2ormations",
+      "translation": "@1F@2ormationen",
+      "max_chars": 24,
+      "hotkey": "F",
+      "placeholders": [],
+      "notes": "Button label for formations submenu"
+    },
+    "cmd.label.formation": {
+      "category": "cmd_label",
+      "en": "@1f@2ormation",
+      "translation": "@1F@2ormation",
+      "max_chars": 24,
+      "hotkey": "F",
+      "placeholders": [],
+      "notes": "Button label for formation button"
+    },
+    "cmd.help.form_menu": {
+      "category": "cmd_help",
+      "en": "@1f@2ormations",
+      "translation": "@1F@2ormationen",
+      "max_chars": 32,
+      "hotkey": "F",
+      "placeholders": [],
+      "notes": "Status bar help for formations submenu"
     }
   }
 }

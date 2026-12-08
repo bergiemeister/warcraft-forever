@@ -21,6 +21,7 @@ void war_input_begin(WarInput *input)
     input->debug_key = 0;
     input->help_key = 0;
     input->score_page_key = 0;
+    input->speed_delta = 0;
     input->scroll_dx = 0;
     input->scroll_dy = 0;
     input->wheel_dy = 0;
@@ -121,6 +122,10 @@ void war_input_pump(WarInput *input)
                 input->debug_key = 1;
             } else if (key == SDLK_ESCAPE) {
                 input->key = 27;
+            } else if (key == SDLK_TAB) {
+                input->key = '\t';
+            } else if (key == SDLK_DELETE) {
+                input->key = 127;
             } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
                 input->key = '\r';
             } else if (key == SDLK_BACKSPACE) {
@@ -129,6 +134,10 @@ void war_input_pump(WarInput *input)
                 input->key = '1' + (int)(key - SDLK_KP_1);
             } else if (key == SDLK_KP_0) {
                 input->key = '0';
+            } else if (key == SDLK_KP_PLUS) {
+                input->speed_delta += 1;
+            } else if (key == SDLK_KP_MINUS) {
+                input->speed_delta -= 1;
             } else if (key == SDLK_KP_PERIOD) {
                 input->key = '.';
             } else if (key == SDLK_LEFT) {

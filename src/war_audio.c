@@ -11,6 +11,8 @@
 
 #define WAR_AUDIO_RATE 22050
 #define WAR_AUDIO_CHANNELS 12
+#define WAR_AUDIO_MAX_SFX_ACTIVE 4
+#define WAR_AUDIO_SFX_DEDUP_SAMPLES 1600u
 #define WAR_AUDIO_CACHE_MAX 128
 
 typedef struct {
@@ -22,6 +24,7 @@ typedef struct {
 typedef struct {
     int active;
     int category;
+    unsigned int resource_id;
     const int16_t *samples;
     size_t sample_count;
     size_t pos;
@@ -182,15 +185,20 @@ static void SDLCALL audio_callback(void *userdata, Uint8 *stream, int len)
     int sfx_pct = (vol_master * vol_sfx + 50) / 100;
     int voice_pct = (vol_master * vol_voice + 50) / 100;
 
+    static const int sfx_norm[WAR_AUDIO_MAX_SFX_ACTIVE] = {100, 71, 58, 50};
+
     (void)userdata;
     memset(stream, 0, (size_t)len);
     war_music_render(out, samples, WAR_AUDIO_RATE, music_pct);
     for (s = 0; s < samples; s++) {
         int32_t acc = out[s];
+        int32_t sfx_acc = 0;
+        int32_t voice_acc = 0;
+        int n_sfx = 0;
+        int n_voice = 0;
 
         for (i = 0; i < WAR_AUDIO_CHANNELS; i++) {
             MixChannel *ch = &mix_channels[i];
-            int pct;
 
             if (!ch->active) {
                 continue;
@@ -199,11 +207,26 @@ static void SDLCALL audio_callback(void *userdata, Uint8 *stream, int len)
                 ch->active = 0;
                 continue;
             }
-            pct = ch->category == WAR_AUDIO_CAT_VOICE ? voice_pct : sfx_pct;
-            acc += (int32_t)ch->samples[ch->pos++] * pct / 100;
+            if (ch->category == WAR_AUDIO_CAT_VOICE) {
+                voice_acc += (int32_t)ch->samples[ch->pos++];
+                n_voice++;
+            } else {
+                sfx_acc += (int32_t)ch->samples[ch->pos++];
+                n_sfx++;
+            }
             if (ch->pos >= ch->sample_count) {
                 ch->active = 0;
             }
+        }
+        if (n_sfx > 0) {
+            int norm = sfx_norm[n_sfx <= WAR_AUDIO_MAX_SFX_ACTIVE
+                                    ? (n_sfx - 1)
+                                    : (WAR_AUDIO_MAX_SFX_ACTIVE - 1)];
+            acc += (sfx_acc * norm / 100) * sfx_pct / 100;
+        }
+        if (n_voice > 0) {
+            int vnorm = n_voice > 1 ? 71 : 100;
+            acc += (voice_acc * vnorm / 100) * voice_pct / 100;
         }
         if (acc > 32767) {
             acc = 32767;
@@ -409,9 +432,16 @@ static int play_category(const unsigned char *war, size_t war_size,
     const CachedSound *snd;
     int slot = -1;
     uint32_t oldest = 0xffffffffu;
+    int cat_pct;
     int i;
 
     if (!audio_device || !war) {
+        return 0;
+    }
+    cat_pct = category == WAR_AUDIO_CAT_VOICE
+                  ? ((vol_master * vol_voice + 50) / 100)
+                  : ((vol_master * vol_sfx + 50) / 100);
+    if (cat_pct <= 0) {
         return 0;
     }
     snd = load_cached_sound(war, war_size, resource_id);
@@ -435,6 +465,27 @@ static int play_category(const unsigned char *war, size_t war_size,
         if (active_voices < 2) {
             slot = -1;
         }
+    } else {
+        int active_sfx = 0;
+
+        for (i = 0; i < WAR_AUDIO_CHANNELS; i++) {
+            if (mix_channels[i].active &&
+                mix_channels[i].category == WAR_AUDIO_CAT_SFX) {
+                if (mix_channels[i].resource_id == resource_id &&
+                    mix_channels[i].pos < WAR_AUDIO_SFX_DEDUP_SAMPLES) {
+                    SDL_UnlockAudioDevice(audio_device);
+                    return 1;
+                }
+                active_sfx++;
+                if (mix_channels[i].age < oldest) {
+                    oldest = mix_channels[i].age;
+                    slot = i;
+                }
+            }
+        }
+        if (active_sfx < WAR_AUDIO_MAX_SFX_ACTIVE) {
+            slot = -1;
+        }
     }
     if (slot < 0) {
         for (i = 0; i < WAR_AUDIO_CHANNELS; i++) {
@@ -456,6 +507,7 @@ static int play_category(const unsigned char *war, size_t war_size,
     if (slot >= 0) {
         mix_channels[slot].active = 1;
         mix_channels[slot].category = category;
+        mix_channels[slot].resource_id = resource_id;
         mix_channels[slot].samples = snd->samples;
         mix_channels[slot].sample_count = snd->sample_count;
         mix_channels[slot].pos = 0;
@@ -481,7 +533,7 @@ int war_audio_play(const unsigned char *war, size_t war_size,
                    unsigned int resource_id)
 {
     int is_voice = (resource_id >= 0x1f1u && resource_id <= 0x214u) ||
-                   (resource_id >= 0x224u && resource_id <= 0x240u);
+                   (resource_id >= 0x224u && resource_id <= 0x246u);
 
     return play_category(war, war_size, resource_id,
                          is_voice ? WAR_AUDIO_CAT_VOICE : WAR_AUDIO_CAT_SFX);

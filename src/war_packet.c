@@ -89,6 +89,14 @@ void war_packet_enable_lockstep(WarPacketState *state, uint8_t local_seat)
     state->local_seat = local_seat;
 }
 
+void war_packet_set_epoch(WarPacketState *state, uint8_t epoch)
+{
+    if (!state) {
+        return;
+    }
+    state->match_epoch = (uint8_t)(epoch & 0x3fu);
+}
+
 int war_packet_lockstep_can_advance(const WarPacketState *state,
                                     uint32_t sim_tick)
 {
@@ -113,7 +121,8 @@ int war_packet_build_tick_sync(const WarPacketState *state, uint32_t sim_tick,
     memset(out, 0, sizeof(*out));
     out->size = 18;
     out->data[0] = WAR_PACKET_TICK_SYNC;
-    out->data[1] = state->local_seat;
+    out->data[1] = (uint8_t)((state->local_seat & 3u) |
+                             ((state->match_epoch & 0x3fu) << 2));
     wr32(out->data + 2, sim_tick);
     wr32(out->data + 6, state->peer_last_seq);
     wr32(out->data + 10, state->local_seq);
@@ -150,13 +159,16 @@ int war_packet_ingest_net(WarPacketState *state, const uint8_t *data,
     }
     type = data[0];
     if (type == WAR_PACKET_TICK_SYNC && size >= 18) {
-        uint8_t seat = data[1];
+        uint8_t seat = data[1] & 3u;
+        uint8_t pkt_epoch = (uint8_t)((data[1] >> 2) & 0x3fu);
         uint32_t pt;
         uint32_t ack;
         uint32_t rseq;
         uint32_t phash;
 
-        if (state->lockstep_enabled && seat == state->local_seat) {
+        if (state->lockstep_enabled &&
+            (seat == (state->local_seat & 3u) ||
+             pkt_epoch != (state->match_epoch & 0x3fu))) {
             return 1;
         }
         pt = rd32(data + 2);
@@ -179,12 +191,15 @@ int war_packet_ingest_net(WarPacketState *state, const uint8_t *data,
     }
     if ((type == WAR_PACKET_COOP_SEL || type == WAR_PACKET_COOP_ORD) &&
         size >= 11) {
-        uint8_t seat = data[1];
+        uint8_t seat = data[1] & 3u;
+        uint8_t pkt_epoch = (uint8_t)((data[1] >> 2) & 0x3fu);
         uint32_t exec_tick = rd32(data + 3);
         uint32_t seq = rd32(data + 7);
         WarPacket pkt;
 
-        if (state->lockstep_enabled && seat == state->local_seat) {
+        if (state->lockstep_enabled &&
+            (seat == (state->local_seat & 3u) ||
+             pkt_epoch != (state->match_epoch & 0x3fu))) {
             return 1;
         }
         if (seq <= state->peer_last_seq) {
@@ -225,7 +240,8 @@ int war_packet_enqueue_selection(WarPacketState *state,
         memset(&pkt, 0, sizeof(pkt));
         pkt.size = 11 + (size_t)count * 2u;
         pkt.data[0] = WAR_PACKET_COOP_SEL;
-        pkt.data[1] = state->local_seat;
+        pkt.data[1] = (uint8_t)((state->local_seat & 3u) |
+                                ((state->match_epoch & 0x3fu) << 2));
         pkt.data[2] = (uint8_t)count;
         wr32(pkt.data + 3, exec_tick);
         wr32(pkt.data + 7, seq);
@@ -269,7 +285,8 @@ int war_packet_enqueue_order(WarPacketState *state, int16_t x, int16_t y,
         memset(&pkt, 0, sizeof(pkt));
         pkt.size = 17;
         pkt.data[0] = WAR_PACKET_COOP_ORD;
-        pkt.data[1] = state->local_seat;
+        pkt.data[1] = (uint8_t)((state->local_seat & 3u) |
+                                ((state->match_epoch & 0x3fu) << 2));
         pkt.data[2] = order;
         wr32(pkt.data + 3, exec_tick);
         wr32(pkt.data + 7, seq);
@@ -412,7 +429,7 @@ static void dispatch(WarPacketState *state, WarSim *sim, const WarPacket *packet
         break;
     case WAR_PACKET_COOP_SEL:
         if (packet->size >= 11 && sim) {
-            uint8_t seat = packet->data[1];
+            uint8_t seat = packet->data[1] & 3u;
             uint8_t count = packet->data[2];
             uint16_t indices[WAR_SIM_MAX_SELECTED];
 
@@ -429,7 +446,7 @@ static void dispatch(WarPacketState *state, WarSim *sim, const WarPacket *packet
         break;
     case WAR_PACKET_COOP_ORD:
         if (packet->size >= 17 && sim) {
-            uint8_t seat = packet->data[1];
+            uint8_t seat = packet->data[1] & 3u;
             uint8_t order = packet->data[2];
             int16_t x = (int16_t)rd16(packet->data + 11);
             int16_t y = (int16_t)rd16(packet->data + 13);
