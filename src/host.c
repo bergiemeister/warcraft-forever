@@ -6980,6 +6980,13 @@ static void pump_net(WarSession *session, int *session_active, int *coop_active,
             }
             war_packet_ingest_net(&session->packets, buffer, size);
         }
+        if (mp_restart_freeze_sec > 0 && session->sim.tick == 0 &&
+            session->packets.peer_tick > session->packets.current_tick) {
+            session->packets.peer_seen_count = 0;
+            session->packets.peer_tick = 0;
+            session->packets.peer_hash_tick = 0;
+            session->packets.peer_hash = 0;
+        }
         if (session->packets.peer_seen_count > 0 &&
             session->packets.peer_hash_tick == session->sim.tick &&
             session->packets.peer_hash != 0 &&
@@ -10302,11 +10309,10 @@ int main(int argc, char **argv)
             input.key = 0;
             continue;
         }
-        if (net_ready && !is_gameplay_ui_state(ui_state) &&
-            (session_active ||
-             (ui_state == UI_STATE_GAME_LOAD &&
-              (game_load_return_state == UI_STATE_LOBBY ||
-               game_load_return_state == UI_STATE_LAN_GAME)))) {
+        if (net_ready && !session_active &&
+            ui_state == UI_STATE_GAME_LOAD &&
+            (game_load_return_state == UI_STATE_LOBBY ||
+             game_load_return_state == UI_STATE_LAN_GAME)) {
             pump_mp_transfer_non_gameplay(&session, &session_active,
                                           &coop_active, &gameplay, &net, war,
                                           war_size, &ui_state);
@@ -11344,8 +11350,7 @@ int main(int argc, char **argv)
         } else if (session_active &&
                    (session.sim.coop_mode || session.sim.lan_mode ||
                     session.net_play_flag) &&
-                   is_game_dialog_ui_state(ui_state) &&
-                   !mp_xfer.active) {
+                   is_game_dialog_ui_state(ui_state)) {
             if (session.sim.coop_mode) {
                 gameplay.paused = session.sim.paused ? 1 : 0;
             }
@@ -11355,7 +11360,7 @@ int main(int argc, char **argv)
             }
             pump_net(&session, &session_active, &coop_active, &gameplay, &net,
                      war, war_size, &ui_state);
-            if (session_active) {
+            if (!mp_xfer.active && session_active) {
                 advance_session_frame(&session);
                 if (handle_campaign_result(&session, &session_active, frame) &&
                     !campaign_auto_limit()) {
