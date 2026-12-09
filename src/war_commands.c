@@ -517,7 +517,7 @@ static const WarCommandCard human_exp_unit = {
      BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
      BTN(0x3f, 'A', WAR_COMMAND_ATTACK, 0),
      BTN(0x56, 'E', WAR_COMMAND_EXPLORE, 0),
-     BTN(0x21, 'F', WAR_COMMAND_FORM_MENU, 0x39),
+     BTN(0x23, 'G', WAR_COMMAND_EXP_SPEC, 0),
      BTN(0x34, 'Q', WAR_COMMAND_EXP_SKILLS_MENU, 0x3c)}
 };
 
@@ -527,7 +527,7 @@ static const WarCommandCard orc_exp_unit = {
      BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
      BTN(0x42, 'A', WAR_COMMAND_ATTACK, 0),
      BTN(0x5a, 'E', WAR_COMMAND_EXPLORE, 0),
-     BTN(0x22, 'F', WAR_COMMAND_FORM_MENU, 0x39),
+     BTN(0x23, 'G', WAR_COMMAND_EXP_SPEC, 0),
      BTN(0x33, 'Q', WAR_COMMAND_EXP_SKILLS_MENU, 0x3c)}
 };
 

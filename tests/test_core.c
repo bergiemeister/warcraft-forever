@@ -12232,10 +12232,12 @@ int main(int argc, char **argv)
                     }
                 }
 
-                /* 10j. New Experience 6-slot cards (Move/Stop/Attack/Explore/Form/Specs) & 2-col Specs submenu (0x3c) + 0x16b icons */
+                /* 10j. New Experience 6-slot cards (Move/Stop/Attack/Explore/Spec|Form/Specs) & 2-col Specs submenu (0x3c) + 0x16b icons */
                 {
                     const WarCommandCard *hc = war_command_card_ex(
                         0x00, 0, 0, 0, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    const WarCommandCard *gc = war_command_card_ex(
+                        0x3b, 0, 0, 0, WAR_GAMEPLAY_NEW_EXPERIENCE);
                     const WarCommandCard *sc = war_command_card_ex(
                         0x3c, 0, 0, 0, WAR_GAMEPLAY_NEW_EXPERIENCE);
                     const WarCommandCard *sp = war_command_card_ex(
@@ -12263,8 +12265,10 @@ int main(int argc, char **argv)
                                    hc->buttons[1].kind == WAR_COMMAND_STOP &&
                                    hc->buttons[2].kind == WAR_COMMAND_ATTACK &&
                                    hc->buttons[3].kind == WAR_COMMAND_EXPLORE &&
-                                   hc->buttons[4].kind == WAR_COMMAND_FORM_MENU &&
+                                   hc->buttons[4].kind == WAR_COMMAND_EXP_SPEC &&
                                    hc->buttons[5].kind == WAR_COMMAND_EXP_SKILLS_MENU &&
+                                   gc->buttons[4].kind == WAR_COMMAND_FORM_MENU &&
+                                   gc->buttons[5].kind == WAR_COMMAND_EXP_SKILLS_MENU &&
                                    sc->count == 6 &&
                                    sc->buttons[0].kind == WAR_COMMAND_EXP_ABILITY &&
                                    sc->buttons[0].arg == 0 &&
@@ -12283,7 +12287,7 @@ int main(int argc, char **argv)
                                    war_exp_spec_icon(WAR_EXP_CLASS_MAGE, 2, 0) <= 0x5c &&
                                    strstr(stip, "FURY") != NULL &&
                                    strstr(stip, "Enrage") != NULL,
-                               "new experience: Move/Stop/Attack/Explore/Form/Specs main card, 2-col Abilities+AutoCast submenu, 1/2/3 hotkeys & 0x16b icons")) {
+                               "new experience: Move/Stop/Attack/Explore/Spec|Form/Specs main card, 2-col Abilities+AutoCast submenu, 1/2/3 hotkeys & 0x16b icons")) {
                         free(war);
                         return 1;
                     }

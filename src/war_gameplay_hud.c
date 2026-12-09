@@ -520,9 +520,12 @@ static void draw_exp_spec_menu_button(SDL_Renderer *renderer,
                          session->palette, 0, HUD_SCALE);
         }
         {
+            SDL_Rect hbg = {ix + 1, iy + 1, 10, 10};
             SDL_Rect strip = {ix, iy + bh - 11, bw, 11};
 
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 10, 10, 12, 185);
+            SDL_RenderFillRect(renderer, &hbg);
             SDL_SetRenderDrawColor(renderer, 12, 10, 8, 195);
             SDL_RenderFillRect(renderer, &strip);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
@@ -530,6 +533,8 @@ static void draw_exp_spec_menu_button(SDL_Renderer *renderer,
                 SDL_SetRenderDrawColor(renderer, 255, 224, 72, 255);
                 SDL_RenderDrawRect(renderer, &strip);
             }
+            war_draw_score_text_ui(renderer, "G", ix + 3, iy + 2, 1,
+                                   session->palette, 1);
         }
         snprintf(short_buf, sizeof(short_buf), "%s",
                  need_sp ? "SPEC!" : "SPEC");
@@ -563,12 +568,20 @@ static void draw_exp_spec_menu_button(SDL_Renderer *renderer,
     lbl = war_exp_spec_name(cls, button->arg);
     snprintf(short_buf, sizeof(short_buf), "%.5s", lbl);
     {
+        char hbuf[4];
+        SDL_Rect hbg = {ix + 1, iy + 1, 10, 10};
         SDL_Rect strip = {ix, iy + bh - 11, bw, 11};
 
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 10, 10, 12, 185);
+        SDL_RenderFillRect(renderer, &hbg);
         SDL_SetRenderDrawColor(renderer, 12, 14, 22, 200);
         SDL_RenderFillRect(renderer, &strip);
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        snprintf(hbuf, sizeof(hbuf), "%c",
+                 button->key ? (char)button->key : '1');
+        war_draw_score_text_ui(renderer, hbuf, ix + 3, iy + 2, 1,
+                               session->palette, 1);
     }
     tw = war_font_score_text_width(short_buf, 1);
     war_draw_score_text_ui(renderer, short_buf, ix + (bw - tw) / 2,
