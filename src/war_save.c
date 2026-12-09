@@ -33,6 +33,7 @@
 #define WAR_SAVE_FORM_TAG 0x464f524du
 #define WAR_SAVE_WALL_TAG 0x57414c4cu
 #define WAR_SAVE_CGRP_TAG 0x43475250u
+#define WAR_SAVE_NEXP_TAG 0x4e455850u
 
 static const unsigned char save_magic[8] = {
     'W', 'A', 'R', 'N', 'A', 'T', 'S', '2'
@@ -408,6 +409,62 @@ size_t war_save_serialize(const WarSession *session, unsigned char *buf,
             for (i = 0; i < unit_count; i++) {
                 buf[off++] = session->sim.units[i].coop_group_owner;
             }
+        }
+    }
+    if (session->sim.gameplay_new != WAR_GAMEPLAY_NEW && off + 8u <= cap) {
+        off = put32(buf, off, WAR_SAVE_NEXP_TAG);
+        buf[off++] = session->sim.gameplay_new;
+        if (session->sim.gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+            size_t count_off = off;
+            uint16_t nexp_units = 0;
+
+            off += 2;
+            for (i = 0; i < unit_count; i++) {
+                const WarSimUnit *u = &session->sim.units[i];
+                uint8_t eff_cnt = 0;
+                int e;
+
+                if (!u->active || war_sim_is_building(u) ||
+                    u->type == WAR_SIM_CORPSE_TYPE) {
+                    continue;
+                }
+                for (e = 0; e < WAR_EXP_EFF_COUNT; e++) {
+                    if (u->exp_eff_ticks[e] > 0) {
+                        eff_cnt++;
+                    }
+                }
+                if (off + 24u + (size_t)eff_cnt * 6u > cap) {
+                    break;
+                }
+                off = put16(buf, off, (uint16_t)i);
+                off = put16(buf, off, u->exp_xp);
+                buf[off++] = u->exp_rank;
+                buf[off++] = u->exp_spec;
+                buf[off++] = (uint8_t)((u->exp_is_skeleton ? 1u : 0u) |
+                                       (u->exp_spear_thrown ? 2u : 0u) |
+                                       ((u->exp_arcane_stacks & 7u) << 2) |
+                                       ((u->exp_cast_ab & 3u) << 5));
+                buf[off++] = u->exp_autocast;
+                off = put16(buf, off, u->exp_cd[0]);
+                off = put16(buf, off, u->exp_cd[1]);
+                off = put16(buf, off, u->exp_cd[2]);
+                off = put16(buf, off, u->exp_shared_cd);
+                off = put16(buf, off, u->exp_combat_ticks);
+                off = put16(buf, off, u->exp_passive_xp_ticks);
+                off = put16(buf, off, u->exp_shield_hp);
+                buf[off++] = u->exp_burn_spread_left;
+                buf[off++] = eff_cnt;
+                for (e = 0; e < WAR_EXP_EFF_COUNT; e++) {
+                    if (u->exp_eff_ticks[e] > 0) {
+                        buf[off++] = (uint8_t)e;
+                        off = put16(buf, off, u->exp_eff_ticks[e]);
+                        off = put16(buf, off, u->exp_eff_source[e]);
+                        buf[off++] = u->exp_eff_dot_rem[e];
+                    }
+                }
+                nexp_units++;
+            }
+            put16(buf, count_off, nexp_units);
         }
     }
     return off;
@@ -845,6 +902,91 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
         off += 4;
         for (i = 0; i < (int)unit_count; i++) {
             session->sim.units[i].coop_group_owner = buf[off++];
+        }
+    }
+    if (off + 5u <= size && rd32(buf + off) == WAR_SAVE_NEXP_TAG) {
+        uint8_t gmode;
+
+        off += 4;
+        gmode = buf[off++];
+        if (gmode > WAR_GAMEPLAY_NEW_EXPERIENCE) {
+            gmode = WAR_GAMEPLAY_NEW;
+        }
+        session->sim.gameplay_new = gmode;
+        if (gmode == WAR_GAMEPLAY_NEW_EXPERIENCE && off + 2u <= size) {
+            uint16_t nexp_units = rd16(buf + off);
+            uint16_t k;
+
+            session->sim.spawn_corpses = 1;
+            off += 2;
+            for (k = 0; k < nexp_units; k++) {
+                uint16_t uidx;
+                uint8_t flags;
+                uint8_t eff_cnt;
+                uint8_t e;
+
+                if (off + 24u > size) {
+                    war_session_shutdown(session);
+                    return 0;
+                }
+                uidx = rd16(buf + off);
+                off += 2;
+                if (uidx < (uint16_t)unit_count) {
+                    WarSimUnit *u = &session->sim.units[uidx];
+
+                    u->exp_xp = rd16(buf + off);
+                    off += 2;
+                    u->exp_rank = buf[off++];
+                    u->exp_spec = buf[off++];
+                    flags = buf[off++];
+                    u->exp_is_skeleton = (flags & 1u) ? 1u : 0u;
+                    u->exp_spear_thrown = (flags & 2u) ? 1u : 0u;
+                    u->exp_arcane_stacks = (uint8_t)((flags >> 2) & 7u);
+                    u->exp_cast_ab = (uint8_t)((flags >> 5) & 3u);
+                    u->exp_autocast = buf[off++];
+                    u->exp_cd[0] = rd16(buf + off);
+                    off += 2;
+                    u->exp_cd[1] = rd16(buf + off);
+                    off += 2;
+                    u->exp_cd[2] = rd16(buf + off);
+                    off += 2;
+                    u->exp_shared_cd = rd16(buf + off);
+                    off += 2;
+                    u->exp_combat_ticks = rd16(buf + off);
+                    off += 2;
+                    u->exp_passive_xp_ticks = rd16(buf + off);
+                    off += 2;
+                    u->exp_shield_hp = rd16(buf + off);
+                    off += 2;
+                    u->exp_burn_spread_left = buf[off++];
+                    eff_cnt = buf[off++];
+                    if (off + (size_t)eff_cnt * 6u > size) {
+                        war_session_shutdown(session);
+                        return 0;
+                    }
+                    for (e = 0; e < eff_cnt; e++) {
+                        uint8_t eid = buf[off++];
+                        uint16_t eticks = rd16(buf + off);
+                        uint16_t esrc = rd16(buf + off + 2);
+                        uint8_t edot = buf[off + 4];
+
+                        off += 5;
+                        if (eid < WAR_EXP_EFF_COUNT) {
+                            u->exp_eff_ticks[eid] = eticks;
+                            u->exp_eff_source[eid] = esrc;
+                            u->exp_eff_dot_rem[eid] = edot;
+                        }
+                    }
+                } else {
+                    off += 21u;
+                    eff_cnt = buf[off++];
+                    if (off + (size_t)eff_cnt * 6u > size) {
+                        war_session_shutdown(session);
+                        return 0;
+                    }
+                    off += (size_t)eff_cnt * 6u;
+                }
+            }
         }
     }
     if (off != size) {

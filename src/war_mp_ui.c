@@ -1063,15 +1063,27 @@ void war_mp_render_online_browser(SDL_Renderer *renderer,
     }
 }
 
+static const char *mp_gameplay_short(int gameplay_mode)
+{
+    if (gameplay_mode >= WAR_GAMEPLAY_NEW_EXPERIENCE) {
+        return "NEW EXP";
+    }
+    if (gameplay_mode == WAR_GAMEPLAY_CLASSIC) {
+        return "CLASSIC";
+    }
+    return "NEW";
+}
+
 void war_mp_render_coop_lobby(
     SDL_Renderer *renderer, const WarUiRenderer *ui, const WarMpAssets *assets,
     const WarDialog *dialog, int hover, int highlight,
     const WarMpLobbyState *st, const WarMpMapPreview *prev, int role_host,
     int hosting, int joining, int connected, unsigned int race,
     unsigned int mission, uint8_t diff, int pop_limit, int speed,
-    const char *local_ip, const char *join_ip, int ip_editing,
-    unsigned int port, const char *online_code, const char *status_text,
-    const char *scan_text, const char *mission_name, int scale)
+    int gameplay_mode, const char *local_ip, const char *join_ip,
+    int ip_editing, unsigned int port, const char *online_code,
+    const char *status_text, const char *scan_text, const char *mission_name,
+    int scale)
 {
     char hdr[64];
     char buf[96];
@@ -1180,11 +1192,13 @@ void war_mp_render_coop_lobby(
                      mission_name ? mission_name : "");
             draw_score_centered_fit(renderer, ui, 103, 81, 182, buf, 1, scale);
             if (pop_limit <= 0) {
-                snprintf(buf, sizeof(buf), "AI:%s  POP:OFF  SPD:%d",
-                         war_ai_difficulty_name(diff), speed);
+                snprintf(buf, sizeof(buf), "AI:%s  %s  SPD:%d",
+                         war_ai_difficulty_name(diff),
+                         mp_gameplay_short(gameplay_mode), speed);
             } else {
-                snprintf(buf, sizeof(buf), "AI:%s  POP:%d  SPD:%d",
-                         war_ai_difficulty_name(diff), pop_limit, speed);
+                snprintf(buf, sizeof(buf), "AI:%s  %s  POP:%d",
+                         war_ai_difficulty_name(diff),
+                         mp_gameplay_short(gameplay_mode), pop_limit);
             }
             draw_score_centered_fit(renderer, ui, 103, 97, 182, buf, 0, scale);
             draw_score_centered_fit(renderer, ui, 103, 114, 182,
@@ -1220,11 +1234,12 @@ void war_mp_render_coop_lobby(
                           : (prev->terrain_kind == 2 ? "DUNGEON" : "FOREST");
         snprintf(sub1, sizeof(sub1), "%s  MINES:%d", terrain_str,
                  prev->mine_count);
-        snprintf(sub2, sizeof(sub2), "UNITS:%d  SPD:%d", prev->unit_count,
-                 speed);
+        snprintf(sub2, sizeof(sub2), "%s  SPD:%d",
+                 mp_gameplay_short(gameplay_mode), speed);
     } else {
         snprintf(sub1, sizeof(sub1), "MISSION %02u", mission);
-        snprintf(sub2, sizeof(sub2), "SPD:%d  POP:%d", speed, pop_limit);
+        snprintf(sub2, sizeof(sub2), "%s  POP:%d",
+                 mp_gameplay_short(gameplay_mode), pop_limit);
     }
     draw_map_preview_box(renderer, ui, prev, 204, 26, 108, 106, 0, NULL,
                          mission_name ? mission_name : "", sub1, sub2, scale);
@@ -1281,7 +1296,7 @@ void war_mp_render_lan_lobby(
     const char *local_ip, const char *join_ip, int ip_editing,
     unsigned int port, const char *online_code, const char *status_text,
     const char *scan_text, const char *map_name, int army_total, int pop_limit,
-    int speed, int scale)
+    int speed, int gameplay_mode, int scale)
 {
     char hdr[64];
     char sub1[32];
@@ -1437,11 +1452,11 @@ void war_mp_render_lan_lobby(
         char info[64];
 
         if (pop_limit <= 0) {
-            snprintf(info, sizeof(info), "ARMY:%d  POP:OFF  SPD:%d", army_total,
-                     speed);
+            snprintf(info, sizeof(info), "%s  ARMY:%d  SPD:%d",
+                     mp_gameplay_short(gameplay_mode), army_total, speed);
         } else {
-            snprintf(info, sizeof(info), "ARMY:%d  POP:%d  SPD:%d", army_total,
-                     pop_limit, speed);
+            snprintf(info, sizeof(info), "%s  POP:%d  SPD:%d",
+                     mp_gameplay_short(gameplay_mode), pop_limit, speed);
         }
         draw_score_centered_fit(renderer, ui, 104, 104, 185, info, 1, scale);
         draw_score_centered_fit(renderer, ui, 104, 116, 185,
@@ -1476,9 +1491,11 @@ void war_mp_render_lan_lobby(
                        cfg->active[3]));
     }
     if (pop_limit <= 0) {
-        snprintf(sub2, sizeof(sub2), "POP:OFF  SPD:%d", speed);
+        snprintf(sub2, sizeof(sub2), "%s  SPD:%d",
+                 mp_gameplay_short(gameplay_mode), speed);
     } else {
-        snprintf(sub2, sizeof(sub2), "POP:%d  SPD:%d", pop_limit, speed);
+        snprintf(sub2, sizeof(sub2), "%s  POP:%d",
+                 mp_gameplay_short(gameplay_mode), pop_limit);
     }
     draw_map_preview_box(renderer, ui, prev, 205, 26, 107, 106, 1, cfg,
                          map_name ? map_name : "", sub1, sub2, scale);

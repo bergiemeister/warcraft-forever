@@ -6677,6 +6677,60 @@
       "hotkey": "",
       "placeholders": [],
       "notes": "Error shown when placing wall outside Town Hall radius"
+    },
+    "ui.options.gameplay_new_exp": {
+      "category": "ui_options",
+      "en": "NEW EXP (BETA)",
+      "translation": "NEW EXP (BETA)",
+      "max_chars": 24,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience mode label in Gameplay options"
+    },
+    "ui.newexp.warn_title": {
+      "category": "ui_dialog",
+      "en": "NEW EXPERIENCE (BETA)",
+      "translation": "NEW EXPERIENCE (BETA)",
+      "max_chars": 36,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Title of New Experience beta warning dialog"
+    },
+    "ui.newexp.warn_line1": {
+      "category": "ui_dialog",
+      "en": "WARNING: BETA / NOT YET BALANCED",
+      "translation": "WARNUNG: BETA / NICHT AUSGEBALANCIERT",
+      "max_chars": 48,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "First warning line in New Experience beta popup"
+    },
+    "ui.newexp.warn_line2": {
+      "category": "ui_dialog",
+      "en": "ADDS WOW-INSPIRED CLASSES, SPECS & XP.",
+      "translation": "ERGAENZT KLASSEN, SPECS & XP-SYSTEM.",
+      "max_chars": 48,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Second warning line in New Experience beta popup"
+    },
+    "ui.newexp.warn_line3": {
+      "category": "ui_dialog",
+      "en": "VALUES & BALANCE ARE EXPERIMENTAL.",
+      "translation": "WERTE & BALANCE SIND NOCH EXPERIMENTELL.",
+      "max_chars": 48,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Third warning line in New Experience beta popup"
+    },
+    "hud.error.not_enough_gold_200": {
+      "category": "hud_error",
+      "en": "need 200 gold to reset spec",
+      "translation": "200 gold fuer reset noetig",
+      "max_chars": 40,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Error shown when trying to reset spec without 200 gold"
     }
   }
 }

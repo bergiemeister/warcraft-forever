@@ -64,6 +64,25 @@ int war_sim_is_caster(uint8_t type)
     return type == 0x0a || type == 0x0b || type == 0x0c || type == 0x0d;
 }
 
+int war_sim_is_new(const WarSim *sim)
+{
+    return sim && sim->gameplay_new >= WAR_GAMEPLAY_NEW;
+}
+
+int war_sim_is_new_experience(const WarSim *sim)
+{
+    return sim && sim->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE;
+}
+
+uint8_t war_sim_unit_range_for(const WarSim *sim, const WarSimUnit *unit)
+{
+    if (unit && war_sim_is_new_experience(sim) &&
+        unit->type == 0x09 && unit->exp_spear_thrown) {
+        return 1;
+    }
+    return unit ? war_sim_unit_range(unit->type) : 1;
+}
+
 uint8_t war_sim_unit_range(uint8_t type)
 {
     switch (type) {
@@ -111,7 +130,12 @@ uint16_t war_sim_unit_damage(const WarSim *sim, const WarSimUnit *unit)
         break;
     case 8:
     case 9:
-        base = 4;
+        if (war_sim_is_new_experience(sim) && unit->type == 9 &&
+            unit->exp_spear_thrown) {
+            base = 11;
+        } else {
+            base = 4;
+        }
         break;
     case 0x0a:
     case 0x0b:
@@ -146,10 +170,25 @@ uint16_t war_sim_unit_damage(const WarSim *sim, const WarSimUnit *unit)
         break;
     }
     if (sim && unit->owner < 5) {
-        if (unit->type == 8 || unit->type == 9) {
+        if ((unit->type == 8 || unit->type == 9) &&
+            !(war_sim_is_new_experience(sim) && unit->type == 9 &&
+              unit->exp_spear_thrown)) {
             base = (uint16_t)(base + sim->upgrades[unit->owner][0] * 2u);
         } else if (!war_sim_is_caster(unit->type) && unit->type < 0x20) {
             base = (uint16_t)(base + sim->upgrades[unit->owner][1] * 2u);
+        }
+    }
+    if (war_sim_is_new_experience(sim)) {
+        uint32_t pct = 100u;
+
+        if (unit->exp_eff_ticks[WAR_EXP_EFF_ENRAGE] > 0) {
+            pct += 40u;
+        }
+        if (unit->exp_eff_ticks[WAR_EXP_EFF_SHOUT] > 0) {
+            pct += 25u;
+        }
+        if (pct != 100u) {
+            base = (uint16_t)((base * pct + 50u) / 100u);
         }
     }
     return base;
@@ -175,6 +214,30 @@ static uint8_t unit_base_armor(uint8_t type)
     default:
         return 0;
     }
+}
+
+static uint8_t unit_attack_cooldown_ticks_for(const WarSim *sim,
+                                              const WarSimUnit *unit)
+{
+    uint8_t cd;
+    uint8_t type = unit ? unit->type : 0;
+
+    if (type == 4 || type == 5) {
+        cd = 96;
+    } else if (war_sim_unit_range_for(sim, unit) > 1) {
+        cd = 40;
+    } else {
+        cd = 32;
+    }
+    if (unit && war_sim_is_new_experience(sim)) {
+        if (unit->exp_eff_ticks[WAR_EXP_EFF_ENRAGE] > 0 && cd > 20u) {
+            cd = (uint8_t)(cd * 3u / 4u);
+        }
+        if (unit->exp_eff_ticks[WAR_EXP_EFF_CHILL] > 0) {
+            cd = (uint8_t)(cd + cd / 3u);
+        }
+    }
+    return cd;
 }
 
 static uint8_t unit_attack_cooldown_ticks(uint8_t type)
@@ -407,12 +470,203 @@ void war_sim_set_pop_limit(WarSim *sim, uint16_t pop_limit)
     sim->pop_limit = pop_limit;
 }
 
+void war_sim_init_exp_unit(const WarSim *sim, WarSimUnit *unit,
+                           uint8_t is_skeleton)
+{
+    WarExpClass cls;
+
+    if (!unit) {
+        return;
+    }
+    if (is_skeleton || unit->type == 0x1a) {
+        unit->exp_is_skeleton = 1;
+        unit->exp_xp = 0;
+        unit->exp_rank = WAR_EXP_RANK_LOW;
+        unit->exp_spec = 0;
+        unit->exp_autocast = 0;
+        if (war_sim_is_new_experience(sim)) {
+            unit->mana = WAR_EXP_RAGE_START;
+        }
+        return;
+    }
+    cls = war_exp_class_for_type(unit->type);
+    if (cls == WAR_EXP_CLASS_NONE) {
+        return;
+    }
+    unit->exp_is_skeleton = 0;
+    unit->exp_xp = 0;
+    unit->exp_rank = WAR_EXP_RANK_LOW;
+    unit->exp_autocast = 0;
+    unit->exp_spear_thrown = 0;
+    unit->exp_arcane_stacks = 0;
+    unit->exp_arcane_decay_ticks = 0;
+    if (cls == WAR_EXP_CLASS_HUNTER_MARKSMAN ||
+        cls == WAR_EXP_CLASS_HUNTER_SURVIVAL) {
+        unit->exp_spec = 1;
+    } else {
+        unit->exp_spec = 0;
+    }
+    if (war_sim_is_new_experience(sim)) {
+        if (war_exp_unit_uses_rage(unit->type)) {
+            unit->mana = WAR_EXP_RAGE_START;
+        } else {
+            uint8_t mx = war_exp_unit_max_resource(unit->type);
+
+            unit->mana = WAR_EXP_MANA_START <= mx ? WAR_EXP_MANA_START : mx;
+        }
+    }
+}
+
+void war_sim_award_xp(WarSim *sim, WarSimUnit *unit, uint16_t xp)
+{
+    uint32_t total;
+
+    if (!sim || !war_sim_is_new_experience(sim) || !unit || !unit->active ||
+        war_sim_is_building(unit) || unit->exp_is_skeleton ||
+        unit->type == 0x1a || !war_exp_is_eligible_type(unit->type)) {
+        return;
+    }
+    if (xp == 0) {
+        return;
+    }
+    total = (uint32_t)unit->exp_xp + (uint32_t)xp;
+    if (total > WAR_EXP_XP_RANK3) {
+        total = WAR_EXP_XP_RANK3;
+    }
+    unit->exp_xp = (uint16_t)total;
+    unit->exp_rank = war_exp_rank_for_xp(unit->exp_xp);
+}
+
+int war_sim_has_active_aoe(const WarSim *sim, uint8_t owner, uint8_t aoe_limit_id)
+{
+    uint8_t hkind = 0;
+    int i;
+
+    if (!sim || aoe_limit_id == 0) {
+        return 0;
+    }
+    if (aoe_limit_id == 1) {
+        hkind = WAR_HAZARD_BLIZZARD;
+    } else if (aoe_limit_id == 2) {
+        hkind = WAR_HAZARD_FLAMESTRIKE;
+    } else if (aoe_limit_id == 3) {
+        hkind = WAR_HAZARD_RAIN_OF_FIRE_EXP;
+    } else {
+        return 0;
+    }
+    for (i = 0; i < WAR_SIM_MAX_HAZARDS; i++) {
+        if (sim->hazards[i].active && sim->hazards[i].kind == hkind &&
+            sim->hazards[i].owner == owner) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int war_sim_can_cast_exp_ability(const WarSim *sim, const WarSimUnit *unit,
+                                 int slot, int *out_reason)
+{
+    WarExpAbilityId ab;
+    const WarExpAbilityDef *def;
+    WarExpClass cls;
+    uint8_t cost;
+
+    if (out_reason) {
+        *out_reason = 0;
+    }
+    if (!sim || !war_sim_is_new_experience(sim) || !unit || !unit->active ||
+        war_sim_is_building(unit) || slot < 0 || slot >= 3) {
+        return 0;
+    }
+    cls = war_exp_class_for_type(unit->type);
+    if (cls == WAR_EXP_CLASS_NONE) {
+        return 0;
+    }
+    if (slot > 0 && (unit->exp_is_skeleton || unit->type == 0x1a)) {
+        if (out_reason) {
+            *out_reason = 1; /* rank/skel locked */
+        }
+        return 0;
+    }
+    if (slot > 0 && war_exp_class_has_spec_choice(cls) && unit->exp_spec == 0) {
+        if (out_reason) {
+            *out_reason = 2; /* need spec */
+        }
+        return 0;
+    }
+    ab = war_exp_ability_for_unit(unit->type, unit->exp_spec,
+                                  unit->exp_is_skeleton, slot);
+    def = war_exp_ability_def(ab);
+    if (!def) {
+        return 0;
+    }
+    if (unit->exp_rank < def->rank_req) {
+        if (out_reason) {
+            *out_reason = 1; /* locked by rank */
+        }
+        return 0;
+    }
+    if (ab == WAR_EXP_AB_SPEAR_THROW && unit->exp_spear_thrown) {
+        if (out_reason) {
+            *out_reason = 5; /* spear already thrown */
+        }
+        return 0;
+    }
+    if (unit->exp_cd[slot] > 0 ||
+        (def->shared_cd_group == 1 && unit->exp_shared_cd > 0)) {
+        if (out_reason) {
+            *out_reason = 3; /* on cooldown */
+        }
+        return 0;
+    }
+    if (def->aoe_limit_id &&
+        war_sim_has_active_aoe(sim, unit->owner, def->aoe_limit_id)) {
+        if (out_reason) {
+            *out_reason = 4; /* aoe active limit */
+        }
+        return 0;
+    }
+    cost = war_exp_effective_mana_cost(def, unit->exp_arcane_stacks);
+    if (unit->mana < cost) {
+        if (out_reason) {
+            *out_reason = 6; /* not enough mana/rage */
+        }
+        return 0;
+    }
+    return 1;
+}
+
 void war_sim_set_gameplay_new(WarSim *sim, int gameplay_new)
 {
+    uint8_t prev;
+    uint8_t mode;
+    int i;
+
     if (!sim) {
         return;
     }
-    sim->gameplay_new = gameplay_new ? 1 : 0;
+    prev = sim->gameplay_new;
+    if (gameplay_new <= 0) {
+        mode = WAR_GAMEPLAY_CLASSIC;
+    } else if (gameplay_new >= WAR_GAMEPLAY_NEW_EXPERIENCE) {
+        mode = WAR_GAMEPLAY_NEW_EXPERIENCE;
+    } else {
+        mode = WAR_GAMEPLAY_NEW;
+    }
+    sim->gameplay_new = mode;
+    if (mode == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+        sim->spawn_corpses = 1;
+        if (prev != WAR_GAMEPLAY_NEW_EXPERIENCE && sim->tick == 0) {
+            for (i = 0; i < sim->count; i++) {
+                WarSimUnit *u = &sim->units[i];
+
+                if (u->active && !war_sim_is_building(u) &&
+                    u->type != WAR_SIM_CORPSE_TYPE) {
+                    war_sim_init_exp_unit(sim, u, u->type == 0x1a ? 1u : 0u);
+                }
+            }
+        }
+    }
 }
 
 void war_sim_set_mission_objectives(WarSim *sim, uint16_t objectives)
@@ -742,6 +996,9 @@ int war_sim_load_units(WarSim *sim, const WarScenarioUnits *scenario)
         dst->gold = src->gold;
         dst->active = 1;
         dst->under_construction = 0;
+        if (war_sim_is_new_experience(sim)) {
+            war_sim_init_exp_unit(sim, dst, dst->type == 0x1a ? 1u : 0u);
+        }
         sim->count++;
     }
     update_sim_explored(sim);
@@ -806,6 +1063,21 @@ uint32_t war_sim_player_lumber(const WarSim *sim, uint8_t owner)
         return 0;
     }
     return sim->lumber[owner];
+}
+
+uint16_t war_sim_unit_max_hp_for(const WarSim *sim, const WarSimUnit *unit)
+{
+    uint16_t base;
+
+    if (!unit) {
+        return 0;
+    }
+    base = war_sim_unit_max_hp(unit->type);
+    if (war_sim_is_new_experience(sim) &&
+        unit->exp_eff_ticks[WAR_EXP_EFF_FORTITUDE] > 0) {
+        base = (uint16_t)((base * 135u + 50u) / 100u);
+    }
+    return base;
 }
 
 uint16_t war_sim_unit_max_hp(uint8_t type)
@@ -1483,6 +1755,13 @@ static int32_t unit_move_step(const WarSim *sim, WarSimUnit *unit)
     if (on_road) {
         base_q100 = (base_q100 * WAR_ROAD_SPEED_PCT + 50) / 100;
     }
+    if (war_sim_is_new_experience(sim)) {
+        if (unit->exp_charge_ticks > 0) {
+            base_q100 = base_q100 * 3;
+        } else if (unit->exp_eff_ticks[WAR_EXP_EFF_CHILL] > 0) {
+            base_q100 = (base_q100 * 60 + 50) / 100;
+        }
+    }
     total_q100 = (int)unit->move_sub + base_q100;
     step = (int32_t)(total_q100 / 100);
     unit->move_sub = (uint8_t)(total_q100 % 100);
@@ -2147,6 +2426,9 @@ static int spawn_trained_unit(WarSim *sim, WarSimUnit *building, uint8_t type,
                 unit->mana = war_sim_is_caster(type) ? 100u : 0u;
                 unit->active = 1;
                 unit->under_construction = 0;
+                if (war_sim_is_new_experience(sim)) {
+                    war_sim_init_exp_unit(sim, unit, type == 0x1a ? 1u : 0u);
+                }
                 if (building->rally_set) {
                     if ((type == WAR_SIM_WORKER_TYPE ||
                          type == WAR_SIM_WORKER_TYPE_ALT) &&
@@ -2259,6 +2541,9 @@ int war_sim_place_custom_unit(WarSim *sim, int anchor_tx, int anchor_ty,
                 unit->mana = war_sim_is_caster(type) ? 100u : 0u;
                 unit->active = 1;
                 unit->under_construction = 0;
+                if (war_sim_is_new_experience(sim)) {
+                    war_sim_init_exp_unit(sim, unit, type == 0x1a ? 1u : 0u);
+                }
                 return 1;
             }
         }
@@ -3259,8 +3544,8 @@ static void add_fx(WarSim *sim, uint8_t kind, int32_t x, int32_t y,
     sim->effects[slot].total_ticks = total_ticks ? total_ticks : 8;
 }
 
-static void add_hazard(WarSim *sim, uint8_t kind, uint8_t owner, int16_t tx,
-                       int16_t ty, uint8_t duration)
+static void add_hazard_ex(WarSim *sim, uint8_t kind, uint8_t owner, int16_t tx,
+                          int16_t ty, uint16_t duration, uint16_t caster_ref)
 {
     int i;
     int slot = -1;
@@ -3284,6 +3569,13 @@ static void add_hazard(WarSim *sim, uint8_t kind, uint8_t owner, int16_t tx,
     sim->hazards[slot].ty = ty;
     sim->hazards[slot].ticks = duration;
     sim->hazards[slot].tick_mod = 0;
+    sim->hazards[slot].caster_ref = caster_ref;
+}
+
+static void add_hazard(WarSim *sim, uint8_t kind, uint8_t owner, int16_t tx,
+                       int16_t ty, uint8_t duration)
+{
+    add_hazard_ex(sim, kind, owner, tx, ty, duration, 0);
 }
 
 static void emit_sound(WarSim *sim, uint8_t kind, uint8_t unit_type,
@@ -3419,6 +3711,9 @@ static int spawn_summon_near(WarSim *sim, uint8_t owner, uint8_t type,
                 unit->owner = owner;
                 unit->hp = war_sim_unit_max_hp(type);
                 unit->active = 1;
+                if (war_sim_is_new_experience(sim)) {
+                    war_sim_init_exp_unit(sim, unit, type == 0x1a ? 1u : 0u);
+                }
                 add_fx(sim, WAR_FX_SUMMON, unit->px + 8, unit->py + 8,
                        unit->px + 8, unit->py + 8, 12);
                 return 1;
@@ -3467,11 +3762,13 @@ static int tile_distance_chebyshev(int x0, int y0, int x1, int y1)
     return dx > dy ? dx : dy;
 }
 
-static void apply_damage_to_unit(WarSim *sim, WarSimUnit *target,
-                                 uint16_t raw_dmg, uint8_t attacker_owner,
-                                 int ignore_armor)
+static void apply_damage_from_unit(WarSim *sim, WarSimUnit *attacker,
+                                   WarSimUnit *target, uint16_t raw_dmg,
+                                   uint8_t attacker_owner, int ignore_armor,
+                                   int is_ability)
 {
     uint16_t dmg = raw_dmg;
+    int new_exp = war_sim_is_new_experience(sim);
 
     if (!sim || !target || !target->active || is_gold_mine(target) ||
         target->type == WAR_SIM_CORPSE_TYPE) {
@@ -3479,6 +3776,28 @@ static void apply_damage_to_unit(WarSim *sim, WarSimUnit *target,
     }
     if (target->unholy_ticks > 0) {
         return;
+    }
+    if (new_exp) {
+        target->exp_combat_ticks = WAR_EXP_COMBAT_TIMEOUT_TICKS;
+        if (attacker && attacker->active) {
+            attacker->exp_combat_ticks = WAR_EXP_COMBAT_TIMEOUT_TICKS;
+        }
+        /* Divine Shield immunity */
+        if (target->exp_eff_ticks[WAR_EXP_EFF_SHIELD] > 0 &&
+            target->exp_shield_hp == 0xffffu) {
+            return;
+        }
+        /* Wither: +30% damage taken from other units/attacks */
+        if (target->exp_eff_ticks[WAR_EXP_EFF_WITHER] > 0) {
+            uint16_t w_src = target->exp_eff_source[WAR_EXP_EFF_WITHER];
+            uint16_t a_ref = attacker ? (uint16_t)(attacker - sim->units + 1) : 0u;
+
+            if (!is_ability || a_ref == 0 || a_ref != w_src) {
+                dmg = (uint16_t)((dmg * (100u + WAR_EXP_WITHER_BONUS_DMG_PCT) +
+                                  50u) /
+                                 100u);
+            }
+        }
     }
     if (!ignore_armor) {
         uint8_t arm = unit_base_armor(target->type);
@@ -3488,10 +3807,48 @@ static void apply_damage_to_unit(WarSim *sim, WarSimUnit *target,
         } else if (war_sim_is_building(target)) {
             arm = 3;
         }
+        if (new_exp && target->exp_eff_ticks[WAR_EXP_EFF_DEVOTION] > 0) {
+            arm = (uint8_t)(arm + 4u);
+        }
         if (dmg > arm + 1u) {
             dmg = (uint16_t)(dmg - arm);
         } else {
             dmg = 1;
+        }
+    }
+    if (new_exp) {
+        /* Warrior Shield Block: 50% damage reduction */
+        if (target->exp_eff_ticks[WAR_EXP_EFF_SHIELD] > 0 &&
+            war_exp_class_for_type(target->type) == WAR_EXP_CLASS_WARRIOR) {
+            dmg = (uint16_t)((dmg + 1u) / 2u);
+            if (dmg < 1u) {
+                dmg = 1u;
+            }
+        }
+        /* PW: Shield absorb */
+        if (target->exp_eff_ticks[WAR_EXP_EFF_SHIELD] > 0 &&
+            target->exp_shield_hp > 0 && target->exp_shield_hp != 0xffffu) {
+            if (target->exp_shield_hp >= dmg) {
+                target->exp_shield_hp = (uint16_t)(target->exp_shield_hp - dmg);
+                if (target->exp_shield_hp == 0) {
+                    target->exp_eff_ticks[WAR_EXP_EFF_SHIELD] = 0;
+                }
+                dmg = 0;
+            } else {
+                dmg = (uint16_t)(dmg - target->exp_shield_hp);
+                target->exp_shield_hp = 0;
+                target->exp_eff_ticks[WAR_EXP_EFF_SHIELD] = 0;
+            }
+        }
+        /* Rage generation on hit & damaged */
+        if (war_exp_unit_uses_rage(target->type) && dmg > 0) {
+            uint16_t nr = (uint16_t)target->mana + WAR_EXP_RAGE_ON_DAMAGED;
+            target->mana = (uint8_t)(nr > WAR_EXP_RAGE_MAX ? WAR_EXP_RAGE_MAX : nr);
+        }
+        if (attacker && attacker->active && !is_ability &&
+            war_exp_unit_uses_rage(attacker->type)) {
+            uint16_t nr = (uint16_t)attacker->mana + WAR_EXP_RAGE_ON_HIT;
+            attacker->mana = (uint8_t)(nr > WAR_EXP_RAGE_MAX ? WAR_EXP_RAGE_MAX : nr);
         }
     }
     target->last_attacker = attacker_owner;
@@ -3502,12 +3859,26 @@ static void apply_damage_to_unit(WarSim *sim, WarSimUnit *target,
         emit_sound(sim, WAR_SND_UNDER_ATTACK, target->type, target->owner,
                    target->tx, target->ty);
     }
+    if (dmg == 0) {
+        return;
+    }
     if (target->hp > dmg) {
         target->hp = (uint16_t)(target->hp - dmg);
     } else {
         target->hp = 0;
         target->active = 0;
         target->selected = 0;
+        if (new_exp && attacker && attacker->active &&
+            !war_sim_are_allies(sim, attacker->owner, target->owner)) {
+            war_sim_award_xp(sim, attacker,
+                             war_exp_kill_xp_for_type(target->type));
+            if (war_exp_class_for_type(attacker->type) == WAR_EXP_CLASS_PRIEST &&
+                (war_sim_random(sim, 0) % 100) <
+                    WAR_EXP_PRIEST_SPIRIT_TAP_CHANCE) {
+                attacker->exp_eff_ticks[WAR_EXP_EFF_SPIRIT_TAP] =
+                    WAR_EXP_PRIEST_SPIRIT_TAP_TICKS;
+            }
+        }
         if (is_gold_depot(target) && target->gold > 0 && target->owner < 5) {
             sim->gold[target->owner] += target->gold;
             target->gold = 0;
@@ -3528,6 +3899,14 @@ static void apply_damage_to_unit(WarSim *sim, WarSimUnit *target,
         }
         spawn_corpse_at(sim, target);
     }
+}
+
+static void apply_damage_to_unit(WarSim *sim, WarSimUnit *target,
+                                 uint16_t raw_dmg, uint8_t attacker_owner,
+                                 int ignore_armor)
+{
+    apply_damage_from_unit(sim, NULL, target, raw_dmg, attacker_owner,
+                           ignore_armor, 0);
 }
 
 static int cast_spell_execute(WarSim *sim, WarSimUnit *caster,
@@ -3702,6 +4081,550 @@ static int cast_spell_execute(WarSim *sim, WarSimUnit *caster,
         return 1;
     }
     return 0;
+}
+
+static void exp_apply_effect(WarSim *sim, WarSimUnit *caster, WarSimUnit *target,
+                             WarExpEffectId eff, uint16_t dur_ticks)
+{
+    uint16_t cref = (sim && caster) ? (uint16_t)(caster - sim->units + 1) : 0u;
+
+    if (!target || !target->active || eff < 0 || eff >= WAR_EXP_EFF_COUNT) {
+        return;
+    }
+    target->exp_eff_ticks[eff] = dur_ticks;
+    target->exp_eff_source[eff] = cref;
+    target->exp_eff_dot_rem[eff] = WAR_EXP_TICKS_PER_SEC;
+}
+
+static uint16_t exp_dot_total_for_effect(WarExpEffectId eff,
+                                         const WarSimUnit *target)
+{
+    switch (eff) {
+    case WAR_EXP_EFF_BLEED:
+        return 26;
+    case WAR_EXP_EFF_POISON:
+        return 20;
+    case WAR_EXP_EFF_BURN:
+        return (target && target->exp_burn_spread_left > 0) ? 20 : 16;
+    case WAR_EXP_EFF_CORRUPTION:
+        return 32;
+    case WAR_EXP_EFF_SW_PAIN:
+        return 32;
+    case WAR_EXP_EFF_DRAIN_LIFE:
+        return 24;
+    default:
+        return 0;
+    }
+}
+
+static uint16_t exp_dot_dur_for_effect(WarExpEffectId eff)
+{
+    switch (eff) {
+    case WAR_EXP_EFF_BLEED:
+        return 7 * WAR_EXP_TICKS_PER_SEC;
+    case WAR_EXP_EFF_POISON:
+        return 6 * WAR_EXP_TICKS_PER_SEC;
+    case WAR_EXP_EFF_BURN:
+        return 4 * WAR_EXP_TICKS_PER_SEC;
+    case WAR_EXP_EFF_CORRUPTION:
+        return 8 * WAR_EXP_TICKS_PER_SEC;
+    case WAR_EXP_EFF_SW_PAIN:
+        return 8 * WAR_EXP_TICKS_PER_SEC;
+    case WAR_EXP_EFF_DRAIN_LIFE:
+        return 4 * WAR_EXP_TICKS_PER_SEC;
+    default:
+        return 4 * WAR_EXP_TICKS_PER_SEC;
+    }
+}
+
+static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
+                            int16_t x, int16_t y, uint16_t unit_ref)
+{
+    WarExpAbilityId ab;
+    const WarExpAbilityDef *def;
+    uint8_t cost;
+    uint16_t pwr;
+    int32_t cx;
+    int32_t cy;
+    uint16_t caster_ref;
+    WarSimUnit *target = NULL;
+    int reason = 0;
+
+    if (!sim || !caster || !caster->active ||
+        !war_sim_can_cast_exp_ability(sim, caster, slot, &reason)) {
+        return 0;
+    }
+    ab = war_exp_ability_for_unit(caster->type, caster->exp_spec,
+                                  caster->exp_is_skeleton, slot);
+    def = war_exp_ability_def(ab);
+    if (!def) {
+        return 0;
+    }
+    cost = war_exp_effective_mana_cost(def, caster->exp_arcane_stacks);
+    pwr = war_exp_effective_power(def, caster->exp_arcane_stacks);
+    if (caster->mana < cost) {
+        return 0;
+    }
+    caster_ref = (uint16_t)(caster - sim->units + 1);
+    cx = caster->px + 8;
+    cy = caster->py + 8;
+    if (unit_ref > 0 && unit_ref <= WAR_SIM_MAX_UNITS &&
+        sim->units[unit_ref - 1].active) {
+        target = &sim->units[unit_ref - 1];
+    }
+
+    if (def->target_mode == WAR_EXP_TGT_ENEMY) {
+        if (!target || war_sim_is_building(target) || is_gold_mine(target) ||
+            target->type == WAR_SIM_CORPSE_TYPE ||
+            war_sim_are_allies(sim, caster->owner, target->owner)) {
+            return 0;
+        }
+    } else if (def->target_mode == WAR_EXP_TGT_FRIENDLY) {
+        if (!target) {
+            target = caster;
+        }
+        if (!target->active || war_sim_is_building(target) ||
+            target->type == WAR_SIM_CORPSE_TYPE ||
+            !war_sim_are_allies(sim, caster->owner, target->owner)) {
+            return 0;
+        }
+    } else if (def->target_mode == WAR_EXP_TGT_ANY_UNIT) {
+        if (!target || war_sim_is_building(target) || is_gold_mine(target) ||
+            target->type == WAR_SIM_CORPSE_TYPE) {
+            return 0;
+        }
+    }
+
+    if (ab == WAR_EXP_AB_RAISE_DEAD_EXP) {
+        int raised = 0;
+        int i;
+
+        for (i = 0; i < sim->count && raised < (int)pwr; i++) {
+            WarSimUnit *corpse = &sim->units[i];
+            int dx = corpse->tx - x;
+            int dy = corpse->ty - y;
+
+            if (!corpse->active || corpse->type != WAR_SIM_CORPSE_TYPE) {
+                continue;
+            }
+            if (dx * dx + dy * dy <= 25) {
+                corpse->active = 0;
+                corpse->type = 0x1a;
+                corpse->owner = caster->owner;
+                corpse->hp = war_sim_unit_max_hp(0x1a);
+                corpse->corpse_ticks = 0;
+                corpse->order = WAR_ORDER_IDLE;
+                corpse->dest_x = corpse->tx;
+                corpse->dest_y = corpse->ty;
+                corpse->active = 1;
+                war_sim_init_exp_unit(sim, corpse, 1u);
+                add_fx(sim, WAR_FX_RAISE, corpse->px + 8, corpse->py + 8,
+                       corpse->px + 8, corpse->py + 8, 16);
+                raised++;
+            }
+        }
+        if (raised == 0) {
+            return 0;
+        }
+        caster->mana = (uint8_t)(caster->mana - cost);
+        caster->exp_cd[slot] = def->cd_ticks;
+        emit_sound(sim, WAR_SND_SPELL_CAST, 0x14, caster->owner, x, y);
+        return 1;
+    }
+
+    /* Deduct resource and trigger cooldown */
+    caster->mana = (uint8_t)(caster->mana - cost);
+    caster->exp_cd[slot] = def->cd_ticks;
+    if (def->shared_cd_group == 1) {
+        caster->exp_shared_cd = WAR_EXP_ARCHER_SHARED_CD_TICKS;
+    }
+    caster->invis_ticks = 0;
+    caster->reveal_ticks = 60u;
+    if (!def->is_rage && def->target_mode != WAR_EXP_TGT_FRIENDLY) {
+        caster->exp_combat_ticks = WAR_EXP_COMBAT_TIMEOUT_TICKS;
+    }
+    emit_sound(sim, WAR_SND_SPELL_CAST, caster->type, caster->owner, x, y);
+
+    switch (ab) {
+    case WAR_EXP_AB_CHARGE: {
+        uint16_t nr = (uint16_t)caster->mana + WAR_EXP_RAGE_CHARGE_GAIN;
+
+        caster->mana = (uint8_t)(nr > WAR_EXP_RAGE_MAX ? WAR_EXP_RAGE_MAX : nr);
+        caster->exp_charge_ticks = 16;
+        caster->exp_combat_ticks = WAR_EXP_COMBAT_TIMEOUT_TICKS;
+        add_fx(sim, WAR_FX_CHARGE, cx, cy, target->px + 8, target->py + 8, 14);
+        /* Dash immediately toward target if further than melee */
+        if (tile_distance_chebyshev(caster->tx, caster->ty, target->tx,
+                                    target->ty) > 1) {
+            int dx = target->tx > caster->tx ? -1 : (target->tx < caster->tx ? 1 : 0);
+            int dy = target->ty > caster->ty ? -1 : (target->ty < caster->ty ? 1 : 0);
+            int nx = target->tx + dx;
+            int ny = target->ty + dy;
+
+            if (nx >= 0 && nx < WAR_GRID_SIDE && ny >= 0 && ny < WAR_GRID_SIDE &&
+                (!sim->terrain_flags ||
+                 (sim->terrain_flags[ny * WAR_MAP_SIZE + nx] & 0x03ccu) == 0)) {
+                caster->tx = (int16_t)nx;
+                caster->ty = (int16_t)ny;
+                caster->px = (int32_t)nx * WAR_TILE_SIZE;
+                caster->py = (int32_t)ny * WAR_TILE_SIZE;
+            }
+        }
+        face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
+        if (target->active) {
+            exp_apply_effect(sim, caster, target, WAR_EXP_EFF_STUN, def->dur_ticks);
+        }
+        caster->order = WAR_ORDER_ATTACK;
+        caster->target_ref = (uint16_t)(target - sim->units + 1);
+        caster->dest_x = target->tx;
+        caster->dest_y = target->ty;
+        return 1;
+    }
+    case WAR_EXP_AB_SHIELD_BLOCK:
+        exp_apply_effect(sim, caster, caster, WAR_EXP_EFF_SHIELD, def->dur_ticks);
+        add_fx(sim, WAR_FX_HOLY, cx, cy, cx, cy, 18);
+        return 1;
+    case WAR_EXP_AB_ENRAGE:
+        exp_apply_effect(sim, caster, caster, WAR_EXP_EFF_ENRAGE, def->dur_ticks);
+        add_fx(sim, WAR_FX_FIRE, cx, cy, cx, cy, 18);
+        return 1;
+    case WAR_EXP_AB_THUNDER_CLAP:
+    case WAR_EXP_AB_WHIRLWIND:
+    case WAR_EXP_AB_FROST_NOVA:
+    case WAR_EXP_AB_ARCANE_EXPLOSION: {
+        int j;
+        uint8_t fxk = ab == WAR_EXP_AB_FROST_NOVA
+                          ? WAR_FX_FROST
+                          : (ab == WAR_EXP_AB_ARCANE_EXPLOSION
+                                 ? WAR_FX_ARCANE
+                                 : (ab == WAR_EXP_AB_THUNDER_CLAP
+                                        ? WAR_FX_FROST
+                                        : WAR_FX_CHARGE));
+
+        add_fx(sim, fxk, cx, cy, cx, cy, 20);
+        for (j = 0; j < sim->count; j++) {
+            WarSimUnit *u = &sim->units[j];
+
+            if (!u->active || is_gold_mine(u) || u->type == WAR_SIM_CORPSE_TYPE ||
+                war_sim_are_allies(sim, caster->owner, u->owner) ||
+                u->owner >= 4) {
+                continue;
+            }
+            if (tile_distance_chebyshev(caster->tx, caster->ty, u->tx, u->ty) <=
+                (int)def->aoe_radius) {
+                apply_damage_from_unit(sim, caster, u, pwr, caster->owner,
+                                       ab == WAR_EXP_AB_FROST_NOVA ||
+                                           ab == WAR_EXP_AB_ARCANE_EXPLOSION,
+                                       1);
+                if (u->active && def->effect_id >= 0) {
+                    exp_apply_effect(sim, caster, u,
+                                     (WarExpEffectId)def->effect_id,
+                                     def->dur_ticks);
+                }
+            }
+        }
+        return 1;
+    }
+    case WAR_EXP_AB_BATTLE_SHOUT:
+    case WAR_EXP_AB_DEVOTION_AURA: {
+        int j;
+        WarExpEffectId eff = (WarExpEffectId)def->effect_id;
+
+        add_fx(sim, WAR_FX_HOLY, cx, cy, cx, cy, 24);
+        for (j = 0; j < sim->count; j++) {
+            WarSimUnit *u = &sim->units[j];
+
+            if (!u->active || war_sim_is_building(u) ||
+                u->type == WAR_SIM_CORPSE_TYPE ||
+                !war_sim_are_allies(sim, caster->owner, u->owner)) {
+                continue;
+            }
+            if (tile_distance_chebyshev(caster->tx, caster->ty, u->tx, u->ty) <=
+                (int)def->aoe_radius) {
+                exp_apply_effect(sim, caster, u, eff, def->dur_ticks);
+            }
+        }
+        return 1;
+    }
+    case WAR_EXP_AB_REND:
+    case WAR_EXP_AB_LACERATE:
+        face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
+        if (target->active) {
+            exp_apply_effect(sim, caster, target, WAR_EXP_EFF_BLEED,
+                             def->dur_ticks);
+        }
+        add_fx(sim, WAR_FX_CHARGE, cx, cy, target->px + 8, target->py + 8, 12);
+        return 1;
+    case WAR_EXP_AB_MONGOOSE_BITE:
+        face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
+        add_fx(sim, WAR_FX_CHARGE, cx, cy, target->px + 8, target->py + 8, 10);
+        return 1;
+    case WAR_EXP_AB_SERPENT_STING:
+        face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        add_fx(sim, WAR_FX_PROJECTILE_ARROW, cx, cy, target->px + 8,
+               target->py + 8, 16);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
+        if (target->active) {
+            exp_apply_effect(sim, caster, target, WAR_EXP_EFF_POISON,
+                             def->dur_ticks);
+        }
+        return 1;
+    case WAR_EXP_AB_AIMED_SHOT:
+        face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        add_fx(sim, WAR_FX_PROJECTILE_ARROW, cx, cy, target->px + 8,
+               target->py + 8, 18);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
+        return 1;
+    case WAR_EXP_AB_MULTI_SHOT: {
+        int hits = 0;
+        int j;
+
+        face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        add_fx(sim, WAR_FX_PROJECTILE_ARROW, cx, cy, target->px + 8,
+               target->py + 8, 16);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
+        hits++;
+        for (j = 0; j < sim->count && hits < 3; j++) {
+            WarSimUnit *u = &sim->units[j];
+
+            if (u == target || !u->active || is_gold_mine(u) ||
+                u->type == WAR_SIM_CORPSE_TYPE || u->owner >= 4 ||
+                war_sim_are_allies(sim, caster->owner, u->owner)) {
+                continue;
+            }
+            if (tile_distance_chebyshev(target->tx, target->ty, u->tx, u->ty) <=
+                (int)def->aoe_radius) {
+                add_fx(sim, WAR_FX_PROJECTILE_ARROW, cx, cy, u->px + 8,
+                       u->py + 8, 16);
+                apply_damage_from_unit(sim, caster, u, pwr, caster->owner, 0, 1);
+                hits++;
+            }
+        }
+        return 1;
+    }
+    case WAR_EXP_AB_SPEAR_THROW:
+        face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        add_fx(sim, WAR_FX_PROJECTILE_SPEAR, cx, cy, target->px + 8,
+               target->py + 8, 18);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
+        if (target->active) {
+            exp_apply_effect(sim, caster, target, WAR_EXP_EFF_POISON,
+                             def->dur_ticks);
+        }
+        caster->exp_spear_thrown = 1;
+        return 1;
+    case WAR_EXP_AB_HOLY_LIGHT:
+    case WAR_EXP_AB_FLASH_OF_LIGHT:
+    case WAR_EXP_AB_LESSER_HEAL:
+    case WAR_EXP_AB_HEAL: {
+        uint16_t max_hp = war_sim_unit_max_hp_for(sim, target);
+        uint32_t nhp = (uint32_t)target->hp + pwr;
+
+        target->hp = (uint16_t)(nhp > max_hp ? max_hp : nhp);
+        add_fx(sim, WAR_FX_HEAL, target->px + 8, target->py + 8,
+               target->px + 8, target->py + 8, 28);
+        return 1;
+    }
+    case WAR_EXP_AB_PRAYER_OF_HEALING: {
+        int j;
+        int ax = target ? target->tx : caster->tx;
+        int ay = target ? target->ty : caster->ty;
+
+        add_fx(sim, WAR_FX_HEAL, ax * WAR_TILE_SIZE + 8,
+               ay * WAR_TILE_SIZE + 8, ax * WAR_TILE_SIZE + 8,
+               ay * WAR_TILE_SIZE + 8, 32);
+        for (j = 0; j < sim->count; j++) {
+            WarSimUnit *u = &sim->units[j];
+
+            if (!u->active || war_sim_is_building(u) ||
+                u->type == WAR_SIM_CORPSE_TYPE ||
+                !war_sim_are_allies(sim, caster->owner, u->owner)) {
+                continue;
+            }
+            if (tile_distance_chebyshev(ax, ay, u->tx, u->ty) <=
+                (int)def->aoe_radius) {
+                uint16_t max_hp = war_sim_unit_max_hp_for(sim, u);
+                uint32_t nhp = (uint32_t)u->hp + pwr;
+
+                u->hp = (uint16_t)(nhp > max_hp ? max_hp : nhp);
+                add_fx(sim, WAR_FX_HEAL, u->px + 8, u->py + 8,
+                       u->px + 8, u->py + 8, 20);
+            }
+        }
+        return 1;
+    }
+    case WAR_EXP_AB_HOLY_SHOCK:
+        if (war_sim_are_allies(sim, caster->owner, target->owner)) {
+            uint16_t max_hp = war_sim_unit_max_hp_for(sim, target);
+            uint32_t nhp = (uint32_t)target->hp + pwr;
+
+            target->hp = (uint16_t)(nhp > max_hp ? max_hp : nhp);
+            add_fx(sim, WAR_FX_HEAL, target->px + 8, target->py + 8,
+                   target->px + 8, target->py + 8, 26);
+        } else {
+            add_fx(sim, WAR_FX_HOLY, cx, cy, target->px + 8, target->py + 8, 20);
+            apply_damage_from_unit(sim, caster, target, 28, caster->owner, 1, 1);
+        }
+        return 1;
+    case WAR_EXP_AB_DIVINE_SHIELD:
+        exp_apply_effect(sim, caster, caster, WAR_EXP_EFF_SHIELD, def->dur_ticks);
+        caster->exp_shield_hp = 0xffffu;
+        add_fx(sim, WAR_FX_HOLY, cx, cy, cx, cy, 30);
+        return 1;
+    case WAR_EXP_AB_TURN_UNDEAD:
+        add_fx(sim, WAR_FX_HOLY, cx, cy, target->px + 8, target->py + 8, 22);
+        if (war_exp_is_undead_type(target->type)) {
+            apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
+            if (target->active) {
+                exp_apply_effect(sim, caster, target, WAR_EXP_EFF_FEAR,
+                                 def->dur_ticks);
+            }
+        } else {
+            apply_damage_from_unit(sim, caster, target, 8, caster->owner, 1, 1);
+        }
+        return 1;
+    case WAR_EXP_AB_HAMMER_OF_JUSTICE:
+        add_fx(sim, WAR_FX_HOLY, cx, cy, target->px + 8, target->py + 8, 20);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
+        if (target->active) {
+            exp_apply_effect(sim, caster, target, WAR_EXP_EFF_STUN,
+                             def->dur_ticks);
+        }
+        return 1;
+    case WAR_EXP_AB_PW_SHIELD:
+        exp_apply_effect(sim, caster, target, WAR_EXP_EFF_SHIELD, def->dur_ticks);
+        target->exp_shield_hp = pwr;
+        add_fx(sim, WAR_FX_HOLY, target->px + 8, target->py + 8,
+               target->px + 8, target->py + 8, 24);
+        return 1;
+    case WAR_EXP_AB_PW_FORTITUDE: {
+        int had_fort = target->exp_eff_ticks[WAR_EXP_EFF_FORTITUDE] > 0;
+        uint16_t base_max = war_sim_unit_max_hp(target->type);
+        uint16_t new_max;
+
+        exp_apply_effect(sim, caster, target, WAR_EXP_EFF_FORTITUDE,
+                         def->dur_ticks);
+        new_max = war_sim_unit_max_hp_for(sim, target);
+        if (!had_fort && new_max > base_max) {
+            uint32_t nhp = (uint32_t)target->hp + (new_max - base_max);
+
+            target->hp = (uint16_t)(nhp > new_max ? new_max : nhp);
+        }
+        add_fx(sim, WAR_FX_HOLY, target->px + 8, target->py + 8,
+               target->px + 8, target->py + 8, 24);
+        return 1;
+    }
+    case WAR_EXP_AB_SW_PAIN:
+        add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 18);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
+        if (target->active) {
+            exp_apply_effect(sim, caster, target, WAR_EXP_EFF_SW_PAIN,
+                             def->dur_ticks);
+        }
+        return 1;
+    case WAR_EXP_AB_MIND_BLAST:
+        add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 18);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
+        return 1;
+    case WAR_EXP_AB_FROSTBOLT:
+        add_fx(sim, WAR_FX_FROST, cx, cy, target->px + 8, target->py + 8, 18);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
+        if (target->active) {
+            exp_apply_effect(sim, caster, target, WAR_EXP_EFF_CHILL,
+                             def->dur_ticks);
+        }
+        return 1;
+    case WAR_EXP_AB_BLIZZARD:
+        add_hazard_ex(sim, WAR_HAZARD_BLIZZARD, caster->owner, x, y,
+                      def->dur_ticks, caster_ref);
+        add_fx(sim, WAR_FX_BLIZZARD, cx, cy, x * WAR_TILE_SIZE + 8,
+               y * WAR_TILE_SIZE + 8, 30);
+        return 1;
+    case WAR_EXP_AB_FIREBALL:
+        add_fx(sim, WAR_FX_FIRE, cx, cy, target->px + 8, target->py + 8, 20);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
+        if (target->active) {
+            exp_apply_effect(sim, caster, target, WAR_EXP_EFF_BURN,
+                             def->dur_ticks);
+        }
+        return 1;
+    case WAR_EXP_AB_FLAMESTRIKE: {
+        int j;
+
+        add_fx(sim, WAR_FX_FIRE, cx, cy, x * WAR_TILE_SIZE + 8,
+               y * WAR_TILE_SIZE + 8, 30);
+        for (j = 0; j < sim->count; j++) {
+            WarSimUnit *u = &sim->units[j];
+
+            if (!u->active || is_gold_mine(u) || u->type == WAR_SIM_CORPSE_TYPE ||
+                war_sim_are_allies(sim, caster->owner, u->owner) ||
+                u->owner >= 4) {
+                continue;
+            }
+            if (tile_distance_chebyshev(x, y, u->tx, u->ty) <=
+                (int)def->aoe_radius) {
+                apply_damage_from_unit(sim, caster, u, pwr, caster->owner, 1, 1);
+                if (u->active) {
+                    exp_apply_effect(sim, caster, u, WAR_EXP_EFF_BURN,
+                                     def->dur_ticks);
+                }
+            }
+        }
+        add_hazard_ex(sim, WAR_HAZARD_FLAMESTRIKE, caster->owner, x, y,
+                      def->dur_ticks, caster_ref);
+        return 1;
+    }
+    case WAR_EXP_AB_ARCANE_BLAST:
+        add_fx(sim, WAR_FX_ARCANE, cx, cy, target->px + 8, target->py + 8, 18);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
+        if (caster->exp_arcane_stacks < WAR_EXP_ARCANE_STACK_MAX) {
+            caster->exp_arcane_stacks++;
+        }
+        caster->exp_arcane_decay_ticks = WAR_EXP_ARCANE_DECAY_TICKS;
+        return 1;
+    case WAR_EXP_AB_SHADOW_BOLT:
+        add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 18);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
+        return 1;
+    case WAR_EXP_AB_CORRUPTION:
+        add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 20);
+        exp_apply_effect(sim, caster, target, WAR_EXP_EFF_CORRUPTION,
+                         def->dur_ticks);
+        return 1;
+    case WAR_EXP_AB_DRAIN_LIFE:
+        add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 20);
+        exp_apply_effect(sim, caster, target, WAR_EXP_EFF_DRAIN_LIFE,
+                         def->dur_ticks);
+        return 1;
+    case WAR_EXP_AB_WITHER:
+        add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 20);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
+        if (target->active) {
+            exp_apply_effect(sim, caster, target, WAR_EXP_EFF_WITHER,
+                             def->dur_ticks);
+        }
+        return 1;
+    case WAR_EXP_AB_IGNITE:
+        add_fx(sim, WAR_FX_FIRE, cx, cy, target->px + 8, target->py + 8, 20);
+        apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
+        if (target->active) {
+            exp_apply_effect(sim, caster, target, WAR_EXP_EFF_BURN,
+                             def->dur_ticks);
+            target->exp_burn_spread_left = WAR_EXP_IGNITE_MAX_SPREADS;
+        }
+        return 1;
+    case WAR_EXP_AB_RAIN_OF_FIRE_EXP:
+        add_hazard_ex(sim, WAR_HAZARD_RAIN_OF_FIRE_EXP, caster->owner, x, y,
+                      def->dur_ticks, caster_ref);
+        add_fx(sim, WAR_FX_FIRE, cx, cy, x * WAR_TILE_SIZE + 8,
+               y * WAR_TILE_SIZE + 8, 30);
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 static void build_unit_penalty(const WarSim *sim, const WarSimUnit *self,
@@ -5367,6 +6290,396 @@ static void step_yield_unit(WarSim *sim, WarSimUnit *unit,
     }
 }
 
+static int exp_near_friendly_temple(const WarSim *sim, const WarSimUnit *unit)
+{
+    int i;
+
+    if (!sim || !unit) {
+        return 0;
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *b = &sim->units[i];
+
+        if (!b->active || b->under_construction ||
+            (b->type != 0x24 && b->type != 0x25) ||
+            !war_sim_are_allies(sim, unit->owner, b->owner)) {
+            continue;
+        }
+        if (tile_distance_chebyshev(unit->tx, unit->ty, b->tx + 1, b->ty + 1) <=
+            WAR_EXP_TEMPLE_RADIUS_TILES) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int exp_update_unit_tick(WarSim *sim, WarSimUnit *unit,
+                                const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE])
+{
+    int e;
+    int slot;
+    WarExpClass cls;
+
+    if (!sim || !war_sim_is_new_experience(sim) || !unit || !unit->active ||
+        war_sim_is_building(unit) || unit->type == WAR_SIM_CORPSE_TYPE) {
+        return 0;
+    }
+    cls = war_exp_class_for_type(unit->type);
+    if (cls == WAR_EXP_CLASS_NONE) {
+        return 0;
+    }
+
+    /* Passive Rank-1 XP timer */
+    if (!unit->exp_is_skeleton && unit->type != 0x1a &&
+        unit->exp_rank == WAR_EXP_RANK_LOW) {
+        unit->exp_passive_xp_ticks++;
+        if (unit->exp_passive_xp_ticks >= WAR_EXP_PASSIVE_INTERVAL_TICKS) {
+            unit->exp_passive_xp_ticks = 0;
+            war_sim_award_xp(sim, unit, WAR_EXP_PASSIVE_XP_GAIN);
+        }
+    }
+
+    if (unit->exp_combat_ticks > 0) {
+        unit->exp_combat_ticks--;
+    }
+    if (unit->exp_charge_ticks > 0) {
+        unit->exp_charge_ticks--;
+    }
+    if (unit->exp_shared_cd > 0) {
+        unit->exp_shared_cd--;
+    }
+    for (slot = 0; slot < 3; slot++) {
+        if (unit->exp_cd[slot] > 0) {
+            unit->exp_cd[slot]--;
+        }
+    }
+    if (unit->exp_arcane_decay_ticks > 0) {
+        unit->exp_arcane_decay_ticks--;
+        if (unit->exp_arcane_decay_ticks == 0) {
+            unit->exp_arcane_stacks = 0;
+        }
+    }
+
+    /* Resource regeneration / Rage decay */
+    if (war_exp_unit_uses_rage(unit->type)) {
+        if (unit->exp_combat_ticks == 0 && unit->mana > 0) {
+            unit->exp_rage_decay_ticks++;
+            if (unit->exp_rage_decay_ticks >= WAR_EXP_RAGE_DECAY_TICKS) {
+                unit->exp_rage_decay_ticks = 0;
+                unit->mana--;
+            }
+        } else {
+            unit->exp_rage_decay_ticks = 0;
+        }
+    } else {
+        uint8_t max_m = war_exp_unit_max_resource(unit->type);
+
+        if (unit->mana < max_m) {
+            uint16_t period = exp_near_friendly_temple(sim, unit)
+                                  ? WAR_EXP_MANA_REGEN_TEMPLE_TICKS
+                                  : (unit->exp_combat_ticks > 0
+                                         ? WAR_EXP_MANA_REGEN_COMBAT_TICKS
+                                         : WAR_EXP_MANA_REGEN_OOC_TICKS);
+
+            if (cls == WAR_EXP_CLASS_PRIEST &&
+                unit->exp_eff_ticks[WAR_EXP_EFF_SPIRIT_TAP] > 0 &&
+                period > 2u) {
+                period = (uint16_t)(period / 2u);
+            }
+            unit->exp_mana_regen_ticks++;
+            if (unit->exp_mana_regen_ticks >= period) {
+                unit->exp_mana_regen_ticks = 0;
+                unit->mana++;
+            }
+        } else {
+            unit->exp_mana_regen_ticks = 0;
+        }
+    }
+
+    /* Ignite spread on touch (up to 5 additional enemies) */
+    if (unit->exp_eff_ticks[WAR_EXP_EFF_BURN] > 0 &&
+        unit->exp_burn_spread_left > 0) {
+        int j;
+
+        for (j = 0; j < sim->count && unit->exp_burn_spread_left > 0; j++) {
+            WarSimUnit *other = &sim->units[j];
+            int32_t dx;
+            int32_t dy;
+
+            if (other == unit || !other->active || war_sim_is_building(other) ||
+                other->type == WAR_SIM_CORPSE_TYPE ||
+                !war_sim_are_allies(sim, unit->owner, other->owner) ||
+                other->exp_eff_ticks[WAR_EXP_EFF_BURN] > 0) {
+                continue;
+            }
+            dx = other->px - unit->px;
+            dy = other->py - unit->py;
+            if (dx < 0) {
+                dx = -dx;
+            }
+            dy = dy < 0 ? -dy : dy;
+            if (dx <= 24 && dy <= 24) {
+                other->exp_eff_ticks[WAR_EXP_EFF_BURN] =
+                    5 * WAR_EXP_TICKS_PER_SEC;
+                other->exp_eff_source[WAR_EXP_EFF_BURN] =
+                    unit->exp_eff_source[WAR_EXP_EFF_BURN];
+                other->exp_eff_dot_rem[WAR_EXP_EFF_BURN] = WAR_EXP_TICKS_PER_SEC;
+                other->exp_burn_spread_left = 0;
+                unit->exp_burn_spread_left--;
+            }
+        }
+    }
+
+    /* Active Effects & DoTs */
+    for (e = 0; e < WAR_EXP_EFF_COUNT; e++) {
+        if (unit->exp_eff_ticks[e] == 0) {
+            continue;
+        }
+        unit->exp_eff_ticks[e]--;
+        {
+            uint16_t dot_tot = exp_dot_total_for_effect((WarExpEffectId)e, unit);
+
+            if (dot_tot > 0) {
+                if (unit->exp_eff_dot_rem[e] > 0) {
+                    unit->exp_eff_dot_rem[e]--;
+                }
+                if (unit->exp_eff_dot_rem[e] == 0) {
+                    uint16_t dur_s = exp_dot_dur_for_effect((WarExpEffectId)e) /
+                                     WAR_EXP_TICKS_PER_SEC;
+                    uint16_t tick_dmg = dur_s > 0 ? (uint16_t)(dot_tot / dur_s)
+                                                  : 4u;
+                    uint16_t sref = unit->exp_eff_source[e];
+                    WarSimUnit *src =
+                        (sref > 0 && sref <= WAR_SIM_MAX_UNITS &&
+                         sim->units[sref - 1].active)
+                            ? &sim->units[sref - 1]
+                            : NULL;
+                    uint8_t sowner = src ? src->owner : 4u;
+
+                    if (tick_dmg < 1u) {
+                        tick_dmg = 1u;
+                    }
+                    unit->exp_eff_dot_rem[e] = WAR_EXP_TICKS_PER_SEC;
+                    apply_damage_from_unit(sim, src, unit, tick_dmg, sowner, 1, 1);
+                    if (e == WAR_EXP_EFF_DRAIN_LIFE && src && src->active) {
+                        uint16_t smax = war_sim_unit_max_hp_for(sim, src);
+                        uint32_t nhp = (uint32_t)src->hp + tick_dmg;
+
+                        src->hp = (uint16_t)(nhp > smax ? smax : nhp);
+                        add_fx(sim, WAR_FX_HEAL, src->px + 8, src->py + 8,
+                               src->px + 8, src->py + 8, 12);
+                    }
+                    if (!unit->active) {
+                        return 1;
+                    }
+                }
+            }
+        }
+        if (unit->exp_eff_ticks[e] == 0) {
+            if (e == WAR_EXP_EFF_SHIELD) {
+                unit->exp_shield_hp = 0;
+            } else if (e == WAR_EXP_EFF_FORTITUDE) {
+                uint16_t mmax = war_sim_unit_max_hp_for(sim, unit);
+
+                if (unit->hp > mmax) {
+                    unit->hp = mmax;
+                }
+            } else if (e == WAR_EXP_EFF_BURN) {
+                unit->exp_burn_spread_left = 0;
+            }
+        }
+    }
+
+    if (unit->exp_eff_ticks[WAR_EXP_EFF_STUN] > 0) {
+        return 1;
+    }
+    if (unit->exp_eff_ticks[WAR_EXP_EFF_FEAR] > 0) {
+        if ((sim->tick % 12u) == 0) {
+            int fx = unit->tx + (int)(war_sim_random(sim, 0) % 5) - 2;
+            int fy = unit->ty + (int)(war_sim_random(sim, 0) % 5) - 2;
+
+            if (fx >= 0 && fx < WAR_GRID_SIDE && fy >= 0 && fy < WAR_GRID_SIDE) {
+                unit->dest_x = (int16_t)fx;
+                unit->dest_y = (int16_t)fy;
+            }
+        }
+        move_toward_dest(sim, unit, blocked);
+        return 1;
+    }
+    return 0;
+}
+
+static int exp_autocast_step(WarSim *sim, WarSimUnit *unit)
+{
+    int slot;
+
+    if (!sim || !war_sim_is_new_experience(sim) || !unit || !unit->active ||
+        war_sim_is_building(unit) || unit->exp_autocast == 0) {
+        return 0;
+    }
+    if (unit->order != WAR_ORDER_IDLE && unit->order != WAR_ORDER_ATTACK) {
+        return 0;
+    }
+    if (((sim->tick + (uint32_t)(unit - sim->units)) % 8u) != 0) {
+        return 0;
+    }
+    for (slot = 2; slot >= 0; slot--) {
+        WarExpAbilityId ab;
+        const WarExpAbilityDef *def;
+        int reason = 0;
+
+        if ((unit->exp_autocast & (1u << slot)) == 0) {
+            continue;
+        }
+        if (!war_sim_can_cast_exp_ability(sim, unit, slot, &reason)) {
+            continue;
+        }
+        ab = war_exp_ability_for_unit(unit->type, unit->exp_spec,
+                                      unit->exp_is_skeleton, slot);
+        def = war_exp_ability_def(ab);
+        if (!def) {
+            continue;
+        }
+        if (def->target_mode == WAR_EXP_TGT_SELF ||
+            def->target_mode == WAR_EXP_TGT_INSTANT_AOE) {
+            int need = 0;
+            int j;
+
+            for (j = 0; j < sim->count; j++) {
+                const WarSimUnit *cand = &sim->units[j];
+
+                if (!cand->active || war_sim_are_allies(sim, unit->owner, cand->owner) ||
+                    cand->owner >= 4 || cand->type == WAR_SIM_CORPSE_TYPE ||
+                    is_gold_mine(cand)) {
+                    continue;
+                }
+                if (tile_distance_chebyshev(unit->tx, unit->ty, cand->tx, cand->ty) <=
+                    (def->aoe_radius > 0 ? (int)def->aoe_radius : 2)) {
+                    need = 1;
+                    break;
+                }
+            }
+            if (need &&
+                exp_cast_execute(sim, unit, slot, unit->tx, unit->ty, 0)) {
+                return 1;
+            }
+        } else if (def->target_mode == WAR_EXP_TGT_FRIENDLY) {
+            int best = -1;
+            int best_score = 0;
+            int j;
+
+            for (j = 0; j < sim->count; j++) {
+                const WarSimUnit *cand = &sim->units[j];
+                uint16_t mmax;
+                int score = 0;
+
+                if (!cand->active || war_sim_is_building(cand) ||
+                    cand->type == WAR_SIM_CORPSE_TYPE ||
+                    !war_sim_are_allies(sim, unit->owner, cand->owner)) {
+                    continue;
+                }
+                if (tile_distance_chebyshev(unit->tx, unit->ty, cand->tx, cand->ty) >
+                    (int)def->range) {
+                    continue;
+                }
+                mmax = war_sim_unit_max_hp_for(sim, cand);
+                if (ab == WAR_EXP_AB_PW_SHIELD) {
+                    if (cand->exp_eff_ticks[WAR_EXP_EFF_SHIELD] == 0 &&
+                        cand->hp < mmax) {
+                        score = (int)(mmax - cand->hp) + 10;
+                    }
+                } else if (ab == WAR_EXP_AB_PW_FORTITUDE) {
+                    if (cand->exp_eff_ticks[WAR_EXP_EFF_FORTITUDE] == 0) {
+                        score = 10;
+                    }
+                } else if (cand->hp < mmax) {
+                    score = (int)(mmax - cand->hp);
+                }
+                if (score > best_score) {
+                    best_score = score;
+                    best = j;
+                }
+            }
+            if (best >= 0) {
+                const WarSimUnit *ally = &sim->units[best];
+
+                if (exp_cast_execute(sim, unit, slot, ally->tx, ally->ty,
+                                     (uint16_t)(best + 1))) {
+                    return 1;
+                }
+            }
+        } else if (ab == WAR_EXP_AB_RAISE_DEAD_EXP) {
+            int j;
+
+            for (j = 0; j < sim->count; j++) {
+                const WarSimUnit *c = &sim->units[j];
+
+                if (c->active && c->type == WAR_SIM_CORPSE_TYPE &&
+                    tile_distance_chebyshev(unit->tx, unit->ty, c->tx, c->ty) <=
+                        (int)def->range) {
+                    if (exp_cast_execute(sim, unit, slot, c->tx, c->ty, 0)) {
+                        return 1;
+                    }
+                    break;
+                }
+            }
+        } else {
+            int best = -1;
+            int best_d = (int)def->range + 1;
+            int j;
+
+            if (unit->target_ref > 0 && unit->target_ref <= WAR_SIM_MAX_UNITS) {
+                const WarSimUnit *cur = &sim->units[unit->target_ref - 1];
+
+                if (cur->active && !war_sim_is_building(cur) &&
+                    !war_sim_are_allies(sim, unit->owner, cur->owner) &&
+                    tile_distance_chebyshev(unit->tx, unit->ty, cur->tx, cur->ty) <=
+                        (int)def->range) {
+                    best = (int)(unit->target_ref - 1);
+                }
+            }
+            if (best < 0) {
+                for (j = 0; j < sim->count; j++) {
+                    const WarSimUnit *cand = &sim->units[j];
+                    int d;
+
+                    if (!cand->active || war_sim_is_building(cand) ||
+                        cand->owner >= 4 || cand->invis_ticks > 0 ||
+                        cand->type == WAR_SIM_CORPSE_TYPE ||
+                        is_gold_mine(cand) ||
+                        war_sim_are_allies(sim, unit->owner, cand->owner)) {
+                        continue;
+                    }
+                    if (ab == WAR_EXP_AB_TURN_UNDEAD &&
+                        !war_exp_is_undead_type(cand->type)) {
+                        continue;
+                    }
+                    d = tile_distance_chebyshev(unit->tx, unit->ty, cand->tx,
+                                                cand->ty);
+                    if (d <= (int)def->range && d < best_d) {
+                        best_d = d;
+                        best = j;
+                    }
+                }
+            }
+            if (best >= 0) {
+                const WarSimUnit *ene = &sim->units[best];
+
+                if (ab == WAR_EXP_AB_CHARGE &&
+                    tile_distance_chebyshev(unit->tx, unit->ty, ene->tx,
+                                            ene->ty) < 2) {
+                    continue;
+                }
+                if (exp_cast_execute(sim, unit, slot, ene->tx, ene->ty,
+                                     (uint16_t)(best + 1))) {
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
 static void update_unit(WarSim *sim, WarSimUnit *unit,
                         const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE])
 {
@@ -5397,18 +6710,27 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
     if (unit->attack_cooldown > 0) {
         unit->attack_cooldown--;
     }
-    if (war_sim_is_caster(unit->type) && unit->mana < 255 &&
-        (sim->tick % 16u) == 0) {
+    if (war_sim_is_new_experience(sim)) {
+        if (exp_update_unit_tick(sim, unit, blocked)) {
+            return;
+        }
+    } else if (war_sim_is_caster(unit->type) && unit->mana < 255 &&
+               (sim->tick % 16u) == 0) {
         unit->mana++;
     }
     building = war_sim_is_building(unit);
     if (unit->order == WAR_ORDER_IDLE) {
         unit->frame = 0;
     }
+    if (war_sim_is_new_experience(sim) && !building &&
+        (unit->order == WAR_ORDER_IDLE || unit->order == WAR_ORDER_ATTACK)) {
+        exp_autocast_step(sim, unit);
+    }
     if (unit->order == WAR_ORDER_IDLE &&
         !building && !is_gold_worker(unit) && unit->owner < 4 &&
         (sim->ai_player_mask & (1u << unit->owner)) == 0) {
-        if (unit->type == 0x0c && (sim->tick % 16u) == 0 &&
+        if (!war_sim_is_new_experience(sim) && unit->type == 0x0c &&
+            (sim->tick % 16u) == 0 &&
             war_sim_can_cast_spell(sim, unit, 0x11) && unit->mana >= 3) {
             int best_h = -1;
             int worst_def = 0;
@@ -5443,7 +6765,8 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                 return;
             }
         }
-        if (unit->type == 0x0d && (sim->tick % 16u) == 0 &&
+        if (!war_sim_is_new_experience(sim) && unit->type == 0x0d &&
+            (sim->tick % 16u) == 0 &&
             war_sim_can_cast_spell(sim, unit, 0x14) && unit->mana >= 70) {
             int j;
 
@@ -5604,6 +6927,64 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
         unit->dest_x = target->tx;
         unit->dest_y = target->ty;
     }
+    if (unit->order == WAR_ORDER_EXP_CAST) {
+        int slot = (int)unit->exp_cast_ab;
+        WarExpAbilityId ab = war_exp_ability_for_unit(
+            unit->type, unit->exp_spec, unit->exp_is_skeleton, slot);
+        const WarExpAbilityDef *def = war_exp_ability_def(ab);
+        int tx_goal = unit->dest_x;
+        int ty_goal = unit->dest_y;
+        int dist;
+        int reason = 0;
+
+        if (building || !def ||
+            !war_sim_can_cast_exp_ability(sim, unit, slot, &reason)) {
+            unit->target_ref = 0;
+            unit->exp_cast_ab = 0;
+            pop_unit_queued_order(sim, unit);
+            return;
+        }
+        if (def->target_mode == WAR_EXP_TGT_ENEMY ||
+            def->target_mode == WAR_EXP_TGT_FRIENDLY ||
+            def->target_mode == WAR_EXP_TGT_ANY_UNIT) {
+            if (unit->target_ref == 0 || unit->target_ref > WAR_SIM_MAX_UNITS ||
+                !sim->units[unit->target_ref - 1].active) {
+                unit->target_ref = 0;
+                unit->exp_cast_ab = 0;
+                pop_unit_queued_order(sim, unit);
+                return;
+            }
+            tx_goal = sim->units[unit->target_ref - 1].tx;
+            ty_goal = sim->units[unit->target_ref - 1].ty;
+            unit->dest_x = (int16_t)tx_goal;
+            unit->dest_y = (int16_t)ty_goal;
+        }
+        dist = tile_distance_chebyshev(unit->tx, unit->ty, tx_goal, ty_goal);
+        if (dist <= (int)def->range) {
+            face_toward(unit, tx_goal - unit->tx, ty_goal - unit->ty);
+            exp_cast_execute(sim, unit, slot, (int16_t)tx_goal, (int16_t)ty_goal,
+                             unit->target_ref);
+            unit->exp_cast_ab = 0;
+            if (ab != WAR_EXP_AB_CHARGE) {
+                unit->target_ref = 0;
+                pop_unit_queued_order(sim, unit);
+            }
+            return;
+        }
+        if (move_toward_dest(sim, unit, blocked)) {
+            if (tile_distance_chebyshev(unit->tx, unit->ty, tx_goal, ty_goal) <=
+                (int)def->range) {
+                exp_cast_execute(sim, unit, slot, (int16_t)tx_goal,
+                                 (int16_t)ty_goal, unit->target_ref);
+            }
+            unit->exp_cast_ab = 0;
+            if (ab != WAR_EXP_AB_CHARGE) {
+                unit->target_ref = 0;
+                pop_unit_queued_order(sim, unit);
+            }
+        }
+        return;
+    }
     if (unit->order == WAR_ORDER_SPELL) {
         int tx_goal = unit->dest_x;
         int ty_goal = unit->dest_y;
@@ -5740,14 +7121,14 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
             unit->dest_x = (int16_t)cx;
             unit->dest_y = (int16_t)cy;
         }
-        range = (int)war_sim_unit_range(unit->type);
+        range = (int)war_sim_unit_range_for(sim, unit);
         dist = tile_distance_chebyshev(unit->tx, unit->ty, cx, cy);
         if (dist <= range) {
             face_toward(unit, cx - unit->tx, cy - unit->ty);
             set_attack_anim(unit);
             if (unit->attack_cooldown == 0) {
                 uint16_t dmg = war_sim_unit_damage(sim, unit);
-                uint8_t cd = unit_attack_cooldown_ticks(unit->type);
+                uint8_t cd = unit_attack_cooldown_ticks_for(sim, unit);
 
                 unit->invis_ticks = 0;
                 unit->reveal_ticks = 60u;
@@ -5784,7 +7165,8 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                         cd = (uint8_t)(cd - 8u);
                     }
                 }
-                apply_damage_to_unit(sim, target, dmg, unit->owner, 0);
+                apply_damage_from_unit(sim, unit, target, dmg, unit->owner, 0,
+                                       0);
                 if (unit->type == 4 || unit->type == 5) {
                     int s;
                     uint16_t splash = (uint16_t)(dmg / 2u);
@@ -5799,8 +7181,8 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                         }
                         if (tile_distance_chebyshev(cx, cy, other->tx,
                                                     other->ty) <= 1) {
-                            apply_damage_to_unit(sim, other, splash,
-                                                 unit->owner, 0);
+                            apply_damage_from_unit(sim, unit, other, splash,
+                                                   unit->owner, 0, 0);
                         }
                     }
                 }
@@ -6064,6 +7446,58 @@ static int apply_unit_order(WarSim *sim, WarSimUnit *unit, uint8_t order,
          order == WAR_ORDER_REPAIR) &&
         !is_gold_worker(unit)) {
         return 0;
+    }
+    if (order == WAR_ORDER_EXP_CAST) {
+        int slot = (int)(((uint16_t)x >> 8) & 3u);
+        int16_t tx = (int16_t)(x & 0xff);
+        int16_t ty = (int16_t)(y & 0xff);
+        WarExpAbilityId ab;
+        const WarExpAbilityDef *def;
+        int reason = 0;
+
+        if (!war_sim_is_new_experience(sim) || war_sim_is_building(unit) ||
+            !war_sim_can_cast_exp_ability(sim, unit, slot, &reason)) {
+            return 0;
+        }
+        ab = war_exp_ability_for_unit(unit->type, unit->exp_spec,
+                                      unit->exp_is_skeleton, slot);
+        def = war_exp_ability_def(ab);
+        if (!def) {
+            return 0;
+        }
+        if (def->target_mode == WAR_EXP_TGT_SELF ||
+            def->target_mode == WAR_EXP_TGT_INSTANT_AOE) {
+            exp_cast_execute(sim, unit, slot, unit->tx, unit->ty, 0);
+            return 0;
+        }
+        if (def->target_mode == WAR_EXP_TGT_ENEMY ||
+            def->target_mode == WAR_EXP_TGT_FRIENDLY ||
+            def->target_mode == WAR_EXP_TGT_ANY_UNIT) {
+            const WarSimUnit *tgt;
+
+            if (target_ref == 0 || target_ref > WAR_SIM_MAX_UNITS ||
+                !sim->units[target_ref - 1].active) {
+                return 0;
+            }
+            tgt = &sim->units[target_ref - 1];
+            tx = tgt->tx;
+            ty = tgt->ty;
+        }
+        if (tile_distance_chebyshev(unit->tx, unit->ty, tx, ty) <=
+            (int)def->range) {
+            face_toward(unit, tx - unit->tx, ty - unit->ty);
+            exp_cast_execute(sim, unit, slot, tx, ty, target_ref);
+            return 0;
+        }
+        unit->order = WAR_ORDER_EXP_CAST;
+        unit->exp_cast_ab = (uint8_t)slot;
+        unit->target_ref = target_ref;
+        unit->dest_x = tx;
+        unit->dest_y = ty;
+        unit->harvest_flags = WAR_HARVEST_NONE;
+        unit->harvest_x = 0;
+        unit->harvest_y = 0;
+        return 1;
     }
     if (order == WAR_ORDER_REPAIR) {
         WarSimUnit *target = NULL;
@@ -6610,6 +8044,72 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
         recompute_player_income(sim);
         return;
     }
+    if (order == WAR_ORDER_EXP_SPEC || order == WAR_ORDER_EXP_AUTOCAST ||
+        order == WAR_ORDER_EXP_RESET) {
+        if (!war_sim_is_new_experience(sim) || !indices || count <= 0) {
+            return;
+        }
+        for (i = 0; i < count && i < WAR_SIM_MAX_SELECTED; i++) {
+            WarSimUnit *u;
+            WarExpClass cls;
+
+            if (indices[i] >= (uint16_t)sim->count) {
+                continue;
+            }
+            u = &sim->units[indices[i]];
+            if (!u->active || war_sim_is_building(u) || u->exp_is_skeleton ||
+                u->type == 0x1a) {
+                continue;
+            }
+            if (sim->coop_mode &&
+                !war_sim_coop_seat_can_control(sim, seat, u)) {
+                continue;
+            }
+            cls = war_exp_class_for_type(u->type);
+            if (cls == WAR_EXP_CLASS_NONE) {
+                continue;
+            }
+            if (order == WAR_ORDER_EXP_SPEC) {
+                uint8_t spec = (uint8_t)x;
+
+                if (war_exp_class_has_spec_choice(cls) && u->exp_spec == 0 &&
+                    spec >= 1u && spec <= 3u) {
+                    u->exp_spec = spec;
+                }
+            } else if (order == WAR_ORDER_EXP_AUTOCAST) {
+                int slot = (int)x;
+
+                if (slot >= 0 && slot < 3) {
+                    if (y < 0) {
+                        u->exp_autocast ^= (uint8_t)(1u << slot);
+                    } else if (y > 0) {
+                        u->exp_autocast |= (uint8_t)(1u << slot);
+                    } else {
+                        u->exp_autocast &= (uint8_t)~(1u << slot);
+                    }
+                }
+            } else if (order == WAR_ORDER_EXP_RESET) {
+                int can_reset =
+                    (war_exp_class_has_spec_choice(cls) && u->exp_spec != 0) ||
+                    u->exp_xp > 0 || u->exp_spear_thrown != 0;
+
+                if (can_reset &&
+                    war_sim_player_gold(sim, u->owner) >=
+                        WAR_EXP_RESET_GOLD_COST) {
+                    deduct_player_gold(sim, u->owner, WAR_EXP_RESET_GOLD_COST);
+                    u->exp_spec = war_exp_class_has_spec_choice(cls) ? 0u : 1u;
+                    u->exp_xp = 0;
+                    u->exp_rank = WAR_EXP_RANK_LOW;
+                    u->exp_passive_xp_ticks = 0;
+                    u->exp_autocast = 0;
+                    u->exp_spear_thrown = 0;
+                    u->exp_arcane_stacks = 0;
+                    u->exp_arcane_decay_ticks = 0;
+                }
+            }
+        }
+        return;
+    }
     if (order == WAR_ORDER_DEMOLISH) {
         uint8_t actor_owner = seat;
 
@@ -6760,7 +8260,8 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
          order != WAR_ORDER_ATTACK && order != WAR_ORDER_TRAIN &&
          order != WAR_ORDER_HARVEST && order != WAR_ORDER_RETURN &&
          order != WAR_ORDER_REPAIR && order != WAR_ORDER_BUILD &&
-         order != WAR_ORDER_SPELL && order != WAR_ORDER_RESEARCH &&
+         order != WAR_ORDER_SPELL && order != WAR_ORDER_EXP_CAST &&
+         order != WAR_ORDER_RESEARCH &&
          order != WAR_ORDER_CANCEL && order != WAR_ORDER_RALLY &&
          order != WAR_ORDER_EXPLORE)) {
         return;
@@ -7798,6 +9299,12 @@ uint32_t war_sim_checksum(const WarSim *sim)
             h = (h ^ ((uint32_t)u->hp ^ ((uint32_t)u->gold << 12) ^
                       ((uint32_t)u->coop_group_owner << 28))) *
                 16777619u;
+            if (war_sim_is_new_experience(sim)) {
+                h = (h ^ ((uint32_t)u->mana | ((uint32_t)u->exp_xp << 8) |
+                          ((uint32_t)u->exp_spec << 24) |
+                          ((uint32_t)u->exp_rank << 28))) *
+                    16777619u;
+            }
         }
     }
     return h;
@@ -7868,6 +9375,58 @@ static void update_effects_and_hazards(WarSim *sim)
                 }
                 if (tile_distance_chebyshev(hz->tx, hz->ty, u->tx, u->ty) <= 1) {
                     apply_damage_to_unit(sim, u, 4, hz->owner, 1);
+                }
+            }
+        } else if ((hz->kind == WAR_HAZARD_BLIZZARD ||
+                    hz->kind == WAR_HAZARD_FLAMESTRIKE ||
+                    hz->kind == WAR_HAZARD_RAIN_OF_FIRE_EXP) &&
+                   (hz->tick_mod % WAR_EXP_TICKS_PER_SEC) == 1u) {
+            WarSimUnit *caster =
+                (hz->caster_ref > 0 && hz->caster_ref <= WAR_SIM_MAX_UNITS &&
+                 sim->units[hz->caster_ref - 1].active)
+                    ? &sim->units[hz->caster_ref - 1]
+                    : NULL;
+            uint8_t fx_k = hz->kind == WAR_HAZARD_BLIZZARD ? WAR_FX_BLIZZARD
+                                                           : WAR_FX_FIRE;
+            uint16_t tdmg = hz->kind == WAR_HAZARD_BLIZZARD
+                                ? 10u
+                                : (hz->kind == WAR_HAZARD_FLAMESTRIKE ? 8u
+                                                                      : 12u);
+            int rad = hz->kind == WAR_HAZARD_BLIZZARD ? 3 : 2;
+            int j;
+
+            add_fx(sim, fx_k,
+                   (hz->tx + (int)(war_sim_random(sim, 0) % 3) - 1) *
+                           WAR_TILE_SIZE +
+                       8,
+                   (hz->ty + (int)(war_sim_random(sim, 0) % 3) - 1) *
+                           WAR_TILE_SIZE +
+                       8,
+                   hz->tx * WAR_TILE_SIZE + 8, hz->ty * WAR_TILE_SIZE + 8, 28);
+            for (j = 0; j < sim->count; j++) {
+                WarSimUnit *u = &sim->units[j];
+                int cx;
+                int cy;
+
+                if (!u->active || is_gold_mine(u) ||
+                    u->type == WAR_SIM_CORPSE_TYPE ||
+                    war_sim_are_allies(sim, hz->owner, u->owner) ||
+                    u->owner >= 4) {
+                    continue;
+                }
+                nearest_footprint_tile(u, hz->tx, hz->ty, &cx, &cy);
+                if (tile_distance_chebyshev(hz->tx, hz->ty, cx, cy) <= rad) {
+                    apply_damage_from_unit(sim, caster, u, tdmg, hz->owner, 1,
+                                           1);
+                    if (u->active) {
+                        if (hz->kind == WAR_HAZARD_BLIZZARD) {
+                            exp_apply_effect(sim, caster, u, WAR_EXP_EFF_CHILL,
+                                             2 * WAR_EXP_TICKS_PER_SEC);
+                        } else if (hz->kind == WAR_HAZARD_RAIN_OF_FIRE_EXP) {
+                            exp_apply_effect(sim, caster, u, WAR_EXP_EFF_BURN,
+                                             2 * WAR_EXP_TICKS_PER_SEC);
+                        }
+                    }
                 }
             }
         }

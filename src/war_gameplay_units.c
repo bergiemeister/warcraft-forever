@@ -408,10 +408,17 @@ static void draw_selection(SDL_Renderer *renderer,
         }
     }
     if (unit->type != WAR_SIM_GOLD_MINE_TYPE) {
-        uint16_t max_hp = war_sim_unit_max_hp(unit->type);
+        uint16_t max_hp = war_sim_unit_max_hp_for(&session->sim, unit);
 
         if (max_hp > 0) {
-            int is_caster = war_sim_is_caster(unit->type);
+            int new_exp =
+                (gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+                 war_exp_is_eligible_type(unit->type));
+            int is_caster =
+                new_exp ? 1 : (war_sim_is_caster(unit->type) ? 1 : 0);
+            int is_rage = new_exp && war_exp_unit_uses_rage(unit->type);
+            uint8_t max_res =
+                new_exp ? war_exp_unit_max_resource(unit->type) : 255u;
             int bw = outline.w;
             int bh = 2 * scale;
             int total_h = bh + 2 + (is_caster ? (bh + 1) : 0);
@@ -455,8 +462,8 @@ static void draw_selection(SDL_Renderer *renderer,
                 SDL_SetRenderDrawColor(renderer, 240, 40, 40, 255);
             }
             SDL_RenderFillRect(renderer, &fg);
-            if (is_caster) {
-                int mw = (bw - 2) * (int)unit->mana / 255;
+            if (is_caster && max_res > 0) {
+                int mw = (bw - 2) * (int)unit->mana / (int)max_res;
                 SDL_Rect mbg = {bx, by + bh + 2, bw, bh + 1};
                 SDL_Rect mfg = {bx + 1, by + bh + 2, mw, bh};
 
@@ -466,7 +473,9 @@ static void draw_selection(SDL_Renderer *renderer,
                 SDL_SetRenderDrawColor(renderer, 12, 12, 20, 255);
                 SDL_RenderFillRect(renderer, &mbg);
                 if (mfg.w > 0) {
-                    SDL_SetRenderDrawColor(renderer, 65, 145, 255, 255);
+                    SDL_SetRenderDrawColor(renderer, is_rage ? 215 : 65,
+                                           is_rage ? 48 : 145,
+                                           is_rage ? 38 : 255, 255);
                     SDL_RenderFillRect(renderer, &mfg);
                 }
             }
@@ -738,6 +747,90 @@ void war_gameplay_units_render_place_box(SDL_Renderer *renderer,
                                                VIEW_TILE_SCALE);
 }
 
+static void draw_unit_effect_icons(SDL_Renderer *renderer,
+                                   const WarGameplay *gameplay,
+                                   const WarSimUnit *unit, int origin_x,
+                                   int origin_y, int scale)
+{
+    int active_effs[6];
+    int n = 0;
+    int e;
+    SDL_Rect urect;
+    int icon_sz;
+    int gap;
+    int total_w;
+    int sx;
+    int sy;
+
+    if (!renderer || !gameplay || !gameplay->session || !unit || !unit->active ||
+        gameplay->gameplay_new != WAR_GAMEPLAY_NEW_EXPERIENCE ||
+        war_sim_is_building(unit) || unit->type == WAR_SIM_CORPSE_TYPE) {
+        return;
+    }
+    for (e = 0; e < WAR_EXP_EFF_COUNT && n < 6; e++) {
+        if (unit->exp_eff_ticks[e] > 0) {
+            active_effs[n++] = e;
+        }
+    }
+    if (n == 0) {
+        return;
+    }
+    if (!unit_selection_rect_scaled(gameplay, unit, origin_x, origin_y, scale,
+                                    1, &urect)) {
+        return;
+    }
+    icon_sz = 6 * scale;
+    gap = scale;
+    total_w = n * icon_sz + (n - 1) * gap;
+    sx = urect.x + (urect.w - total_w) / 2;
+    sy = urect.y - icon_sz - (unit->selected ? (7 * scale) : (2 * scale));
+    if (sy < origin_y + 1) {
+        sy = urect.y + scale;
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    for (e = 0; e < n; e++) {
+        WarExpEffectId eid = (WarExpEffectId)active_effs[e];
+        uint8_t cr = 200;
+        uint8_t cg = 200;
+        uint8_t cb = 200;
+        int ix = sx + e * (icon_sz + gap);
+        SDL_Rect bg = {ix, sy, icon_sz, icon_sz};
+        SDL_Rect inner = {ix + scale, sy + scale, icon_sz - 2 * scale,
+                          icon_sz - 2 * scale};
+
+        war_exp_effect_color(eid, &cr, &cg, &cb);
+        /* Half-transparent placeholder badge (alpha ~175) */
+        SDL_SetRenderDrawColor(renderer, 16, 12, 16, 165);
+        SDL_RenderFillRect(renderer, &bg);
+        SDL_SetRenderDrawColor(renderer, cr, cg, cb, 185);
+        SDL_RenderDrawRect(renderer, &bg);
+        /* Distinct placeholder emblem per effect family */
+        if (eid == WAR_EXP_EFF_BURN || eid == WAR_EXP_EFF_ENRAGE) {
+            SDL_Rect top = {ix + 2 * scale, sy + scale, 2 * scale,
+                            icon_sz - 2 * scale};
+            SDL_RenderFillRect(renderer, &inner);
+            SDL_RenderFillRect(renderer, &top);
+        } else if (eid == WAR_EXP_EFF_BLEED || eid == WAR_EXP_EFF_POISON) {
+            SDL_Rect drop = {ix + 2 * scale, sy + 2 * scale, 2 * scale,
+                             3 * scale};
+            SDL_RenderFillRect(renderer, &drop);
+        } else if (eid == WAR_EXP_EFF_CHILL) {
+            SDL_RenderDrawLine(renderer, ix + scale, sy + scale,
+                               ix + icon_sz - 2 * scale,
+                               sy + icon_sz - 2 * scale);
+            SDL_RenderDrawLine(renderer, ix + icon_sz - 2 * scale, sy + scale,
+                               ix + scale, sy + icon_sz - 2 * scale);
+        } else if (eid == WAR_EXP_EFF_SHIELD || eid == WAR_EXP_EFF_DEVOTION) {
+            SDL_RenderFillRect(renderer, &inner);
+        } else {
+            SDL_Rect dot = {ix + 2 * scale, sy + 2 * scale, 2 * scale,
+                            2 * scale};
+            SDL_RenderFillRect(renderer, &dot);
+        }
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+}
+
 void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
                                       const WarGameplay *gameplay,
                                       int origin_x, int origin_y, int scale)
@@ -843,6 +936,8 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
             SDL_RenderDrawRect(renderer, &bounds);
         }
         draw_selection(renderer, gameplay, unit, origin_x, origin_y, scale);
+        draw_unit_effect_icons(renderer, gameplay, unit, origin_x, origin_y,
+                               scale);
         if (gameplay->gameplay_new && unit->type == WAR_SIM_GOLD_MINE_TYPE) {
             int assigned = 0;
             int optimal = 0;
@@ -900,6 +995,19 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
         if (hz->kind == WAR_HAZARD_RAIN_FIRE) {
             SDL_Rect r = {sx - 8 * scale, sy - 8 * scale, 32 * scale,
                           32 * scale};
+
+            SDL_SetRenderDrawColor(renderer, 255, 110, 30, 255);
+            SDL_RenderDrawRect(renderer, &r);
+        } else if (hz->kind == WAR_HAZARD_BLIZZARD) {
+            SDL_Rect r = {sx - 16 * scale, sy - 16 * scale, 48 * scale,
+                          48 * scale};
+
+            SDL_SetRenderDrawColor(renderer, 96, 196, 255, 255);
+            SDL_RenderDrawRect(renderer, &r);
+        } else if (hz->kind == WAR_HAZARD_FLAMESTRIKE ||
+                   hz->kind == WAR_HAZARD_RAIN_OF_FIRE_EXP) {
+            SDL_Rect r = {sx - 16 * scale, sy - 16 * scale, 48 * scale,
+                          48 * scale};
 
             SDL_SetRenderDrawColor(renderer, 255, 110, 30, 255);
             SDL_RenderDrawRect(renderer, &r);
@@ -1032,12 +1140,16 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
 
             if (fx->kind == WAR_FX_HEAL) {
                 SDL_SetRenderDrawColor(renderer, 90, 255, 110, 255);
-            } else if (fx->kind == WAR_FX_VISION || fx->kind == WAR_FX_INVIS) {
+            } else if (fx->kind == WAR_FX_VISION || fx->kind == WAR_FX_INVIS ||
+                       fx->kind == WAR_FX_BLIZZARD || fx->kind == WAR_FX_FROST) {
                 SDL_SetRenderDrawColor(renderer, 110, 220, 255, 255);
-            } else if (fx->kind == WAR_FX_UNHOLY || fx->kind == WAR_FX_FIRE) {
-                SDL_SetRenderDrawColor(renderer, 255, 80, 30, 255);
+            } else if (fx->kind == WAR_FX_UNHOLY || fx->kind == WAR_FX_FIRE ||
+                       fx->kind == WAR_FX_CHARGE) {
+                SDL_SetRenderDrawColor(renderer, 255, 90, 30, 255);
             } else if (fx->kind == WAR_FX_POISON) {
                 SDL_SetRenderDrawColor(renderer, 90, 220, 60, 255);
+            } else if (fx->kind == WAR_FX_HOLY) {
+                SDL_SetRenderDrawColor(renderer, 255, 230, 96, 255);
             } else {
                 SDL_SetRenderDrawColor(renderer, 210, 120, 255, 255);
             }

@@ -7094,14 +7094,14 @@ int main(int argc, char **argv)
                     }
                 }
                 if (!check(war_loc_init(argv[1], "de") &&
-                               war_loc_entry_count() == 667 &&
+                               war_loc_entry_count() == 673 &&
                                strcmp(war_loc_get("ui.online.title", ""),
                                       "ONLINE-MEHRSPIELER") == 0 &&
                                strcmp(war_loc_get("ui.mp.online", ""),
                                       "@1O@2nline") == 0 &&
                                strcmp(war_loc_get("ui.mp.lan", ""),
                                       "@1L@2AN") == 0,
-                           "online localization entries (667) load in de.json")) {
+                           "online localization entries (673) load in de.json")) {
                     war_loc_shutdown();
                     war_gameplay_leave(&pt_gp);
                     war_session_shutdown(&pt_sess);
@@ -11717,6 +11717,471 @@ int main(int argc, char **argv)
                            "harvesting worker with mine_rank > 0 passes 36-unit army cleanly")) {
                     free(war);
                     return 1;
+                }
+            }
+
+            /* 10. New Experience mode core suite */
+            {
+                /* 10a. WarSettings default stays NEW (1) and roundtrips 0/1/2 */
+                WarSettings ws;
+                const char *cfg_p = "build/test_nexp_settings.cfg";
+
+                war_settings_defaults(&ws);
+                if (!check(ws.gameplay_new == WAR_GAMEPLAY_NEW,
+                           "new experience: default gameplay mode stays NEW (1)")) {
+                    free(war);
+                    return 1;
+                }
+                ws.gameplay_new = WAR_GAMEPLAY_NEW_EXPERIENCE;
+                if (!check(war_settings_save(&ws, cfg_p) &&
+                               war_settings_load(&ws, cfg_p) &&
+                               ws.gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE,
+                           "new experience: settings save/load preserves mode 2")) {
+                    remove(cfg_p);
+                    free(war);
+                    return 1;
+                }
+                remove(cfg_p);
+
+                /* 10b. Eligibility, exclusions (Peasant/Peon/Catapult), and Kill-XP 4 tiers */
+                if (!check(war_exp_is_eligible_type(0x00) &&
+                               war_exp_is_eligible_type(0x01) &&
+                               war_exp_is_eligible_type(0x06) &&
+                               war_exp_is_eligible_type(0x07) &&
+                               war_exp_is_eligible_type(0x08) &&
+                               war_exp_is_eligible_type(0x09) &&
+                               war_exp_is_eligible_type(0x0a) &&
+                               war_exp_is_eligible_type(0x0b) &&
+                               war_exp_is_eligible_type(0x0c) &&
+                               war_exp_is_eligible_type(0x0d) &&
+                               war_exp_is_eligible_type(0x1a) &&
+                               !war_exp_is_eligible_type(0x02) &&
+                               !war_exp_is_eligible_type(0x03) &&
+                               !war_exp_is_eligible_type(0x04) &&
+                               !war_exp_is_eligible_type(0x05) &&
+                               war_exp_kill_xp_for_type(0x02) == WAR_EXP_KILL_MINIMAL &&
+                               war_exp_kill_xp_for_type(0x1a) == WAR_EXP_KILL_MINIMAL &&
+                               war_exp_kill_xp_for_type(0x00) == WAR_EXP_KILL_BASIC &&
+                               war_exp_kill_xp_for_type(0x06) == WAR_EXP_KILL_ADVANCED &&
+                               war_exp_kill_xp_for_type(0x0f) == WAR_EXP_KILL_HERO,
+                           "new experience: unit eligibility, worker/catapult exclusions & 4 kill-XP tiers")) {
+                    free(war);
+                    return 1;
+                }
+
+                /* 10c. Warrior Rage, passive Rank-1 XP, Kill-XP ranks, Spec & 200g Reset */
+                {
+                    static WarSim es;
+                    uint16_t sel[1] = {0};
+
+                    war_sim_init(&es, 42u);
+                    war_sim_set_gameplay_new(&es, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    es.gold[0] = 300;
+                    es.count = 3;
+                    /* Unit 0: Footman */
+                    es.units[0].active = 1;
+                    es.units[0].owner = 0;
+                    es.units[0].type = 0x00;
+                    es.units[0].hp = 60;
+                    es.units[0].tx = 10;
+                    es.units[0].ty = 10;
+                    es.units[0].px = 10 * 16;
+                    es.units[0].py = 10 * 16;
+                    war_sim_init_exp_unit(&es, &es.units[0], 0);
+                    /* Unit 1: Enemy Peon (Tier 1 = 10 XP) */
+                    es.units[1].active = 1;
+                    es.units[1].owner = 1;
+                    es.units[1].type = 0x03;
+                    es.units[1].hp = 5;
+                    es.units[1].tx = 11;
+                    es.units[1].ty = 10;
+                    es.units[1].px = 11 * 16;
+                    es.units[1].py = 10 * 16;
+                    /* Unit 2: Enemy Knight (Tier 3 = 50 XP) */
+                    es.units[2].active = 1;
+                    es.units[2].owner = 1;
+                    es.units[2].type = 0x06;
+                    es.units[2].hp = 5;
+                    es.units[2].tx = 10;
+                    es.units[2].ty = 11;
+                    es.units[2].px = 10 * 16;
+                    es.units[2].py = 11 * 16;
+
+                    /* Passive Rank-1 XP timer triggers after WAR_EXP_PASSIVE_INTERVAL_TICKS */
+                    for (int t = 0; t < WAR_EXP_PASSIVE_INTERVAL_TICKS + 1; t++) {
+                        war_sim_tick(&es);
+                    }
+                    if (!check(es.units[0].exp_xp == WAR_EXP_PASSIVE_XP_GAIN &&
+                                   es.units[0].exp_rank == WAR_EXP_RANK_LOW,
+                               "new experience: Rank-1 passive XP timer triggers")) {
+                        free(war);
+                        return 1;
+                    }
+                    /* Warrior kills Peon -> gains Rage + Kill-XP */
+                    war_sim_select(&es, sel, 1);
+                    war_sim_order(&es, 11, 10, 2, WAR_ORDER_ATTACK);
+                    for (int t = 0; t < 5; t++) {
+                        war_sim_tick(&es);
+                    }
+                    if (!check(!es.units[1].active && es.units[0].mana > 0 &&
+                                   es.units[0].exp_xp >=
+                                       WAR_EXP_PASSIVE_XP_GAIN +
+                                           WAR_EXP_KILL_MINIMAL,
+                               "new experience: Warrior builds Rage on hit and gains Kill-XP")) {
+                        free(war);
+                        return 1;
+                    }
+                    /* Award more XP to reach Rank 3, pick Fury spec, cast Enrage, then Reset for 200g */
+                    war_sim_award_xp(&es, &es.units[0], 250);
+                    war_sim_order(&es, 2, 0, 0, WAR_ORDER_EXP_SPEC); /* Fury = 2 */
+                    es.units[0].mana = 40;
+                    war_sim_order(&es, (int16_t)((1 << 8) | 10), 10, 0,
+                                  WAR_ORDER_EXP_CAST);
+                    if (!check(es.units[0].exp_rank == WAR_EXP_RANK_EXPERT &&
+                                   es.units[0].exp_spec == 2 &&
+                                   es.units[0].exp_eff_ticks[WAR_EXP_EFF_ENRAGE] > 0 &&
+                                   es.units[0].mana == 20,
+                               "new experience: Rank 3 + Fury Spec + Enrage Rage consumption")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_order(&es, 0, 0, 0, WAR_ORDER_EXP_RESET);
+                    if (!check(es.gold[0] == 100 && es.units[0].exp_spec == 0 &&
+                                   es.units[0].exp_xp == 0 &&
+                                   es.units[0].exp_rank == WAR_EXP_RANK_LOW,
+                               "new experience: 200g reset clears spec and all XP")) {
+                        free(war);
+                        return 1;
+                    }
+                }
+
+                /* 10d. Mana regen (combat < OOC < near Temple) + Priest Spirit Tap 2x */
+                {
+                    static WarSim ms;
+
+                    war_sim_init(&ms, 43u);
+                    war_sim_set_gameplay_new(&ms, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    ms.count = 3;
+                    /* Unit 0: Priest (Cleric) in combat */
+                    ms.units[0].active = 1;
+                    ms.units[0].owner = 0;
+                    ms.units[0].type = 0x0c;
+                    ms.units[0].hp = 40;
+                    ms.units[0].tx = 10;
+                    ms.units[0].ty = 10;
+                    war_sim_init_exp_unit(&ms, &ms.units[0], 0);
+                    ms.units[0].mana = 10;
+                    ms.units[0].exp_combat_ticks = 200;
+                    /* Unit 1: Cleric out of combat far from temple */
+                    ms.units[1].active = 1;
+                    ms.units[1].owner = 0;
+                    ms.units[1].type = 0x0c;
+                    ms.units[1].hp = 40;
+                    ms.units[1].tx = 40;
+                    ms.units[1].ty = 40;
+                    war_sim_init_exp_unit(&ms, &ms.units[1], 0);
+                    ms.units[1].mana = 10;
+                    ms.units[1].exp_combat_ticks = 0;
+                    /* Unit 2: Church at (41, 41) -> Unit 1 is near temple! Let's put Unit 2 at (40,40) for Unit 3 */
+                    ms.units[2].active = 1;
+                    ms.units[2].owner = 0;
+                    ms.units[2].type = 0x24; /* Church */
+                    ms.units[2].hp = 700;
+                    ms.units[2].tx = 50;
+                    ms.units[2].ty = 50;
+                    ms.count = 4;
+                    ms.units[3].active = 1;
+                    ms.units[3].owner = 0;
+                    ms.units[3].type = 0x0c;
+                    ms.units[3].hp = 40;
+                    ms.units[3].tx = 51;
+                    ms.units[3].ty = 51;
+                    war_sim_init_exp_unit(&ms, &ms.units[3], 0);
+                    ms.units[3].mana = 10;
+
+                    for (int t = 0; t < 60; t++) {
+                        war_sim_tick(&ms);
+                    }
+                    if (!check(ms.units[0].mana < ms.units[1].mana &&
+                                   ms.units[1].mana < ms.units[3].mana,
+                               "new experience: Mana regen combat < OOC < near temple")) {
+                        free(war);
+                        return 1;
+                    }
+                }
+
+                /* 10e. Archer shared CD & Spearman one-time Spear Throw -> Melee switch */
+                {
+                    static WarSim hs;
+                    uint16_t sel[1];
+
+                    war_sim_init(&hs, 44u);
+                    war_sim_set_gameplay_new(&hs, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    hs.count = 3;
+                    /* Archer */
+                    hs.units[0].active = 1;
+                    hs.units[0].owner = 0;
+                    hs.units[0].type = 0x08;
+                    hs.units[0].hp = 60;
+                    hs.units[0].tx = 10;
+                    hs.units[0].ty = 10;
+                    war_sim_init_exp_unit(&hs, &hs.units[0], 0);
+                    war_sim_award_xp(&hs, &hs.units[0], 250);
+                    hs.units[0].mana = 100;
+                    /* Spearman */
+                    hs.units[1].active = 1;
+                    hs.units[1].owner = 0;
+                    hs.units[1].type = 0x09;
+                    hs.units[1].hp = 60;
+                    hs.units[1].tx = 10;
+                    hs.units[1].ty = 12;
+                    war_sim_init_exp_unit(&hs, &hs.units[1], 0);
+                    hs.units[1].mana = 100;
+                    /* Target enemy */
+                    hs.units[2].active = 1;
+                    hs.units[2].owner = 1;
+                    hs.units[2].type = 0x00;
+                    hs.units[2].hp = 60;
+                    hs.units[2].tx = 13;
+                    hs.units[2].ty = 10;
+
+                    sel[0] = 0;
+                    war_sim_select(&hs, sel, 1);
+                    war_sim_order(&hs, (int16_t)((0 << 8) | 13), 10, 3,
+                                  WAR_ORDER_EXP_CAST);
+                    int r_aim = 0;
+                    int can_aim = war_sim_can_cast_exp_ability(&hs, &hs.units[0], 1, &r_aim);
+                    if (!check(!can_aim && r_aim == 3 &&
+                                   hs.units[2].exp_eff_ticks[WAR_EXP_EFF_POISON] > 0,
+                               "new experience: Archer shots share cooldown & apply Poison")) {
+                        free(war);
+                        return 1;
+                    }
+                    sel[0] = 1;
+                    war_sim_select(&hs, sel, 1);
+                    war_sim_order(&hs, (int16_t)((0 << 8) | 13), 10, 3,
+                                  WAR_ORDER_EXP_CAST);
+                    int r_spr = 0;
+                    int can_spr = war_sim_can_cast_exp_ability(&hs, &hs.units[1], 0, &r_spr);
+                    if (!check(hs.units[1].exp_spear_thrown == 1 &&
+                                   war_sim_unit_range_for(&hs, &hs.units[1]) == 1 &&
+                                   !can_spr && r_spr == 5,
+                               "new experience: Spearman Spear Throw switches permanently to Melee")) {
+                        free(war);
+                        return 1;
+                    }
+                }
+
+                /* 10f. Mage Arcane Blast stacking, AoE max-1-caster limit, Warlock Ignite spread, Raise Dead Skeletons & Wither */
+                {
+                    static WarSim cs;
+                    uint16_t sel[1];
+
+                    war_sim_init(&cs, 45u);
+                    war_sim_set_gameplay_new(&cs, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    cs.count = 8;
+                    /* Mage 0 (Frost) */
+                    cs.units[0].active = 1; cs.units[0].owner = 0; cs.units[0].type = 0x0a;
+                    cs.units[0].hp = 40; cs.units[0].tx = 10; cs.units[0].ty = 10;
+                    war_sim_init_exp_unit(&cs, &cs.units[0], 0);
+                    war_sim_award_xp(&cs, &cs.units[0], 250);
+                    cs.units[0].exp_spec = 1; cs.units[0].mana = 120;
+                    /* Mage 1 (Frost) */
+                    cs.units[1].active = 1; cs.units[1].owner = 0; cs.units[1].type = 0x0a;
+                    cs.units[1].hp = 40; cs.units[1].tx = 11; cs.units[1].ty = 10;
+                    war_sim_init_exp_unit(&cs, &cs.units[1], 0);
+                    war_sim_award_xp(&cs, &cs.units[1], 250);
+                    cs.units[1].exp_spec = 1; cs.units[1].mana = 120;
+                    /* Mage 2 (Arcane) */
+                    cs.units[2].active = 1; cs.units[2].owner = 0; cs.units[2].type = 0x0a;
+                    cs.units[2].hp = 40; cs.units[2].tx = 10; cs.units[2].ty = 11;
+                    war_sim_init_exp_unit(&cs, &cs.units[2], 0);
+                    war_sim_award_xp(&cs, &cs.units[2], 250);
+                    cs.units[2].exp_spec = 3; cs.units[2].mana = 120;
+                    /* Warlock 3 (Destruction) */
+                    cs.units[3].active = 1; cs.units[3].owner = 0; cs.units[3].type = 0x0b;
+                    cs.units[3].hp = 40; cs.units[3].tx = 10; cs.units[3].ty = 12;
+                    war_sim_init_exp_unit(&cs, &cs.units[3], 0);
+                    war_sim_award_xp(&cs, &cs.units[3], 250);
+                    cs.units[3].exp_spec = 3; cs.units[3].mana = 120;
+                    /* Warlock 4 (Necromancer) */
+                    cs.units[4].active = 1; cs.units[4].owner = 0; cs.units[4].type = 0x0b;
+                    cs.units[4].hp = 40; cs.units[4].tx = 11; cs.units[4].ty = 12;
+                    war_sim_init_exp_unit(&cs, &cs.units[4], 0);
+                    war_sim_award_xp(&cs, &cs.units[4], 250);
+                    cs.units[4].exp_spec = 1; cs.units[4].mana = 120;
+                    /* Enemy 5 & adjacent Enemy 6 (touching!) */
+                    cs.units[5].active = 1; cs.units[5].owner = 1; cs.units[5].type = 0x00;
+                    cs.units[5].hp = 200; cs.units[5].tx = 14; cs.units[5].ty = 11;
+                    cs.units[5].px = 14 * 16; cs.units[5].py = 11 * 16;
+                    cs.units[6].active = 1; cs.units[6].owner = 1; cs.units[6].type = 0x00;
+                    cs.units[6].hp = 200; cs.units[6].tx = 14; cs.units[6].ty = 12;
+                    cs.units[6].px = 14 * 16; cs.units[6].py = 12 * 16;
+                    /* Corpse 7 near Warlock 4 */
+                    cs.units[7].active = 1; cs.units[7].owner = 4; cs.units[7].type = WAR_SIM_CORPSE_TYPE;
+                    cs.units[7].tx = 12; cs.units[7].ty = 12; cs.units[7].corpse_ticks = 200;
+
+                    /* Blizzard limit: Mage 0 casts Blizzard -> Mage 1 is blocked */
+                    sel[0] = 0;
+                    war_sim_select(&cs, sel, 1);
+                    war_sim_order(&cs, (int16_t)((2 << 8) | 14), 11, 0, WAR_ORDER_EXP_CAST);
+                    int r_blz = 0;
+                    int can_blz2 = war_sim_can_cast_exp_ability(&cs, &cs.units[1], 2, &r_blz);
+                    if (!check(war_sim_has_active_aoe(&cs, 0, 1) && !can_blz2 && r_blz == 4,
+                               "new experience: AoE Blizzard capped at 1 active caster per owner")) {
+                        free(war);
+                        return 1;
+                    }
+                    /* Arcane Blast: 2 consecutive casts increase mana cost & damage */
+                    sel[0] = 2;
+                    war_sim_select(&cs, sel, 1);
+                    war_sim_order(&cs, (int16_t)((2 << 8) | 14), 11, 6, WAR_ORDER_EXP_CAST);
+                    uint8_t mana_after_1 = cs.units[2].mana;
+                    cs.units[2].exp_cd[2] = 0;
+                    war_sim_order(&cs, (int16_t)((2 << 8) | 14), 11, 6, WAR_ORDER_EXP_CAST);
+                    if (!check(mana_after_1 == 120 - 18 &&
+                                   cs.units[2].mana < mana_after_1 - 18 &&
+                                   cs.units[2].exp_arcane_stacks == 2,
+                               "new experience: Arcane Blast scales mana cost & stacks on repeat cast")) {
+                        free(war);
+                        return 1;
+                    }
+                    /* Ignite on Enemy 5 spreads Burn to touching Enemy 6 */
+                    sel[0] = 3;
+                    war_sim_select(&cs, sel, 1);
+                    war_sim_order(&cs, (int16_t)((1 << 8) | 14), 11, 6, WAR_ORDER_EXP_CAST);
+                    war_sim_tick(&cs);
+                    if (!check(cs.units[5].exp_eff_ticks[WAR_EXP_EFF_BURN] > 0 &&
+                                   cs.units[6].exp_eff_ticks[WAR_EXP_EFF_BURN] > 0,
+                               "new experience: Destruction Ignite spreads Burn on touch")) {
+                        free(war);
+                        return 1;
+                    }
+                    /* Necromancer Raise Dead -> Skeleton locked at Rank 1 Warrior without spec menu */
+                    sel[0] = 4;
+                    war_sim_select(&cs, sel, 1);
+                    war_sim_order(&cs, (int16_t)((2 << 8) | 12), 12, 0, WAR_ORDER_EXP_CAST);
+                    if (!check(cs.units[7].active && cs.units[7].type == 0x1a &&
+                                   cs.units[7].exp_is_skeleton == 1 &&
+                                   cs.units[7].exp_rank == WAR_EXP_RANK_LOW &&
+                                   war_exp_ability_for_unit(0x1a, 0, 1, 0) == WAR_EXP_AB_CHARGE &&
+                                   war_exp_ability_for_unit(0x1a, 0, 1, 1) == WAR_EXP_AB_NONE,
+                               "new experience: raised Skeleton is Rank-1 Warrior with only Charge")) {
+                        free(war);
+                        return 1;
+                    }
+                }
+
+                /* 10g. Save/Load roundtrip preserves New Experience mode, XP, Spec, Autocast & Effects + Tooltip */
+                {
+                    static WarSession nx_src;
+                    static WarSession nx_dst;
+                    unsigned char buf[98304];
+                    size_t nsz;
+                    char tip[128];
+                    const WarExpAbilityDef *fdef = war_exp_ability_def(WAR_EXP_AB_FIREBALL);
+
+                    war_exp_format_ability_tooltip(fdef, 0, 1, 0, 0, 0, 0,
+                                                   tip, sizeof(tip));
+                    if (!check(strstr(tip, "DMG:26+16") != NULL &&
+                                   strstr(tip, "4S") != NULL &&
+                                   strstr(tip, "CD:6S") != NULL &&
+                                   strstr(tip, "A:ON") != NULL,
+                               "new experience: ability hover tooltip includes dmg/dot, duration, cd & autocast")) {
+                        free(war);
+                        return 1;
+                    }
+                    if (!check(war_session_init(&nx_src, war, war_size, 0x77u, 0, 0),
+                               "new experience: session init for save/load")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_set_gameplay_new(&nx_src.sim, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    {
+                        int ui = -1;
+
+                        for (int k = 0; k < nx_src.sim.count; k++) {
+                            if (nx_src.sim.units[k].active &&
+                                !war_sim_is_building(&nx_src.sim.units[k]) &&
+                                war_exp_is_eligible_type(nx_src.sim.units[k].type)) {
+                                ui = k;
+                                break;
+                            }
+                        }
+                        if (ui < 0) {
+                            ui = 0;
+                        }
+                        nx_src.sim.units[ui].exp_xp = 135;
+                        nx_src.sim.units[ui].exp_rank = WAR_EXP_RANK_NORMAL;
+                        nx_src.sim.units[ui].exp_spec = 2;
+                        nx_src.sim.units[ui].exp_autocast = 0x3u;
+                        nx_src.sim.units[ui].exp_eff_ticks[WAR_EXP_EFF_SHIELD] = 120;
+                        nsz = war_save_serialize(&nx_src, buf, sizeof(buf));
+                        if (!check(nsz > 0 &&
+                                       war_save_deserialize(&nx_dst, war, war_size,
+                                                            buf, nsz) &&
+                                       nx_dst.sim.gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+                                       nx_dst.sim.units[ui].exp_xp == 135 &&
+                                       nx_dst.sim.units[ui].exp_rank == WAR_EXP_RANK_NORMAL &&
+                                       nx_dst.sim.units[ui].exp_spec == 2 &&
+                                       nx_dst.sim.units[ui].exp_autocast == 0x3u &&
+                                       nx_dst.sim.units[ui].exp_eff_ticks[WAR_EXP_EFF_SHIELD] == 120,
+                                   "new experience: save/load roundtrip preserves mode, XP, rank, spec, autocast & effects")) {
+                            war_session_shutdown(&nx_src);
+                            war_session_shutdown(&nx_dst);
+                            free(war);
+                            return 1;
+                        }
+                    }
+                    war_session_shutdown(&nx_src);
+                    war_session_shutdown(&nx_dst);
+                }
+
+                /* 10h. Deterministic 2-peer lockstep checksum parity in New Experience */
+                {
+                    static WarSim p1;
+                    static WarSim p2;
+                    uint16_t s1[1] = {0};
+
+                    war_sim_init(&p1, 999u);
+                    war_sim_init(&p2, 999u);
+                    war_sim_set_gameplay_new(&p1, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    war_sim_set_gameplay_new(&p2, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    p1.coop_mode = 1;
+                    p2.coop_mode = 1;
+                    p1.local_seat = 0;
+                    p2.local_seat = 1;
+                    p1.count = 2;
+                    p2.count = 2;
+                    for (int idx = 0; idx < 2; idx++) {
+                        WarSimUnit *u1 = &p1.units[idx];
+                        WarSimUnit *u2 = &p2.units[idx];
+
+                        u1->active = 1; u1->owner = (uint8_t)idx;
+                        u1->type = idx == 0 ? 0x0a : 0x01;
+                        u1->hp = 60; u1->tx = (int16_t)(10 + idx * 3); u1->ty = 10;
+                        u1->px = u1->tx * 16; u1->py = u1->ty * 16;
+                        war_sim_init_exp_unit(&p1, u1, 0);
+                        *u2 = *u1;
+                    }
+                    war_sim_select_for(&p1, 0, s1, 1);
+                    war_sim_select_for(&p2, 0, s1, 1);
+                    war_sim_order_for(&p1, 0, 1, 0, 0, WAR_ORDER_EXP_SPEC);
+                    war_sim_order_for(&p2, 0, 1, 0, 0, WAR_ORDER_EXP_SPEC);
+                    war_sim_order_for(&p1, 0, (int16_t)((0 << 8) | 13), 10, 2,
+                                      WAR_ORDER_EXP_CAST);
+                    war_sim_order_for(&p2, 0, (int16_t)((0 << 8) | 13), 10, 2,
+                                      WAR_ORDER_EXP_CAST);
+                    for (int t = 0; t < 40; t++) {
+                        war_sim_tick(&p1);
+                        war_sim_tick(&p2);
+                    }
+                    if (!check(war_sim_checksum(&p1) == war_sim_checksum(&p2) &&
+                                   p1.units[1].exp_eff_ticks[WAR_EXP_EFF_CHILL] > 0,
+                               "new experience: deterministic 2-peer lockstep checksum parity")) {
+                        free(war);
+                        return 1;
+                    }
                 }
             }
         }

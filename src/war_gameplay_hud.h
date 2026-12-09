@@ -32,5 +32,10 @@ int war_gameplay_hud_global_prod_hit(const WarGameplay *gameplay, int x, int y,
 int war_gameplay_hud_idle_worker_count(const WarGameplay *gameplay,
                                        uint16_t *out_indices, int cap);
 int war_gameplay_hud_idle_worker_hit(const WarGameplay *gameplay, int x, int y);
+int war_gameplay_hud_exp_spec_hit(const WarGameplay *gameplay, int x, int y);
+int war_gameplay_hud_exp_autocast_slot_at(const WarGameplay *gameplay, int x,
+                                           int y);
+int war_gameplay_hud_exp_explore_hit(const WarGameplay *gameplay, int x, int y);
+int war_gameplay_hud_exp_form_hit(const WarGameplay *gameplay, int x, int y);
 
 #endif

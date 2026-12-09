@@ -75,7 +75,7 @@ void war_gameplay_set_controls(WarGameplay *gameplay, int use_new_controls)
     war_controls_init(&gameplay->controls,
                       use_new_controls ? war_controls_new_rules()
                                        : war_controls_classic_rules());
-    gameplay->controls.gameplay_new = gp_new ? 1 : 0;
+    gameplay->controls.gameplay_new = (uint8_t)gp_new;
     gameplay->graphics_new = gfx_new ? 1 : 0;
     gameplay->camera_scroll_speed = scroll_spd > 0 ? scroll_spd : 50;
     gameplay->key_scroll_speed = key_scroll_spd > 0 ? key_scroll_spd : 50;
@@ -119,14 +119,22 @@ void war_gameplay_set_key_scroll_speed(WarGameplay *gameplay, int speed)
 
 void war_gameplay_set_gameplay_mode(WarGameplay *gameplay, int gameplay_new)
 {
+    int mode;
+
     if (!gameplay) {
         return;
     }
-    gameplay->gameplay_new = gameplay_new ? 1 : 0;
-    gameplay->controls.gameplay_new = gameplay->gameplay_new ? 1 : 0;
+    if (gameplay_new <= 0) {
+        mode = WAR_GAMEPLAY_CLASSIC;
+    } else if (gameplay_new >= WAR_GAMEPLAY_NEW_EXPERIENCE) {
+        mode = WAR_GAMEPLAY_NEW_EXPERIENCE;
+    } else {
+        mode = WAR_GAMEPLAY_NEW;
+    }
+    gameplay->gameplay_new = mode;
+    gameplay->controls.gameplay_new = (uint8_t)mode;
     if (gameplay->session) {
-        war_sim_set_gameplay_new(&gameplay->session->sim,
-                                 gameplay->gameplay_new);
+        war_sim_set_gameplay_new(&gameplay->session->sim, mode);
     }
     if (!gameplay->gameplay_new) {
         gameplay->paused = 0;

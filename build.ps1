@@ -32,11 +32,16 @@ $rcPath = Join-Path $here "src\war_icon.rc"
 $resObj = Join-Path $outDir "war_icon.o"
 $windres = Join-Path (Split-Path -Parent $gcc) "windres.exe"
 if ((Test-Path -LiteralPath $rcPath) -and (Test-Path -LiteralPath $windres)) {
-    & $windres "--include-dir=$here" "-O" "coff" "-i" $rcPath "-o" $resObj
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Push-Location $here
+    try {
+        & $windres "--include-dir=." "-O" "coff" "-i" "src\war_icon.rc" "-o" $resObj
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } finally {
+        Pop-Location
+    }
     $sources += $resObj
 }
-$flags = @("-std=c11", "-O2", "-Wall", "-Wextra")
+$flags = @("-std=c11", "-O2", "-Wall", "-Wextra", "-Wl,--stack,8388608")
 if ($Gui) { $flags += "-mwindows" }
 
 & $gcc @flags "-I$(Join-Path $sdl 'include\SDL2')" $sources "-L$(Join-Path $sdl 'lib')" -lSDL2 -lws2_32 -lwinmm -o $out

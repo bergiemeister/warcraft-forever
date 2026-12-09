@@ -41,6 +41,7 @@ $sources = @(
     (Join-Path $here "src\war_commands.c"),
     (Join-Path $here "src\war_controls.c"),
     (Join-Path $here "src\war_dialog.c"),
+    (Join-Path $here "src\war_experience.c"),
     (Join-Path $here "src\war_font.c"),
     (Join-Path $here "src\war_fog.c"),
     (Join-Path $here "src\war_gameplay.c"),
@@ -74,7 +75,7 @@ if (Test-Path -LiteralPath $relaySrc) {
     & $gcc -std=c11 -O2 -Wall -Wextra -Werror $relaySrc -lws2_32 -o $relayOut
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-& $gcc -std=c11 -O2 -Wall -Wextra "-I$(Join-Path $here 'src')" "-I$(Join-Path $sdl 'include\SDL2')" $sources "-L$(Join-Path $sdl 'lib')" -lSDL2 -lws2_32 -lwinmm -o $out
+& $gcc -std=c11 -O2 -Wall -Wextra "-Wl,--stack,8388608" "-I$(Join-Path $here 'src')" "-I$(Join-Path $sdl 'include\SDL2')" $sources "-L$(Join-Path $sdl 'lib')" -lSDL2 -lws2_32 -lwinmm -o $out
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $sdlDll = Join-Path $sdl "bin\SDL2.dll"
 if (Test-Path -LiteralPath $sdlDll) {

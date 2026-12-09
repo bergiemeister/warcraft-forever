@@ -511,6 +511,76 @@ static const WarCommandCard orc_tower_new = {
      BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
 };
 
+static const WarCommandCard human_exp_unit = {
+    6,
+    {BTN(0x21, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x3f, 'A', WAR_COMMAND_ATTACK, 0),
+     BTN(0x34, 'Q', WAR_COMMAND_EXP_ABILITY, 0),
+     BTN(0x58, 'W', WAR_COMMAND_EXP_ABILITY, 1),
+     BTN(0x30, 'R', WAR_COMMAND_EXP_ABILITY, 2)}
+};
+
+static const WarCommandCard orc_exp_unit = {
+    6,
+    {BTN(0x22, 'M', WAR_COMMAND_MOVE, 0),
+     BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+     BTN(0x42, 'A', WAR_COMMAND_ATTACK, 0),
+     BTN(0x33, 'Q', WAR_COMMAND_EXP_ABILITY, 0),
+     BTN(0x5c, 'W', WAR_COMMAND_EXP_ABILITY, 1),
+     BTN(0x2d, 'R', WAR_COMMAND_EXP_ABILITY, 2)}
+};
+
+static const WarCommandCard exp_spec_submenu = {
+    6,
+    {BTN(0x21, '1', WAR_COMMAND_EXP_SPEC_PICK, 1),
+     BTN(0x21, '2', WAR_COMMAND_EXP_SPEC_PICK, 2),
+     BTN(0x21, '3', WAR_COMMAND_EXP_SPEC_PICK, 3),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x28, 'T', WAR_COMMAND_EXP_RESET, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_church_exp = {
+    6,
+    {BTN(0x0c, 'T', WAR_COMMAND_TRAIN, 0x0c),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x21, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_temple_exp = {
+    6,
+    {BTN(0x0d, 'T', WAR_COMMAND_TRAIN, 0x0d),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x22, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard human_tower_exp = {
+    6,
+    {BTN(0x02, 'T', WAR_COMMAND_TRAIN, 0x0a),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x21, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
+static const WarCommandCard orc_tower_exp = {
+    6,
+    {BTN(0x03, 'T', WAR_COMMAND_TRAIN, 0x0b),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
+     BTN(0x22, 'Y', WAR_COMMAND_RALLY, 0),
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
+};
+
 static const WarCommandCard no_commands = {0, {BTN(0, 0, 0, 0)}};
 
 const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
@@ -534,10 +604,16 @@ const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
             return &orc_build_advanced;
         case 0x39:
             return &formation_submenu;
+        case 0x3a:
+            return &exp_spec_submenu;
         default:
             break;
     }
     if (!building) {
+        if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+            war_exp_is_eligible_type(type)) {
+            return race ? &orc_exp_unit : &human_exp_unit;
+        }
         switch (type) {
             case 0x02:
             case 0x03:
@@ -576,12 +652,24 @@ const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
         case 0x23:
             return gameplay_new ? &orc_barracks_new : &orc_barracks;
         case 0x24:
+            if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+                return &human_church_exp;
+            }
             return gameplay_new ? &human_church_new : &human_church;
         case 0x25:
+            if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+                return &orc_temple_exp;
+            }
             return gameplay_new ? &orc_temple_new : &orc_temple;
         case 0x26:
+            if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+                return &human_tower_exp;
+            }
             return gameplay_new ? &human_tower_new : &human_tower;
         case 0x27:
+            if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+                return &orc_tower_exp;
+            }
             return gameplay_new ? &orc_tower_new : &orc_tower;
         case 0x28:
         case 0x30:
@@ -658,6 +746,13 @@ const char *war_command_label(uint8_t kind)
             return war_loc_get("cmd.short.form_menu", "FORM");
         case WAR_COMMAND_FORMATION:
             return war_loc_get("cmd.short.formation", "FORM");
+        case WAR_COMMAND_EXP_ABILITY:
+            return "ABIL";
+        case WAR_COMMAND_EXP_SPEC:
+        case WAR_COMMAND_EXP_SPEC_PICK:
+            return "SPEC";
+        case WAR_COMMAND_EXP_RESET:
+            return "RSET";
         default:
             return "NONE";
     }
@@ -704,6 +799,13 @@ const char *war_command_label_text(uint8_t kind)
             return war_loc_get("cmd.label.form_menu", "@1f@2ormations");
         case WAR_COMMAND_FORMATION:
             return war_loc_get("cmd.label.formation", "@1f@2ormation");
+        case WAR_COMMAND_EXP_ABILITY:
+            return "ability";
+        case WAR_COMMAND_EXP_SPEC:
+        case WAR_COMMAND_EXP_SPEC_PICK:
+            return "choose @1s@2pec";
+        case WAR_COMMAND_EXP_RESET:
+            return "@1r@2eset spec & xp (200g)";
         default:
             return "";
     }
@@ -969,6 +1071,22 @@ int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
         if (button->kind == WAR_COMMAND_BUILD) {
             return war_sim_can_build_type(sim, unit->owner, button->arg);
         }
+        if (button->kind == WAR_COMMAND_EXP_SPEC_PICK) {
+            WarExpClass cls = war_exp_class_for_type(unit->type);
+
+            return war_sim_is_new_experience(sim) &&
+                   war_exp_class_has_spec_choice(cls) &&
+                   !unit->exp_is_skeleton && unit->type != 0x1a &&
+                   unit->exp_spec == 0 && button->arg >= 1 && button->arg <= 3;
+        }
+        if (button->kind == WAR_COMMAND_EXP_RESET) {
+            WarExpClass cls = war_exp_class_for_type(unit->type);
+
+            return war_sim_is_new_experience(sim) &&
+                   !unit->exp_is_skeleton && unit->type != 0x1a &&
+                   ((war_exp_class_has_spec_choice(cls) && unit->exp_spec != 0) ||
+                    unit->exp_xp > 0 || unit->exp_spear_thrown != 0);
+        }
         return 1;
     }
     if (war_sim_is_building(unit)) {
@@ -1025,6 +1143,16 @@ int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
                war_sim_can_build_type(sim, unit->owner, 0x28) ||
                war_sim_can_build_type(sim, unit->owner, 0x2c) ||
                war_sim_can_build_type(sim, unit->owner, 0x2e);
+    }
+    if (button->kind == WAR_COMMAND_EXP_ABILITY) {
+        if (!war_sim_is_new_experience(sim) ||
+            !war_exp_is_eligible_type(unit->type)) {
+            return 0;
+        }
+        if (button->arg > 0 && (unit->exp_is_skeleton || unit->type == 0x1a)) {
+            return 0;
+        }
+        return 1;
     }
     if (button->kind == WAR_COMMAND_SPELL) {
         return war_sim_can_cast_spell(sim, unit, button->arg);

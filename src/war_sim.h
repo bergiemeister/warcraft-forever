@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "war_experience.h"
 #include "war_map.h"
 
 #define WAR_SIM_MAX_UNITS 512
@@ -30,6 +31,10 @@
 #define WAR_ORDER_COOP_ROLES 20
 #define WAR_ORDER_FORMATION 21
 #define WAR_ORDER_COOP_GROUP 22
+#define WAR_ORDER_EXP_CAST 23
+#define WAR_ORDER_EXP_SPEC 24
+#define WAR_ORDER_EXP_AUTOCAST 25
+#define WAR_ORDER_EXP_RESET 26
 #define WAR_ORDER_QUEUE_FLAG 0x80u
 
 #define WAR_FORMATION_LINE 0
@@ -123,10 +128,19 @@ typedef struct {
 #define WAR_FX_FIRE 10
 #define WAR_FX_POISON 11
 #define WAR_FX_PROJECTILE_SPEAR 12
+#define WAR_FX_BLIZZARD 13
+#define WAR_FX_FROST 14
+#define WAR_FX_ARCANE 15
+#define WAR_FX_SHADOW 16
+#define WAR_FX_HOLY 17
+#define WAR_FX_CHARGE 18
 
 #define WAR_HAZARD_NONE 0
 #define WAR_HAZARD_RAIN_FIRE 1
 #define WAR_HAZARD_POISON_CLOUD 2
+#define WAR_HAZARD_BLIZZARD 3
+#define WAR_HAZARD_FLAMESTRIKE 4
+#define WAR_HAZARD_RAIN_OF_FIRE_EXP 5
 
 typedef struct {
     uint8_t active;
@@ -145,8 +159,9 @@ typedef struct {
     uint8_t owner;
     int16_t tx;
     int16_t ty;
-    uint8_t ticks;
+    uint16_t ticks;
     uint8_t tick_mod;
+    uint16_t caster_ref;
 } WarSimHazard;
 
 typedef struct {
@@ -243,6 +258,29 @@ typedef struct {
     int32_t yield_home_py;
     int32_t yield_wait_px;
     int32_t yield_wait_py;
+    /* New Experience mode per-unit state */
+    uint16_t exp_xp;
+    uint8_t exp_rank;
+    uint8_t exp_spec;
+    uint8_t exp_is_skeleton;
+    uint8_t exp_autocast;
+    uint8_t exp_spear_thrown;
+    uint8_t exp_arcane_stacks;
+    uint16_t exp_arcane_decay_ticks;
+    uint16_t exp_cd[3];
+    uint16_t exp_shared_cd;
+    uint16_t exp_combat_ticks;
+    uint16_t exp_passive_xp_ticks;
+    uint16_t exp_mana_regen_ticks;
+    uint16_t exp_rage_decay_ticks;
+    uint16_t exp_shield_hp;
+    uint8_t exp_burn_spread_left;
+    uint16_t exp_eff_ticks[WAR_EXP_EFF_COUNT];
+    uint16_t exp_eff_source[WAR_EXP_EFF_COUNT];
+    uint8_t exp_eff_dot_rem[WAR_EXP_EFF_COUNT];
+    uint16_t exp_charge_ticks;
+    uint8_t exp_cast_ab;
+    uint8_t exp_pending_slot;
 } WarSimUnit;
 
 typedef struct {
@@ -327,6 +365,16 @@ void war_sim_set_owner_difficulty(WarSim *sim, uint8_t owner, uint8_t difficulty
 uint8_t war_sim_ai_difficulty(const WarSim *sim, uint8_t owner);
 void war_sim_set_pop_limit(WarSim *sim, uint16_t pop_limit);
 void war_sim_set_gameplay_new(WarSim *sim, int gameplay_new);
+int war_sim_is_new(const WarSim *sim);
+int war_sim_is_new_experience(const WarSim *sim);
+uint16_t war_sim_unit_max_hp_for(const WarSim *sim, const WarSimUnit *unit);
+uint8_t war_sim_unit_range_for(const WarSim *sim, const WarSimUnit *unit);
+int war_sim_has_active_aoe(const WarSim *sim, uint8_t owner, uint8_t aoe_limit_id);
+int war_sim_can_cast_exp_ability(const WarSim *sim, const WarSimUnit *unit,
+                                 int slot, int *out_reason);
+void war_sim_init_exp_unit(const WarSim *sim, WarSimUnit *unit,
+                           uint8_t is_skeleton);
+void war_sim_award_xp(WarSim *sim, WarSimUnit *unit, uint16_t xp);
 void war_sim_set_mission_objectives(WarSim *sim, uint16_t objectives);
 void war_sim_player_income_per_min(const WarSim *sim, uint8_t owner,
                                    uint32_t *out_gold, uint32_t *out_lumber);

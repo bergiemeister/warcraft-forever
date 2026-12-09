@@ -103,8 +103,12 @@ const WarCommandCard *war_gameplay_active_card(const WarGameplay *gameplay)
         return NULL;
     }
     if (gameplay->command_menu &&
-        (gameplay->command_menu == 0x39 || unit->type == 2 ||
-         unit->type == 3)) {
+        (gameplay->command_menu == 0x39 ||
+         (gameplay->command_menu == 0x3a &&
+          gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+          war_exp_is_eligible_type(unit->type) && !unit->exp_is_skeleton &&
+          unit->type != 0x1a) ||
+         unit->type == 2 || unit->type == 3)) {
         card = war_command_card(gameplay->command_menu, unit->owner, 0,
                                 session->player_race);
         if (card && card->count > 0) {
@@ -425,6 +429,107 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
     lumber_hit = war_gameplay_find_lumber_tile(gameplay, x, y, NULL, NULL);
     depot_target = find_friendly_depot_target(gameplay, x, y, has_lumber_worker);
     repair_target = find_friendly_repair_target(gameplay, x, y);
+    if (forced_order == WAR_ORDER_EXP_CAST) {
+        int slot = (int)gameplay->controls.target_arg;
+        const WarSimUnit *first = &session->sim.units[session->sim.selected[0]];
+        WarExpAbilityId ab = war_exp_ability_for_unit(
+            first->type, first->exp_spec, first->exp_is_skeleton, slot);
+        const WarExpAbilityDef *def = war_exp_ability_def(ab);
+        int tx = 0;
+        int ty = 0;
+        uint16_t tref = 0;
+
+        if (!def) {
+            gameplay->pending_order = 0;
+            return;
+        }
+        if (def->target_mode == WAR_EXP_TGT_ENEMY ||
+            def->target_mode == WAR_EXP_TGT_FRIENDLY ||
+            def->target_mode == WAR_EXP_TGT_ANY_UNIT) {
+            int hit = war_gameplay_find_unit_at_point(gameplay, x, y);
+
+            if (def->target_mode == WAR_EXP_TGT_FRIENDLY && hit < 0) {
+                int best_inj = -1;
+                int best_score = 0x7fffffff;
+                int wx;
+                int wy;
+                int ui;
+
+                war_session_screen_to_world_px(session, x, y, &wx, &wy);
+                for (ui = 0; ui < session->sim.count; ui++) {
+                    const WarSimUnit *cand = &session->sim.units[ui];
+                    int ddx = (cand->px + 8) - wx;
+                    int ddy = (cand->py + 8) - wy;
+                    int d2 = ddx * ddx + ddy * ddy;
+
+                    if (!cand->active || war_sim_is_building(cand) ||
+                        cand->type == WAR_SIM_CORPSE_TYPE ||
+                        !war_gameplay_is_friendly(session, cand) ||
+                        d2 > 24 * 24) {
+                        continue;
+                    }
+                    if (d2 < best_score) {
+                        best_score = d2;
+                        best_inj = ui;
+                    }
+                }
+                if (best_inj >= 0) {
+                    hit = best_inj;
+                }
+            }
+            if (hit < 0) {
+                gameplay->pending_order = 0;
+                return;
+            }
+            {
+                const WarSimUnit *tu = &session->sim.units[hit];
+
+                if (war_sim_is_building(tu) || tu->type == WAR_SIM_CORPSE_TYPE ||
+                    tu->type == WAR_SIM_GOLD_MINE_TYPE) {
+                    gameplay->pending_order = 0;
+                    return;
+                }
+                if (def->target_mode == WAR_EXP_TGT_FRIENDLY &&
+                    !war_gameplay_is_friendly(session, tu)) {
+                    gameplay->pending_order = 0;
+                    return;
+                }
+                if (def->target_mode == WAR_EXP_TGT_ENEMY &&
+                    war_gameplay_is_friendly(session, tu)) {
+                    gameplay->pending_order = 0;
+                    return;
+                }
+                tx = tu->tx;
+                ty = tu->ty;
+                tref = (uint16_t)(hit + 1);
+            }
+        } else {
+            int wx;
+            int wy;
+
+            war_session_screen_to_world_px(session, x, y, &wx, &wy);
+            tx = wx / 16;
+            ty = wy / 16;
+            if (tx < 0) {
+                tx = 0;
+            } else if (tx >= WAR_MAP_SIZE) {
+                tx = WAR_MAP_SIZE - 1;
+            }
+            if (ty < 0) {
+                ty = 0;
+            } else if (ty >= WAR_MAP_SIZE) {
+                ty = WAR_MAP_SIZE - 1;
+            }
+        }
+        war_packet_enqueue_order(
+            &session->packets,
+            (int16_t)(((uint16_t)(slot & 3) << 8) | ((uint16_t)tx & 0xffu)),
+            (int16_t)(ty & 0xff), tref,
+            (uint8_t)(WAR_ORDER_EXP_CAST |
+                      (queued ? WAR_ORDER_QUEUE_FLAG : 0u)));
+        gameplay->pending_order = 0;
+        return;
+    }
     if (forced_order == WAR_ORDER_SPELL) {
         uint8_t spell_id = gameplay->controls.target_arg;
         uint16_t encoded = (uint16_t)((uint16_t)spell_id << 8);
@@ -799,6 +904,93 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
     if (button->kind == WAR_COMMAND_NONE) {
         return 0;
     }
+    if (button->kind == WAR_COMMAND_EXP_SPEC_PICK) {
+        if (war_packet_enqueue_order(&session->packets, (int16_t)button->arg,
+                                     0, 0, WAR_ORDER_EXP_SPEC)) {
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1e7u);
+            }
+        }
+        gameplay->command_menu = 0;
+        war_controls_cancel(&gameplay->controls, gameplay);
+        return 1;
+    }
+    if (button->kind == WAR_COMMAND_EXP_RESET) {
+        if (war_sim_player_gold(&session->sim, unit->owner) <
+            WAR_EXP_RESET_GOLD_COST) {
+            war_gameplay_set_status_notice(
+                gameplay,
+                war_loc_get("hud.error.not_enough_gold_200",
+                            "need 200 gold to reset spec"),
+                slot);
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+            }
+            return 1;
+        }
+        if (war_packet_enqueue_order(&session->packets, 0, 0, 0,
+                                     WAR_ORDER_EXP_RESET)) {
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1e7u);
+            }
+        }
+        gameplay->command_menu = 0;
+        war_controls_cancel(&gameplay->controls, gameplay);
+        return 1;
+    }
+    if (button->kind == WAR_COMMAND_EXP_ABILITY) {
+        int ab_slot = (int)button->arg;
+        int reason = 0;
+        WarExpAbilityId ab = war_exp_ability_for_unit(
+            unit->type, unit->exp_spec, unit->exp_is_skeleton, ab_slot);
+        const WarExpAbilityDef *def = war_exp_ability_def(ab);
+
+        if (!war_sim_can_cast_exp_ability(&session->sim, unit, ab_slot,
+                                          &reason)) {
+            const char *msg = "ability unavailable";
+            char mbuf[64];
+
+            if (reason == 2) {
+                msg = "choose spec first ([G])";
+            } else if (reason == 1) {
+                msg = def && def->rank_req == WAR_EXP_RANK_EXPERT
+                          ? "requires rank 3 (expert)"
+                          : "requires rank 2 (normal)";
+            } else if (reason == 3) {
+                msg = "ability on cooldown";
+            } else if (reason == 4) {
+                msg = "aoe limit: 1 active caster";
+            } else if (reason == 5) {
+                msg = "spear already thrown";
+            } else if (reason == 6 && def) {
+                snprintf(mbuf, sizeof(mbuf),
+                         def->is_rage ? "not enough rage (%u)"
+                                      : "not enough mana (%u)",
+                         (unsigned)war_exp_effective_mana_cost(
+                             def, unit->exp_arcane_stacks));
+                msg = mbuf;
+            }
+            war_gameplay_set_status_notice(gameplay, msg, slot);
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+            }
+            return 1;
+        }
+        if (def && (def->target_mode == WAR_EXP_TGT_SELF ||
+                    def->target_mode == WAR_EXP_TGT_INSTANT_AOE)) {
+            war_packet_enqueue_order(
+                &session->packets,
+                (int16_t)(((uint16_t)(ab_slot & 3) << 8) |
+                          ((uint16_t)unit->tx & 0xffu)),
+                (int16_t)(unit->ty & 0xff), 0, WAR_ORDER_EXP_CAST);
+            war_controls_cancel(&gameplay->controls, gameplay);
+            return 1;
+        }
+        war_gameplay_set_status_notice(gameplay, NULL, -1);
+        war_controls_begin(&gameplay->controls, gameplay, button->kind,
+                           button->arg);
+        return 1;
+    }
     if (button->kind == WAR_COMMAND_SPELL) {
         uint8_t cost = war_sim_spell_mana_cost(button->arg);
 
@@ -895,8 +1087,49 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
 
 int war_gameplay_command_click(WarGameplay *gameplay, int x, int y)
 {
-    int slot = war_command_slot_at(x, y);
+    int slot;
+    int ac_slot;
 
+    if (war_gameplay_hud_exp_spec_hit(gameplay, x, y)) {
+        if (gameplay && gameplay->session &&
+            gameplay->session->sim.selected_count > 0) {
+            const WarSimUnit *u =
+                &gameplay->session->sim
+                     .units[gameplay->session->sim.selected[0]];
+            WarExpClass cls = war_exp_class_for_type(u->type);
+
+            if (!u->exp_is_skeleton && u->type != 0x1a &&
+                war_exp_is_eligible_type(u->type)) {
+                if (gameplay->command_menu == 0x3a) {
+                    gameplay->command_menu = 0;
+                } else if (war_exp_class_has_spec_choice(cls) ||
+                           u->exp_xp > 0 || u->exp_spear_thrown != 0) {
+                    gameplay->command_menu = 0x3a;
+                    war_controls_cancel(&gameplay->controls, gameplay);
+                }
+                return 1;
+            }
+        }
+    }
+    ac_slot = war_gameplay_hud_exp_autocast_slot_at(gameplay, x, y);
+    if (ac_slot >= 0 && gameplay && gameplay->session) {
+        const WarCommandCard *card = war_gameplay_active_card(gameplay);
+
+        if (card && ac_slot < card->count &&
+            card->buttons[ac_slot].kind == WAR_COMMAND_EXP_ABILITY) {
+            int ab_slot = (int)card->buttons[ac_slot].arg;
+
+            war_packet_enqueue_order(&gameplay->session->packets,
+                                     (int16_t)ab_slot, -1, 0,
+                                     WAR_ORDER_EXP_AUTOCAST);
+            if (gameplay->session->war) {
+                war_audio_play_sfx(gameplay->session->war,
+                                   gameplay->session->war_size, 0x1e7u);
+            }
+            return 1;
+        }
+    }
+    slot = war_command_slot_at(x, y);
     if (slot < 0) {
         return 0;
     }

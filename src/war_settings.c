@@ -1,5 +1,6 @@
 #include "war_settings.h"
 
+#include "war_experience.h"
 #include "war_sim.h"
 
 #include <stdio.h>
@@ -111,7 +112,8 @@ int war_settings_load(WarSettings *settings, const char *path)
         } else if (strcmp(line, "controls_new") == 0) {
             settings->controls_new = val ? 1 : 0;
         } else if (strcmp(line, "gameplay_new") == 0) {
-            settings->gameplay_new = val ? 1 : 0;
+            settings->gameplay_new = clamp_int(val, WAR_GAMEPLAY_CLASSIC,
+                                               WAR_GAMEPLAY_NEW_EXPERIENCE);
         } else if (strcmp(line, "difficulty") == 0) {
             settings->difficulty = clamp_int(val, WAR_AI_CLASSIC, WAR_AI_HARD);
         } else if (strcmp(line, "pop_limit") == 0) {
@@ -201,7 +203,9 @@ int war_settings_save(const WarSettings *settings, const char *path)
     fprintf(fp, "key_scroll_speed=%d\n",
             clamp_int(((settings->key_scroll_speed + 2) / 5) * 5, 5, 100));
     fprintf(fp, "controls_new=%d\n", settings->controls_new ? 1 : 0);
-    fprintf(fp, "gameplay_new=%d\n", settings->gameplay_new ? 1 : 0);
+    fprintf(fp, "gameplay_new=%d\n",
+            clamp_int(settings->gameplay_new, WAR_GAMEPLAY_CLASSIC,
+                      WAR_GAMEPLAY_NEW_EXPERIENCE));
     fprintf(fp, "difficulty=%d\n",
             clamp_int(settings->difficulty, WAR_AI_CLASSIC, WAR_AI_HARD));
     fprintf(fp, "pop_limit=%d\n",

@@ -127,9 +127,10 @@ void war_mp_render_coop_lobby(
     const WarMpLobbyState *st, const WarMpMapPreview *prev, int role_host,
     int hosting, int joining, int connected, unsigned int race,
     unsigned int mission, uint8_t diff, int pop_limit, int speed,
-    const char *local_ip, const char *join_ip, int ip_editing,
-    unsigned int port, const char *online_code, const char *status_text,
-    const char *scan_text, const char *mission_name, int scale);
+    int gameplay_mode, const char *local_ip, const char *join_ip,
+    int ip_editing, unsigned int port, const char *online_code,
+    const char *status_text, const char *scan_text, const char *mission_name,
+    int scale);
 
 void war_mp_render_lan_lobby(
     SDL_Renderer *renderer, const WarUiRenderer *ui, const WarMpAssets *assets,
@@ -139,6 +140,6 @@ void war_mp_render_lan_lobby(
     const char *local_ip, const char *join_ip, int ip_editing,
     unsigned int port, const char *online_code, const char *status_text,
     const char *scan_text, const char *map_name, int army_total, int pop_limit,
-    int speed, int scale);
+    int speed, int gameplay_mode, int scale);
 
 #endif

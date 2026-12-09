@@ -104,7 +104,8 @@ int war_controls_target_command(uint8_t kind)
            kind == WAR_COMMAND_REPAIR || kind == WAR_COMMAND_BUILD ||
            kind == WAR_COMMAND_ADVANCED || kind == WAR_COMMAND_SPELL ||
            kind == WAR_COMMAND_ROAD || kind == WAR_COMMAND_WALL ||
-           kind == WAR_COMMAND_RALLY || kind == WAR_COMMAND_DEMOLISH;
+           kind == WAR_COMMAND_RALLY || kind == WAR_COMMAND_DEMOLISH ||
+           kind == WAR_COMMAND_EXP_ABILITY;
 }
 
 int war_controls_cursor_shape(const WarControls *controls)
@@ -132,6 +133,8 @@ static uint8_t target_order(uint8_t kind)
         return WAR_ORDER_BUILD;
     case WAR_COMMAND_SPELL:
         return WAR_ORDER_SPELL;
+    case WAR_COMMAND_EXP_ABILITY:
+        return WAR_ORDER_EXP_CAST;
     case WAR_COMMAND_RALLY:
         return WAR_ORDER_RALLY;
     case WAR_COMMAND_DEMOLISH:
@@ -721,10 +724,40 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
             war_controls_cancel(controls, gameplay);
             return 1;
         }
+        if (gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+            session->sim.selected_count > 0) {
+            int rslot = war_command_slot_at(x, y);
+            const WarCommandCard *card = war_gameplay_active_card(gameplay);
+
+            if (rslot >= 0 && card && rslot < card->count &&
+                card->buttons[rslot].kind == WAR_COMMAND_EXP_ABILITY) {
+                war_packet_enqueue_order(&session->packets,
+                                         (int16_t)card->buttons[rslot].arg, -1,
+                                         0, WAR_ORDER_EXP_AUTOCAST);
+                if (session->war) {
+                    war_audio_play_sfx(session->war, session->war_size, 0x1e7u);
+                }
+                return 1;
+            }
+        }
         if (!controls->rules->right_click_orders) {
             return 1;
         }
         war_gameplay_issue_order_ex(gameplay, x, y, queued);
+        return 1;
+    }
+    if (war_gameplay_hud_exp_explore_hit(gameplay, x, y)) {
+        war_packet_enqueue_order(&session->packets, 0, 0, 0, WAR_ORDER_EXPLORE);
+        war_controls_cancel(controls, gameplay);
+        return 1;
+    }
+    if (war_gameplay_hud_exp_form_hit(gameplay, x, y)) {
+        if (gameplay->command_menu == 0x39) {
+            gameplay->command_menu = 0;
+        } else {
+            gameplay->command_menu = 0x39;
+            war_controls_cancel(controls, gameplay);
+        }
         return 1;
     }
     if (war_gameplay_command_click(gameplay, x, y)) {
@@ -1087,6 +1120,44 @@ int war_controls_handle_key_ex(WarControls *controls, WarGameplay *gameplay,
                 gameplay->command_menu = 0;
                 return 1;
             }
+        }
+    }
+    if (!ctrl_held && (key == 'g' || key == 'G') &&
+        !war_controls_target_active(controls) &&
+        gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+        gameplay->session->sim.selected_count > 0) {
+        const WarSimUnit *u0 =
+            &gameplay->session->sim.units[gameplay->session->sim.selected[0]];
+        WarExpClass cls = war_exp_class_for_type(u0->type);
+
+        if (war_gameplay_is_controllable(gameplay->session, u0) &&
+            !war_sim_is_building(u0) && !u0->exp_is_skeleton &&
+            u0->type != 0x1a && war_exp_is_eligible_type(u0->type) &&
+            (war_exp_class_has_spec_choice(cls) || u0->exp_xp > 0 ||
+             u0->exp_spear_thrown != 0)) {
+            if (gameplay->command_menu == 0x3a) {
+                gameplay->command_menu = 0;
+            } else {
+                gameplay->command_menu = 0x3a;
+                war_controls_cancel(controls, gameplay);
+            }
+            return 1;
+        }
+    }
+    if (!ctrl_held && (key == 'e' || key == 'E') &&
+        !war_controls_target_active(controls) &&
+        gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+        gameplay->command_menu == 0 &&
+        gameplay->session->sim.selected_count > 0) {
+        const WarSimUnit *u0 =
+            &gameplay->session->sim.units[gameplay->session->sim.selected[0]];
+
+        if (war_gameplay_is_controllable(gameplay->session, u0) &&
+            !war_sim_is_building(u0) && war_exp_is_eligible_type(u0->type)) {
+            war_packet_enqueue_order(&gameplay->session->packets, 0, 0, 0,
+                                     WAR_ORDER_EXPLORE);
+            war_controls_cancel(controls, gameplay);
+            return 1;
         }
     }
     if (gameplay->session->sim.selected_count <= 0) {
