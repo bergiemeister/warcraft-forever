@@ -5,7 +5,7 @@
 
 #define RNG_MULTIPLIER 0x15a4e35u
 #define MOVE_STEP 1
-#define WAR_ROAD_SPEED_Q10 16
+#define WAR_ROAD_SPEED_PCT 115
 #define WAR_GRID_SIDE 64
 #define WAR_TILE_SIZE 16
 
@@ -446,18 +446,38 @@ static void recompute_player_income(WarSim *sim)
                 continue;
             }
             if (is_gold_mine(u) && u->gold > 0) {
-                int assigned = 0;
-                int optimal = 0;
+                uint16_t mref = (uint16_t)(i + 1);
+                int has_worker = 0;
+                int j;
 
-                if (war_sim_mine_worker_stats(sim, i, (uint8_t)owner,
-                                              &assigned, &optimal) &&
-                    assigned > 0 && optimal > 0) {
-                    int eff = assigned < optimal ? assigned : optimal;
-                    uint32_t cycle = (uint32_t)(WAR_SIM_HARVEST_TICKS * optimal);
+                for (j = 0; j < sim->count; j++) {
+                    const WarSimUnit *w = &sim->units[j];
 
-                    g_rate += (uint32_t)((eff * WAR_SIM_GOLD_LOAD * 2000u +
-                                          cycle / 2u) /
-                                         cycle);
+                    if (w->active && w->owner == (uint8_t)owner &&
+                        is_gold_worker(w) &&
+                        (w->order == WAR_ORDER_HARVEST ||
+                         w->order == WAR_ORDER_RETURN) &&
+                        (w->harvest_flags & WAR_HARVEST_GOLD) != 0 &&
+                        w->target_ref == mref) {
+                        has_worker = 1;
+                        break;
+                    }
+                }
+                if (has_worker) {
+                    int assigned = 0;
+                    int optimal = 0;
+
+                    if (war_sim_mine_worker_stats(sim, i, (uint8_t)owner,
+                                                  &assigned, &optimal) &&
+                        assigned > 0 && optimal > 0) {
+                        int eff = assigned < optimal ? assigned : optimal;
+                        uint32_t cycle =
+                            (uint32_t)((WAR_SIM_HARVEST_TICKS + 1) * optimal);
+
+                        g_rate += (uint32_t)((eff * WAR_SIM_GOLD_LOAD * 2000u +
+                                              cycle / 2u) /
+                                             cycle);
+                    }
                 }
             } else if (u->owner == (uint8_t)owner && is_gold_worker(u) &&
                        (u->order == WAR_ORDER_HARVEST ||
@@ -576,6 +596,41 @@ static void update_sim_explored(WarSim *sim)
                     continue;
                 }
                 sim->explored[ty * WAR_MAP_SIZE + tx] |= bit;
+            }
+        }
+    }
+    if (sim->gameplay_new && sim->terrain_flags) {
+        int idx;
+
+        for (idx = 0; idx < WAR_MAP_TILES; idx++) {
+            int wx;
+            int wy;
+            uint8_t bit;
+            int dy;
+            int dx;
+
+            if (sim->wall_owner[idx] == 0 ||
+                (sim->terrain_flags[idx] & 0x000cu) != 0x000cu) {
+                continue;
+            }
+            bit = (uint8_t)(1u << ((sim->wall_owner[idx] - 1u) & 3u));
+            wx = idx % WAR_MAP_SIZE;
+            wy = idx / WAR_MAP_SIZE;
+            for (dy = -2; dy <= 2; dy++) {
+                int ty = wy + dy;
+
+                if (ty < 0 || ty >= WAR_GRID_SIDE) {
+                    continue;
+                }
+                for (dx = -2; dx <= 2; dx++) {
+                    int tx = wx + dx;
+
+                    if (tx < 0 || tx >= WAR_GRID_SIDE ||
+                        dx * dx + dy * dy > 5) {
+                        continue;
+                    }
+                    sim->explored[ty * WAR_MAP_SIZE + tx] |= bit;
+                }
             }
         }
     }
@@ -884,11 +939,12 @@ int war_sim_player_food(const WarSim *sim, uint8_t owner)
 
 static void build_blocked(const WarSim *sim,
                           unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE]);
-static int next_path_step_cost_ex(
+static int path_stats_cost_ex(
     const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE],
     const uint8_t unit_penalty[WAR_GRID_SIDE][WAR_GRID_SIDE],
     const uint16_t *terrain_flags, int prefer_roads, int start_x, int start_y,
-    int goal_x, int goal_y, int *next_x, int *next_y, int *out_reached);
+    int goal_x, int goal_y, int stop_adjacent, int *next_x, int *next_y,
+    int *out_reached, int *out_steps, int *out_road_steps);
 
 int war_sim_mine_worker_stats(const WarSim *sim, int mine_index, uint8_t owner,
                               int *out_assigned, int *out_optimal)
@@ -896,9 +952,6 @@ int war_sim_mine_worker_stats(const WarSim *sim, int mine_index, uint8_t owner,
     const WarSimUnit *mine;
     uint16_t mine_ref;
     int assigned = 0;
-    int best_dist = 0x7fffffff;
-    int best_cx = -1;
-    int best_cy = -1;
     int ex;
     int ey;
     int i;
@@ -931,84 +984,106 @@ int war_sim_mine_worker_stats(const WarSim *sim, int mine_index, uint8_t owner,
             u->target_ref == mine_ref) {
             assigned++;
         }
-        if (u->owner == owner && !u->under_construction && is_gold_depot(u)) {
-            int cx;
-            int cy;
-            int d;
-
-            nearest_footprint_tile(u, ex, ey, &cx, &cy);
-            d = tile_distance_chebyshev(ex, ey, cx, cy);
-            if (d < best_dist) {
-                best_dist = d;
-                best_cx = cx;
-                best_cy = cy;
-            }
-        }
     }
     if (out_assigned) {
         *out_assigned = assigned;
     }
     if (out_optimal) {
-        if (best_dist == 0x7fffffff || best_cx < 0 || best_cy < 0) {
-            *out_optimal = 0;
-        } else if (best_dist == 0) {
-            *out_optimal = 1;
-        } else {
-            unsigned char blk[WAR_GRID_SIDE][WAR_GRID_SIDE];
-            int px = ex;
-            int py = (ey + 1 < WAR_GRID_SIDE) ? (ey + 1) : ey;
+        unsigned char blk[WAR_GRID_SIDE][WAR_GRID_SIDE];
+        int px = ex;
+        int py = (ey + 1 < WAR_GRID_SIDE) ? (ey + 1) : ey;
+        int best_ticks = 0x7fffffff;
+        int best_fallback_dist = 0x7fffffff;
+        int found_depot = 0;
+
+        build_blocked(sim, blk);
+        if (px >= 0 && py >= 0 && px < WAR_GRID_SIDE &&
+            py < WAR_GRID_SIDE && blk[py][px]) {
+            px = ex;
+            py = ey;
+        }
+        for (i = 0; i < sim->count; i++) {
+            const WarSimUnit *u = &sim->units[i];
+            int cx;
+            int cy;
+            int d;
             int total_steps = 0;
             int road_steps = 0;
+            int reached = 0;
+            int dummy_nx = px;
+            int dummy_ny = py;
+            unsigned char saved_start = 0;
+            unsigned char saved_goal = 0;
+            int one_way_ticks;
 
-            build_blocked(sim, blk);
-            if (px >= 0 && py >= 0 && px < WAR_GRID_SIDE &&
-                py < WAR_GRID_SIDE && blk[py][px]) {
-                px = ex;
-                py = ey;
+            if (!u->active || u->owner != owner || u->under_construction ||
+                !is_gold_depot(u)) {
+                continue;
+            }
+            found_depot = 1;
+            nearest_footprint_tile(u, px, py, &cx, &cy);
+            d = tile_distance_chebyshev(px, py, cx, cy);
+            if (d <= 1) {
+                best_ticks = 0;
+                best_fallback_dist = d;
+                break;
             }
             if (px >= 0 && py >= 0 && px < WAR_GRID_SIDE &&
                 py < WAR_GRID_SIDE) {
+                saved_start = blk[py][px];
                 blk[py][px] = 0;
             }
-            if (best_cx >= 0 && best_cy >= 0 && best_cx < WAR_GRID_SIDE &&
-                best_cy < WAR_GRID_SIDE) {
-                blk[best_cy][best_cx] = 0;
+            if (cx >= 0 && cy >= 0 && cx < WAR_GRID_SIDE &&
+                cy < WAR_GRID_SIDE) {
+                saved_goal = blk[cy][cx];
+                blk[cy][cx] = 0;
             }
-            while ((px != best_cx || py != best_cy) && total_steps < 128) {
-                int nx = px;
-                int ny = py;
-
-                if (!next_path_step_cost_ex(blk, NULL, sim->terrain_flags, 1,
-                                            px, py, best_cx, best_cy, &nx, &ny,
-                                            NULL) ||
-                    (nx == px && ny == py)) {
-                    break;
-                }
-                if (sim->terrain_flags && nx >= 0 && ny >= 0 &&
-                    nx < WAR_MAP_SIZE && ny < WAR_MAP_SIZE &&
-                    (sim->terrain_flags[ny * WAR_MAP_SIZE + nx] & 0x0003u) !=
-                        0) {
-                    road_steps++;
-                }
-                px = nx;
-                py = ny;
-                total_steps++;
+            path_stats_cost_ex(blk, NULL, sim->terrain_flags,
+                               sim->terrain_flags ? 2 : 0, px, py,
+                               cx, cy, 1, &dummy_nx, &dummy_ny,
+                               &reached, &total_steps, &road_steps);
+            if (px >= 0 && py >= 0 && px < WAR_GRID_SIDE &&
+                py < WAR_GRID_SIDE) {
+                blk[py][px] = saved_start;
             }
-            {
+            if (cx >= 0 && cy >= 0 && cx < WAR_GRID_SIDE &&
+                cy < WAR_GRID_SIDE) {
+                blk[cy][cx] = saved_goal;
+            }
+            if (reached) {
                 int off_steps = total_steps - road_steps;
-                int one_way_ticks =
-                    (total_steps > 0)
-                        ? ((road_steps * 16 * 10 + WAR_ROAD_SPEED_Q10 / 2) /
-                               WAR_ROAD_SPEED_Q10 +
-                           off_steps * 16)
-                        : (best_dist * 16);
-                int round_trip_ticks = one_way_ticks * 2;
 
-                *out_optimal =
-                    (round_trip_ticks + WAR_SIM_HARVEST_TICKS / 2) /
-                        WAR_SIM_HARVEST_TICKS +
-                    1;
+                one_way_ticks =
+                    (total_steps > 0)
+                        ? ((road_steps * 16 * 100 + WAR_ROAD_SPEED_PCT / 2) /
+                               WAR_ROAD_SPEED_PCT +
+                           off_steps * 16)
+                        : 0;
+                if (one_way_ticks < best_ticks) {
+                    best_ticks = one_way_ticks;
+                }
+            } else if (d < best_fallback_dist) {
+                best_fallback_dist = d;
             }
+        }
+        if (!found_depot) {
+            *out_optimal = 0;
+        } else if (best_ticks == 0) {
+            *out_optimal = 1;
+        } else {
+            int one_way_ticks =
+                (best_ticks != 0x7fffffff)
+                    ? best_ticks
+                    : ((best_fallback_dist > 1 ? best_fallback_dist - 1 : 0) *
+                       16);
+            int round_trip_ticks = one_way_ticks * 2;
+            int cycle_ticks = WAR_SIM_HARVEST_TICKS + 11;
+            int opt = (round_trip_ticks + 24) / cycle_ticks;
+
+            if (opt < 1) {
+                opt = 1;
+            }
+            *out_optimal = opt;
         }
     }
     return 1;
@@ -1089,6 +1164,9 @@ int war_sim_can_build_type(const WarSim *sim, uint8_t owner, uint8_t type)
         return war_sim_has_building(sim, owner, 0x2e, 0x2f);
     case 0x28:
     case 0x29:
+        if (sim->gameplay_new) {
+            return 1;
+        }
         return !war_sim_has_building(sim, owner, 0x28, 0x29) &&
                !war_sim_has_building(sim, owner, 0x30, 0x31);
     case 0x20:
@@ -1140,6 +1218,29 @@ static void select_units(WarSim *sim, const uint16_t *indices, int count)
     }
 }
 
+int war_sim_can_demolish_unit(const WarSim *sim, const WarSimUnit *unit)
+{
+    int hall_count = 0;
+    int i;
+
+    if (!sim || !unit || !unit->active || !war_sim_is_building(unit) ||
+        unit->type == WAR_SIM_GOLD_MINE_TYPE) {
+        return 0;
+    }
+    if (!is_gold_depot_type(unit->type)) {
+        return 1;
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *cand = &sim->units[i];
+
+        if (cand->active && cand->owner == unit->owner &&
+            is_gold_depot_type(cand->type)) {
+            hall_count++;
+        }
+    }
+    return hall_count > 1;
+}
+
 int war_sim_coop_unit_role(const WarSimUnit *unit)
 {
     if (!unit) {
@@ -1181,6 +1282,10 @@ int war_sim_coop_seat_can_control(const WarSim *sim, uint8_t seat,
         return 0;
     }
     seat &= 3u;
+    if (unit->coop_group_owner != 0 &&
+        (uint8_t)((unit->coop_group_owner - 1u) & 3u) != seat) {
+        return 0;
+    }
     role = war_sim_coop_unit_role(unit);
     if (role < 0 || role >= WAR_COOP_ROLE_COUNT) {
         return 1;
@@ -1195,21 +1300,12 @@ int war_sim_coop_seat_can_control(const WarSim *sim, uint8_t seat,
     return 1;
 }
 
-void war_sim_set_coop_roles(WarSim *sim,
-                            const uint8_t roles[WAR_COOP_ROLE_COUNT])
+static void prune_coop_selections(WarSim *sim)
 {
     int i;
     int s;
 
-    if (!sim || !roles) {
-        return;
-    }
-    for (i = 0; i < WAR_COOP_ROLE_COUNT; i++) {
-        uint8_t v = roles[i];
-
-        sim->coop_unit_roles[i] = v > WAR_COOP_PERM_P2 ? WAR_COOP_PERM_BOTH : v;
-    }
-    if (!sim->coop_mode) {
+    if (!sim || !sim->coop_mode) {
         return;
     }
     for (s = 0; s < 4; s++) {
@@ -1245,6 +1341,22 @@ void war_sim_set_coop_roles(WarSim *sim,
         }
         sim->selected_count = out_n;
     }
+}
+
+void war_sim_set_coop_roles(WarSim *sim,
+                            const uint8_t roles[WAR_COOP_ROLE_COUNT])
+{
+    int i;
+
+    if (!sim || !roles) {
+        return;
+    }
+    for (i = 0; i < WAR_COOP_ROLE_COUNT; i++) {
+        uint8_t v = roles[i];
+
+        sim->coop_unit_roles[i] = v > WAR_COOP_PERM_P2 ? WAR_COOP_PERM_BOTH : v;
+    }
+    prune_coop_selections(sim);
 }
 
 void war_sim_select_for(WarSim *sim, uint8_t seat, const uint16_t *indices,
@@ -1310,17 +1422,12 @@ static int step_toward_amount(int32_t *value, int32_t target, int32_t step)
     return delta;
 }
 
-static int32_t unit_move_step(const WarSim *sim, WarSimUnit *unit)
+static int unit_base_speed_q10(const WarSim *sim, const WarSimUnit *unit)
 {
     int base_q10 = MOVE_STEP * 10;
-    int on_road = 0;
-    int total_q10;
-    int32_t step;
-    int utx;
-    int uty;
 
     if (!unit) {
-        return MOVE_STEP;
+        return base_q10;
     }
     if (unit->type == 4 || unit->type == 5) {
         base_q10 = 5;
@@ -1336,6 +1443,27 @@ static int32_t unit_move_step(const WarSim *sim, WarSimUnit *unit)
             base_q10 = 15;
         }
     }
+    return base_q10;
+}
+
+static int32_t unit_move_step(const WarSim *sim, WarSimUnit *unit)
+{
+    int base_q10;
+    int base_q100;
+    int on_road = 0;
+    int total_q100;
+    int32_t step;
+    int utx;
+    int uty;
+
+    if (!unit) {
+        return MOVE_STEP;
+    }
+    base_q10 = unit_base_speed_q10(sim, unit);
+    if (unit->group_speed_q10 > 0 && (int)unit->group_speed_q10 < base_q10) {
+        base_q10 = (int)unit->group_speed_q10;
+    }
+    base_q100 = base_q10 * 10;
     utx = (int)((unit->px + 8) / WAR_TILE_SIZE);
     uty = (int)((unit->py + 8) / WAR_TILE_SIZE);
     if (utx < 0) {
@@ -1353,11 +1481,11 @@ static int32_t unit_move_step(const WarSim *sim, WarSimUnit *unit)
         on_road = 1;
     }
     if (on_road) {
-        base_q10 = (base_q10 * WAR_ROAD_SPEED_Q10 + 5) / 10;
+        base_q100 = (base_q100 * WAR_ROAD_SPEED_PCT + 50) / 100;
     }
-    total_q10 = (int)unit->move_sub + base_q10;
-    step = (int32_t)(total_q10 / 10);
-    unit->move_sub = (uint8_t)(total_q10 % 10);
+    total_q100 = (int)unit->move_sub + base_q100;
+    step = (int32_t)(total_q100 / 100);
+    unit->move_sub = (uint8_t)(total_q100 % 100);
     return step;
 }
 
@@ -1642,10 +1770,16 @@ static int path_heuristic_ex(int x0, int y0, int x1, int y1, int prefer_roads)
     int mn = dx < dy ? dx : dy;
     int mx = dx > dy ? dx : dy;
 
-    if (prefer_roads) {
-        return 8 * mn + 6 * (mx - mn);
+    if (prefer_roads >= 2) {
+        return 40 * mn + 38 * (mx - mn);
     }
-    return 11 * mn + 8 * (mx - mn);
+    if (prefer_roads == 1) {
+        int road_orth = (100 * 100) / WAR_ROAD_SPEED_PCT;
+        int road_diag = (102 * 100) / WAR_ROAD_SPEED_PCT;
+
+        return road_diag * mn + road_orth * (mx - mn);
+    }
+    return 102 * mn + 100 * (mx - mn);
 }
 
 static void heap_push(uint16_t *heap, int *heap_n, const int *f_score,
@@ -1703,38 +1837,50 @@ static uint16_t heap_pop(uint16_t *heap, int *heap_n, const int *f_score)
     return top;
 }
 
-static int next_path_step_cost_ex(
+static int path_stats_cost_ex(
     const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE],
     const uint8_t unit_penalty[WAR_GRID_SIDE][WAR_GRID_SIDE],
     const uint16_t *terrain_flags, int prefer_roads, int start_x, int start_y,
-    int goal_x, int goal_y, int *next_x, int *next_y, int *out_reached)
+    int goal_x, int goal_y, int stop_adjacent, int *next_x, int *next_y,
+    int *out_reached, int *out_steps, int *out_road_steps)
 {
-    static const int dirs[8][3] = {
-        {1, 0, 10}, {-1, 0, 10}, {0, 1, 10}, {0, -1, 10},
-        {1, 1, 14}, {1, -1, 14}, {-1, 1, 14}, {-1, -1, 14}
+    static const int dirs[8][2] = {
+        {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+        {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
     };
-    unsigned char closed[WAR_GRID_SIDE * WAR_GRID_SIDE];
-    int g_score[WAR_GRID_SIDE * WAR_GRID_SIDE];
-    int f_score[WAR_GRID_SIDE * WAR_GRID_SIDE];
-    int16_t prev[WAR_GRID_SIDE * WAR_GRID_SIDE];
-    uint16_t heap[WAR_GRID_SIDE * WAR_GRID_SIDE];
+    static uint32_t astar_stamp = 0;
+    static uint32_t node_stamp[WAR_GRID_SIDE * WAR_GRID_SIDE];
+    static unsigned char closed[WAR_GRID_SIDE * WAR_GRID_SIDE];
+    static int g_score[WAR_GRID_SIDE * WAR_GRID_SIDE];
+    static int f_score[WAR_GRID_SIDE * WAR_GRID_SIDE];
+    static int16_t prev[WAR_GRID_SIDE * WAR_GRID_SIDE];
+    static uint16_t heap[WAR_GRID_SIDE * WAR_GRID_SIDE];
     int heap_n = 0;
     int start;
     int goal;
     int best_node;
     int best_h;
     int current;
+    int expansions = 0;
     int i;
 
     if (out_reached) {
         *out_reached = 0;
+    }
+    if (out_steps) {
+        *out_steps = 0;
+    }
+    if (out_road_steps) {
+        *out_road_steps = 0;
     }
     if (start_x < 0 || start_y < 0 || goal_x < 0 || goal_y < 0 ||
         start_x >= WAR_GRID_SIDE || start_y >= WAR_GRID_SIDE ||
         goal_x >= WAR_GRID_SIDE || goal_y >= WAR_GRID_SIDE) {
         return 0;
     }
-    if (start_x == goal_x && start_y == goal_y) {
+    if ((start_x == goal_x && start_y == goal_y) ||
+        (stop_adjacent &&
+         tile_distance_chebyshev(start_x, start_y, goal_x, goal_y) <= 1)) {
         *next_x = goal_x;
         *next_y = goal_y;
         if (out_reached) {
@@ -1742,36 +1888,42 @@ static int next_path_step_cost_ex(
         }
         return 1;
     }
-    memset(closed, 0, sizeof(closed));
-    memset(prev, 0xff, sizeof(prev));
-    for (i = 0; i < WAR_GRID_SIDE * WAR_GRID_SIDE; i++) {
-        g_score[i] = 0x3fffffff;
+    astar_stamp++;
+    if (astar_stamp == 0) {
+        memset(node_stamp, 0, sizeof(node_stamp));
+        astar_stamp = 1;
     }
     start = start_y * WAR_GRID_SIDE + start_x;
     goal = goal_y * WAR_GRID_SIDE + goal_x;
+    node_stamp[start] = astar_stamp;
+    closed[start] = 0;
+    prev[start] = -1;
     g_score[start] = 0;
     best_h = path_heuristic_ex(start_x, start_y, goal_x, goal_y, prefer_roads);
     f_score[start] = best_h;
     best_node = start;
     heap_push(heap, &heap_n, f_score, (uint16_t)start);
-    while (heap_n > 0) {
+    while (heap_n > 0 && expansions < 1024) {
         int cx;
         int cy;
 
         current = (int)heap_pop(heap, &heap_n, f_score);
-        if (closed[current]) {
+        if (node_stamp[current] == astar_stamp && closed[current]) {
             continue;
         }
         closed[current] = 1;
-        if (current == goal) {
-            best_node = goal;
+        expansions++;
+        cy = current / WAR_GRID_SIDE;
+        cx = current % WAR_GRID_SIDE;
+        if (current == goal ||
+            (stop_adjacent &&
+             tile_distance_chebyshev(cx, cy, goal_x, goal_y) <= 1)) {
+            best_node = current;
             if (out_reached) {
                 *out_reached = 1;
             }
             break;
         }
-        cy = current / WAR_GRID_SIDE;
-        cx = current % WAR_GRID_SIDE;
         {
             int h = path_heuristic_ex(cx, cy, goal_x, goal_y, prefer_roads);
 
@@ -1796,26 +1948,27 @@ static int next_path_step_cost_ex(
                 continue;
             }
             index = ny * WAR_GRID_SIDE + nx;
-            if (closed[index]) {
+            if (node_stamp[index] == astar_stamp && closed[index]) {
                 continue;
             }
-            if (terrain_flags &&
+            if (prefer_roads && terrain_flags &&
                 (terrain_flags[ny * WAR_MAP_SIZE + nx] & 0x0003u) != 0) {
-                if (prefer_roads) {
-                    step_cost = diag ? 8 : 6;
+                if (prefer_roads >= 2) {
+                    step_cost = diag ? 40 : 38;
                 } else {
-                    step_cost = diag ? 11 : 8;
+                    step_cost = diag ? ((102 * 100) / WAR_ROAD_SPEED_PCT)
+                                     : ((100 * 100) / WAR_ROAD_SPEED_PCT);
                 }
-            } else if (prefer_roads) {
-                step_cost = diag ? 21 : 15;
             } else {
-                step_cost = dirs[i][2];
+                step_cost = diag ? 102 : 100;
             }
             if (unit_penalty) {
-                step_cost += (int)unit_penalty[ny][nx];
+                step_cost += (int)unit_penalty[ny][nx] * 10;
             }
             ng = g_score[current] + step_cost;
-            if (ng < g_score[index]) {
+            if (node_stamp[index] != astar_stamp || ng < g_score[index]) {
+                node_stamp[index] = astar_stamp;
+                closed[index] = 0;
                 g_score[index] = ng;
                 f_score[index] = ng + path_heuristic_ex(nx, ny, goal_x, goal_y,
                                                         prefer_roads);
@@ -1831,6 +1984,17 @@ static int next_path_step_cost_ex(
     while (current != start) {
         int previous = (int)prev[current];
 
+        if (out_steps) {
+            (*out_steps)++;
+        }
+        if (out_road_steps && terrain_flags) {
+            int rx = current % WAR_GRID_SIDE;
+            int ry = current / WAR_GRID_SIDE;
+
+            if ((terrain_flags[ry * WAR_MAP_SIZE + rx] & 0x0003u) != 0) {
+                (*out_road_steps)++;
+            }
+        }
         if (previous == start) {
             break;
         }
@@ -1842,6 +2006,17 @@ static int next_path_step_cost_ex(
     *next_x = current % WAR_GRID_SIDE;
     *next_y = current / WAR_GRID_SIDE;
     return 1;
+}
+
+static int next_path_step_cost_ex(
+    const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE],
+    const uint8_t unit_penalty[WAR_GRID_SIDE][WAR_GRID_SIDE],
+    const uint16_t *terrain_flags, int prefer_roads, int start_x, int start_y,
+    int goal_x, int goal_y, int *next_x, int *next_y, int *out_reached)
+{
+    return path_stats_cost_ex(blocked, unit_penalty, terrain_flags,
+                              prefer_roads, start_x, start_y, goal_x, goal_y,
+                              0, next_x, next_y, out_reached, NULL, NULL);
 }
 
 static int is_slot_referenced(const WarSim *sim, uint16_t ref)
@@ -2132,8 +2307,16 @@ static WarSimUnit *find_gold_mine_ref(WarSim *sim, uint16_t ref)
 static WarSimUnit *find_depot_for(WarSim *sim, const WarSimUnit *worker,
                                   uint8_t carry_kind)
 {
+    WarSimUnit *first_depot = NULL;
+    int depot_count = 0;
+    unsigned char blk[WAR_GRID_SIDE][WAR_GRID_SIDE];
     WarSimUnit *best = NULL;
-    int best_distance = 0x7fffffff;
+    WarSimUnit *fallback = NULL;
+    int best_ticks = 0x7fffffff;
+    int best_manh = 0x7fffffff;
+    int best_fallback = 0x7fffffff;
+    int sx;
+    int sy;
     int i;
 
     if (!sim || !worker) {
@@ -2141,26 +2324,96 @@ static WarSimUnit *find_depot_for(WarSim *sim, const WarSimUnit *worker,
     }
     for (i = 0; i < sim->count; i++) {
         WarSimUnit *unit = &sim->units[i];
+
+        if (unit->owner == worker->owner &&
+            is_depot_for_carry(unit, carry_kind)) {
+            first_depot = unit;
+            depot_count++;
+            if (depot_count > 1) {
+                break;
+            }
+        }
+    }
+    if (depot_count == 0) {
+        return NULL;
+    }
+    if (depot_count == 1) {
+        return first_depot;
+    }
+    sx = worker->tx;
+    sy = worker->ty;
+    if (sx < 0) {
+        sx = 0;
+    } else if (sx >= WAR_GRID_SIDE) {
+        sx = WAR_GRID_SIDE - 1;
+    }
+    if (sy < 0) {
+        sy = 0;
+    } else if (sy >= WAR_GRID_SIDE) {
+        sy = WAR_GRID_SIDE - 1;
+    }
+    build_blocked(sim, blk);
+    for (i = 0; i < sim->count; i++) {
+        WarSimUnit *unit = &sim->units[i];
         int cx;
         int cy;
         int dx;
         int dy;
-        int distance;
+        int manh;
+        int total_steps = 0;
+        int road_steps = 0;
+        int reached = 0;
+        int dummy_nx = sx;
+        int dummy_ny = sy;
+        unsigned char saved_start = blk[sy][sx];
+        unsigned char saved_goal = 0;
 
         if (unit->owner != worker->owner ||
             !is_depot_for_carry(unit, carry_kind)) {
             continue;
         }
-        nearest_footprint_tile(unit, worker->tx, worker->ty, &cx, &cy);
-        dx = cx - worker->tx;
-        dy = cy - worker->ty;
-        distance = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
-        if (distance < best_distance) {
-            best_distance = distance;
-            best = unit;
+        nearest_footprint_tile(unit, sx, sy, &cx, &cy);
+        dx = cx - sx;
+        dy = cy - sy;
+        manh = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+        if (manh < best_fallback) {
+            best_fallback = manh;
+            fallback = unit;
+        }
+        if (tile_distance_chebyshev(sx, sy, cx, cy) <= 1) {
+            return unit;
+        }
+        blk[sy][sx] = 0;
+        if (cx >= 0 && cy >= 0 && cx < WAR_GRID_SIDE && cy < WAR_GRID_SIDE) {
+            saved_goal = blk[cy][cx];
+            blk[cy][cx] = 0;
+        }
+        path_stats_cost_ex(blk, NULL, sim->terrain_flags,
+                           sim->terrain_flags ? 2 : 0, sx, sy, cx, cy, 1,
+                           &dummy_nx, &dummy_ny, &reached, &total_steps,
+                           &road_steps);
+        blk[sy][sx] = saved_start;
+        if (cx >= 0 && cy >= 0 && cx < WAR_GRID_SIDE && cy < WAR_GRID_SIDE) {
+            blk[cy][cx] = saved_goal;
+        }
+        if (reached) {
+            int off_steps = total_steps - road_steps;
+            int ticks = (total_steps > 0)
+                            ? ((road_steps * 16 * 100 +
+                                WAR_ROAD_SPEED_PCT / 2) /
+                                   WAR_ROAD_SPEED_PCT +
+                               off_steps * 16)
+                            : 0;
+
+            if (ticks < best_ticks ||
+                (ticks == best_ticks && manh < best_manh)) {
+                best_ticks = ticks;
+                best_manh = manh;
+                best = unit;
+            }
         }
     }
-    return best;
+    return best ? best : fallback;
 }
 
 static WarSimUnit *find_depot(WarSim *sim, const WarSimUnit *worker)
@@ -2264,7 +2517,8 @@ static int building_placement_free_for_set(const WarSim *sim, uint8_t type,
                 return 0;
             }
             if (sim->terrain_flags &&
-                (sim->terrain_flags[ty * WAR_MAP_SIZE + tx] & 0x03ccu) != 0) {
+                (sim->terrain_flags[ty * WAR_MAP_SIZE + tx] &
+                 (type >= 0x20u ? 0x03dcu : 0x03ccu)) != 0) {
                 return 0;
             }
             for (i = 0; i < sim->count; i++) {
@@ -2343,7 +2597,8 @@ static int building_placement_free_ex(const WarSim *sim, uint8_t type, int x,
                 return 0;
             }
             if (sim->terrain_flags &&
-                (sim->terrain_flags[ty * WAR_MAP_SIZE + tx] & 0x03ccu) != 0) {
+                (sim->terrain_flags[ty * WAR_MAP_SIZE + tx] &
+                 (type >= 0x20u ? 0x03dcu : 0x03ccu)) != 0) {
                 return 0;
             }
             for (i = 0; i < sim->count; i++) {
@@ -2383,7 +2638,54 @@ static int building_placement_free_ex(const WarSim *sim, uint8_t type, int x,
 
 int war_sim_can_place_road(const WarSim *sim, int x, int y)
 {
+    if (!sim) {
+        return 0;
+    }
+    if (sim->terrain_flags && x >= 0 && y >= 0 && x < WAR_GRID_SIDE &&
+        y < WAR_GRID_SIDE &&
+        (sim->terrain_flags[y * WAR_MAP_SIZE + x] & 0x0010u) != 0) {
+        return 0;
+    }
     return building_placement_free_ex(sim, 0x33u, x, y, 0u, 1, 1);
+}
+
+int war_sim_can_place_wall(const WarSim *sim, uint8_t owner, int x, int y)
+{
+    int i;
+    int near_hall = 0;
+
+    if (!sim || !building_placement_free_ex(sim, 0x33u, x, y, owner, 1, 0)) {
+        return 0;
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *u = &sim->units[i];
+        int dx;
+        int dy;
+        int dist;
+
+        if (!u->active || u->owner != owner) {
+            continue;
+        }
+        if (u->type != WAR_SIM_TOWN_HALL_TYPE &&
+            u->type != WAR_SIM_TOWN_HALL_TYPE_ALT &&
+            u->type != 0x30u && u->type != 0x31u) {
+            continue;
+        }
+        dx = x - (u->tx + 1);
+        if (dx < 0) {
+            dx = -dx;
+        }
+        dy = y - (u->ty + 1);
+        if (dy < 0) {
+            dy = -dy;
+        }
+        dist = dx > dy ? dx : dy;
+        if (dist <= WAR_WALL_TOWN_HALL_RADIUS) {
+            near_hall = 1;
+            break;
+        }
+    }
+    return near_hall;
 }
 
 int war_sim_can_place_building_displacing(const WarSim *sim, uint8_t type,
@@ -2580,6 +2882,58 @@ static void nearest_footprint_tile(const WarSimUnit *target, int from_x,
 static void emit_sound(WarSim *sim, uint8_t kind, uint8_t unit_type,
                        uint8_t owner, int16_t tx, int16_t ty);
 static int pop_unit_queued_order(WarSim *sim, WarSimUnit *unit);
+static uint8_t sim_explored_team_mask(const WarSim *sim, uint8_t owner);
+
+static WarSimUnit *find_nearest_explored_mine_for(WarSim *sim,
+                                                 const WarSimUnit *unit)
+{
+    uint8_t mask;
+    WarSimUnit *best = NULL;
+    int best_dist = 0x7fffffff;
+    int i;
+
+    if (!sim || !unit || unit->owner >= 4) {
+        return NULL;
+    }
+    mask = sim_explored_team_mask(sim, unit->owner);
+    for (i = 0; i < sim->count; i++) {
+        WarSimUnit *cand = &sim->units[i];
+        int explored = 0;
+        int dx;
+        int dy;
+        int d;
+
+        if (!cand->active || !is_gold_mine(cand) || cand->gold == 0) {
+            continue;
+        }
+        for (dy = 0; dy < 3 && !explored; dy++) {
+            int my = cand->ty + dy;
+
+            if (my < 0 || my >= WAR_GRID_SIDE) {
+                continue;
+            }
+            for (dx = 0; dx < 3; dx++) {
+                int mx = cand->tx + dx;
+
+                if (mx >= 0 && mx < WAR_GRID_SIDE &&
+                    (sim->explored[my * WAR_MAP_SIZE + mx] & mask) != 0) {
+                    explored = 1;
+                    break;
+                }
+            }
+        }
+        if (!explored) {
+            continue;
+        }
+        d = tile_distance_chebyshev(unit->tx, unit->ty, cand->tx + 1,
+                                    cand->ty + 2);
+        if (d < best_dist) {
+            best_dist = d;
+            best = cand;
+        }
+    }
+    return best;
+}
 
 static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
 {
@@ -2670,6 +3024,21 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         mine = find_gold_mine(sim, unit->dest_x, unit->dest_y);
     }
     if (!mine || mine->gold == 0) {
+        WarSimUnit *next_mine = find_nearest_explored_mine_for(sim, unit);
+
+        if (next_mine) {
+            unit->target_ref = (uint16_t)(next_mine - sim->units + 1);
+            unit->dest_x = (int16_t)(next_mine->tx + 1);
+            unit->dest_y = (int16_t)(next_mine->ty + 2);
+            unit->harvest_x = unit->dest_x;
+            unit->harvest_y = unit->dest_y;
+            unit->harvest_flags = WAR_HARVEST_GOLD;
+            unit->work_ticks = WAR_SIM_HARVEST_TICKS;
+            unit->order = WAR_ORDER_HARVEST;
+            unit->path_ttl = 0;
+            unit->stuck_ticks = 0;
+            return;
+        }
         unit->target_ref = 0;
         unit->harvest_flags = WAR_HARVEST_NONE;
         pop_unit_queued_order(sim, unit);
@@ -2705,7 +3074,10 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
             unit->frame = 0;
             return;
         }
-        mine->active_miner_ref = unit_ref;
+        if (mine->active_miner_ref != unit_ref) {
+            mine->active_miner_ref = unit_ref;
+            unit->work_ticks = WAR_SIM_HARVEST_TICKS;
+        }
         if (unit->work_ticks > 0) {
             face_toward(unit, (int32_t)(mine->tx + 1) - unit->tx,
                         (int32_t)(mine->ty + 2) - unit->ty);
@@ -2837,6 +3209,20 @@ static void return_arrived(WarSim *sim, WarSimUnit *unit)
             unit->dest_y = (int16_t)(mine->ty + 2);
             unit->work_ticks = WAR_SIM_HARVEST_TICKS;
             unit->order = WAR_ORDER_HARVEST;
+            return;
+        }
+        mine = find_nearest_explored_mine_for(sim, unit);
+        if (mine) {
+            unit->target_ref = (uint16_t)(mine - sim->units + 1);
+            unit->dest_x = (int16_t)(mine->tx + 1);
+            unit->dest_y = (int16_t)(mine->ty + 2);
+            unit->harvest_x = unit->dest_x;
+            unit->harvest_y = unit->dest_y;
+            unit->harvest_flags = WAR_HARVEST_GOLD;
+            unit->work_ticks = WAR_SIM_HARVEST_TICKS;
+            unit->order = WAR_ORDER_HARVEST;
+            unit->path_ttl = 0;
+            unit->stuck_ticks = 0;
             return;
         }
     }
@@ -3355,7 +3741,7 @@ static void build_unit_penalty(const WarSim *sim, const WarSimUnit *self,
              other->work_ticks < WAR_SIM_HARVEST_TICKS)) {
             add = 24;
         } else {
-            add = 2;
+            add = 1;
         }
         cur = (int)penalty[other->ty][other->tx] + add;
         if (cur > 80) {
@@ -3395,7 +3781,7 @@ static int half_tile_blocked_at(const WarSim *sim, const WarSimUnit *self,
         if (ignore_moving &&
             other->order != WAR_ORDER_IDLE && other->order != WAR_ORDER_STOP &&
             other->order != WAR_ORDER_REPAIR &&
-            !(other->order == WAR_ORDER_HARVEST &&
+            !(ignore_moving == 1 && other->order == WAR_ORDER_HARVEST &&
               other->work_ticks < WAR_SIM_HARVEST_TICKS)) {
             continue;
         }
@@ -3440,7 +3826,6 @@ static int compute_mine_queue_goal(const WarSim *sim, const WarSimUnit *unit,
     int ex;
     int ey;
     int rank = 0;
-    int my_dist;
     int lane_x[12];
     int lane_y[12];
     int lane_len = 0;
@@ -3466,26 +3851,41 @@ static int compute_mine_queue_goal(const WarSim *sim, const WarSimUnit *unit,
     *out_ey = ey;
     unit_ref = (uint16_t)(unit - sim->units + 1);
     mine_ref = (uint16_t)(mine - sim->units + 1);
-    my_dist = tile_distance_chebyshev(unit->tx, unit->ty, ex, ey);
-    if (mine->active_miner_ref != unit_ref) {
-        for (i = 0; i < sim->count; i++) {
-            const WarSimUnit *other = &sim->units[i];
-            uint16_t oref = (uint16_t)(i + 1);
-            int odist;
+    {
+        int32_t ex_px = (int32_t)ex * WAR_TILE_SIZE;
+        int32_t ey_px = (int32_t)ey * WAR_TILE_SIZE;
+        int32_t mdx = unit->px - ex_px;
+        int32_t mdy = unit->py - ey_px;
+        int32_t my_d2 = mdx * mdx + mdy * mdy;
 
-            if (!other->active || other == unit ||
-                other->order != WAR_ORDER_HARVEST ||
-                (other->harvest_flags & WAR_HARVEST_GOLD) == 0 ||
-                other->carry != 0 || other->target_ref != mine_ref) {
-                continue;
-            }
-            if (mine->active_miner_ref == oref) {
-                rank++;
-                continue;
-            }
-            odist = tile_distance_chebyshev(other->tx, other->ty, ex, ey);
-            if (odist < my_dist || (odist == my_dist && i < (int)(unit_ref - 1))) {
-                rank++;
+        if (mine->active_miner_ref != unit_ref) {
+            for (i = 0; i < sim->count; i++) {
+                const WarSimUnit *other = &sim->units[i];
+                uint16_t oref = (uint16_t)(i + 1);
+                int32_t odx;
+                int32_t ody;
+                int32_t od2;
+
+                if (!other->active || other == unit ||
+                    other->order != WAR_ORDER_HARVEST ||
+                    (other->harvest_flags & WAR_HARVEST_GOLD) == 0 ||
+                    other->carry != 0 || other->target_ref != mine_ref) {
+                    continue;
+                }
+                if (mine->active_miner_ref == oref) {
+                    rank++;
+                    continue;
+                }
+                odx = other->px - ex_px;
+                ody = other->py - ey_px;
+                od2 = odx * odx + ody * ody;
+                if (od2 < my_d2 ||
+                    (od2 == my_d2 &&
+                     (other->stuck_ticks > unit->stuck_ticks ||
+                      (other->stuck_ticks == unit->stuck_ticks &&
+                       i < (int)(unit_ref - 1))))) {
+                    rank++;
+                }
             }
         }
     }
@@ -3515,7 +3915,8 @@ static int compute_mine_queue_goal(const WarSim *sim, const WarSimUnit *unit,
             int reached = 0;
 
             lane_blk[cy][cx] = 1;
-            if (!next_path_step_cost_ex(lane_blk, NULL, sim->terrain_flags, 1,
+            if (!next_path_step_cost_ex(lane_blk, NULL, sim->terrain_flags,
+                                        sim->terrain_flags ? 2 : 0,
                                         cx, cy, dtx, dty, &nx, &ny, &reached)) {
                 break;
             }
@@ -3744,15 +4145,121 @@ static int nearest_attack_goal(const unsigned char blocked[WAR_GRID_SIDE][WAR_GR
     return 0;
 }
 
-static void trigger_yield_for_blocker(
-    WarSim *sim, const WarSimUnit *mover, int32_t cand_px, int32_t cand_py,
-    const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE])
+static int allied_only_blocked_at(const WarSim *sim, const WarSimUnit *self,
+                                  int32_t cand_px, int32_t cand_py)
 {
     int i;
     int count;
     int use_cache;
 
-    if (!sim || !mover) {
+    if (!sim || !self) {
+        return 0;
+    }
+    use_cache = sim->tick_cache_ready ? 1 : 0;
+    count = use_cache ? sim->tick_mobile_count : sim->count;
+    for (i = 0; i < count; i++) {
+        const WarSimUnit *other =
+            &sim->units[use_cache ? sim->tick_mobile_idx[i] : i];
+        int32_t dx;
+        int32_t dy;
+
+        if (other == self) {
+            continue;
+        }
+        if (!use_cache &&
+            (!other->active || war_sim_is_building(other) ||
+             other->type == WAR_SIM_CORPSE_TYPE)) {
+            continue;
+        }
+        dx = other->px - cand_px;
+        if (dx < 0) {
+            dx = -dx;
+        }
+        dy = other->py - cand_py;
+        if (dy < 0) {
+            dy = -dy;
+        }
+        if (dx < 8 && dy < 8) {
+            if (!war_sim_are_allies(sim, self->owner, other->owner)) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+static int yield_step_blocked_at(const WarSim *sim, const WarSimUnit *self,
+                                 int32_t cand_px, int32_t cand_py)
+{
+    int i;
+    int count;
+    int use_cache;
+
+    if (!sim) {
+        return 0;
+    }
+    use_cache = sim->tick_cache_ready ? 1 : 0;
+    count = use_cache ? sim->tick_mobile_count : sim->count;
+    for (i = 0; i < count; i++) {
+        const WarSimUnit *other =
+            &sim->units[use_cache ? sim->tick_mobile_idx[i] : i];
+        int32_t dx;
+        int32_t dy;
+
+        if (other == self) {
+            continue;
+        }
+        if (!use_cache &&
+            (!other->active || war_sim_is_building(other) ||
+             other->type == WAR_SIM_CORPSE_TYPE)) {
+            continue;
+        }
+        /* Ignore moving units and other units currently yielding out of the way */
+        if (other->yield_active == 1 ||
+            (other->order != WAR_ORDER_IDLE && other->order != WAR_ORDER_STOP &&
+             other->order != WAR_ORDER_REPAIR &&
+             !(other->order == WAR_ORDER_ATTACK && other->target_ref == 0 &&
+               other->tx == other->dest_x && other->ty == other->dest_y))) {
+            continue;
+        }
+        dx = other->px - cand_px;
+        if (dx < 0) {
+            dx = -dx;
+        }
+        dy = other->py - cand_py;
+        if (dy < 0) {
+            dy = -dy;
+        }
+        if (dx < 8 && dy < 8) {
+            if (self) {
+                int32_t cdx = other->px - self->px;
+                int32_t cdy = other->py - self->py;
+
+                if (cdx < 0) {
+                    cdx = -cdx;
+                }
+                if (cdy < 0) {
+                    cdy = -cdy;
+                }
+                if (cdx < 8 && cdy < 8 && (dx + dy) > (cdx + cdy)) {
+                    continue;
+                }
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void trigger_yield_for_blocker_depth(
+    WarSim *sim, const WarSimUnit *mover, int32_t cand_px, int32_t cand_py,
+    const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE], int depth)
+{
+    int i;
+    int count;
+    int use_cache;
+
+    if (!sim || !mover || depth > 5) {
         return;
     }
     use_cache = sim->tick_cache_ready ? 1 : 0;
@@ -3761,10 +4268,16 @@ static void trigger_yield_for_blocker(
         WarSimUnit *b = &sim->units[use_cache ? sim->tick_mobile_idx[i] : i];
         int32_t dx;
         int32_t dy;
-        static const int8_t offs[8][2] = {
-            {0, -12}, {0, 12}, {-12, 0}, {12, 0},
-            {-10, -10}, {10, -10}, {-10, 10}, {10, 10}
-        };
+        int32_t mvx = cand_px - mover->px;
+        int32_t mvy = cand_py - mover->py;
+        int32_t sx = (mvx > 0) ? 1 : (mvx < 0 ? -1 : 0);
+        int32_t sy = (mvy > 0) ? 1 : (mvy < 0 ? -1 : 0);
+        int32_t rx = -sy;
+        int32_t ry = sx;
+        int32_t offs[10][2];
+        int32_t reach;
+        int side_sign;
+        int found = 0;
         int k;
 
         if (b == mover) {
@@ -3775,10 +4288,23 @@ static void trigger_yield_for_blocker(
              b->type == WAR_SIM_CORPSE_TYPE)) {
             continue;
         }
-        if (b->order != WAR_ORDER_IDLE || b->yield_active != 0 ||
+        if (b->order != WAR_ORDER_IDLE && b->order != WAR_ORDER_STOP &&
+            !(b->order == WAR_ORDER_ATTACK && b->target_ref == 0 &&
+              b->tx == b->dest_x && b->ty == b->dest_y)) {
+            continue;
+        }
+        if (depth > 0 && b->yield_active != 0) {
+            continue;
+        }
+        if ((b->yield_active != 0 && b->yield_active != 2) ||
             !war_sim_are_allies(sim, mover->owner, b->owner)) {
             continue;
         }
+        reach = (depth == 0 &&
+                 (is_gold_worker(mover) || mover->stuck_ticks >= 2u))
+                    ? 14
+                    : 10;
+
         dx = b->px - cand_px;
         if (dx < 0) {
             dx = -dx;
@@ -3787,10 +4313,40 @@ static void trigger_yield_for_blocker(
         if (dy < 0) {
             dy = -dy;
         }
-        if (dx >= 8 || dy >= 8) {
+        if (dx >= reach || dy >= reach) {
             continue;
         }
-        for (k = 0; k < 8; k++) {
+        if (sx == 0 && sy == 0) {
+            sx = 1;
+            rx = 0;
+            ry = 1;
+        }
+        /* Part blockers outward perpendicular to mover's path based on side */
+        side_sign =
+            ((b->px - cand_px) * rx + (b->py - cand_py) * ry >= 0) ? 1 : -1;
+        rx *= side_sign;
+        ry *= side_sign;
+        offs[0][0] = rx * 10;
+        offs[0][1] = ry * 10;
+        offs[1][0] = -rx * 10;
+        offs[1][1] = -ry * 10;
+        offs[2][0] = rx * 8;
+        offs[2][1] = ry * 8;
+        offs[3][0] = -rx * 8;
+        offs[3][1] = -ry * 8;
+        offs[4][0] = rx * 12;
+        offs[4][1] = ry * 12;
+        offs[5][0] = -rx * 12;
+        offs[5][1] = -ry * 12;
+        offs[6][0] = sx * 8 + rx * 8;
+        offs[6][1] = sy * 8 + ry * 8;
+        offs[7][0] = sx * 8 - rx * 8;
+        offs[7][1] = sy * 8 - ry * 8;
+        offs[8][0] = sx * 10;
+        offs[8][1] = sy * 10;
+        offs[9][0] = -sx * 10;
+        offs[9][1] = -sy * 10;
+        for (k = 0; k < 10; k++) {
             int32_t wx = b->px + offs[k][0];
             int32_t wy = b->py + offs[k][1];
             int wtx;
@@ -3821,16 +4377,71 @@ static void trigger_yield_for_blocker(
                 continue;
             }
             if (!half_tile_blocked_at(sim, b, wx, wy, 0)) {
-                b->yield_home_px = b->px;
-                b->yield_home_py = b->py;
+                if (b->yield_active == 0) {
+                    b->yield_home_px = b->px;
+                    b->yield_home_py = b->py;
+                }
                 b->yield_wait_px = wx;
                 b->yield_wait_py = wy;
                 b->yield_active = 1;
                 b->yield_ticks = 28;
+                found = 1;
+                break;
+            }
+        }
+        /* Ripple-yield through dense formations if all direct spots had neighbors */
+        if (!found && depth < 5) {
+            for (k = 0; k < 8; k++) {
+                int32_t wx = b->px + offs[k][0];
+                int32_t wy = b->py + offs[k][1];
+                int wtx;
+                int wty;
+                int32_t mdx;
+                int32_t mdy;
+
+                if (wx < 0 || wy < 0 ||
+                    wx > (WAR_GRID_SIDE - 1) * WAR_TILE_SIZE ||
+                    wy > (WAR_GRID_SIDE - 1) * WAR_TILE_SIZE) {
+                    continue;
+                }
+                mdx = wx - cand_px;
+                if (mdx < 0) {
+                    mdx = -mdx;
+                }
+                mdy = wy - cand_py;
+                if (mdy < 0) {
+                    mdy = -mdy;
+                }
+                if (mdx < 8 && mdy < 8) {
+                    continue;
+                }
+                wtx = (int)((wx + 8) / WAR_TILE_SIZE);
+                wty = (int)((wy + 8) / WAR_TILE_SIZE);
+                if (wtx < 0 || wty < 0 || wtx >= WAR_GRID_SIDE ||
+                    wty >= WAR_GRID_SIDE || blocked[wty][wtx]) {
+                    continue;
+                }
+                if (b->yield_active == 0) {
+                    b->yield_home_px = b->px;
+                    b->yield_home_py = b->py;
+                }
+                b->yield_wait_px = wx;
+                b->yield_wait_py = wy;
+                b->yield_active = 1;
+                b->yield_ticks = 28;
+                trigger_yield_for_blocker_depth(sim, b, wx, wy, blocked,
+                                                depth + 1);
                 break;
             }
         }
     }
+}
+
+static void trigger_yield_for_blocker(
+    WarSim *sim, const WarSimUnit *mover, int32_t cand_px, int32_t cand_py,
+    const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE])
+{
+    trigger_yield_for_blocker_depth(sim, mover, cand_px, cand_py, blocked, 0);
 }
 
 static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
@@ -3988,19 +4599,25 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
                unit->path_next_y >= 0 && unit->path_next_x < WAR_GRID_SIDE &&
                unit->path_next_y < WAR_GRID_SIDE &&
                !move_blk[unit->path_next_y][unit->path_next_x] &&
-               unit->stuck_ticks < 2u) {
+               unit->stuck_ticks < 3u) {
         has_path = 1;
         next_x = unit->path_next_x;
         next_y = unit->path_next_y;
         unit->path_ttl--;
     } else {
+        int path_roads = sim->terrain_flags
+                             ? (is_gold_worker(unit) ? 2 : 1)
+                             : 0;
+
         build_unit_penalty(sim, unit, unit_penalty, 1);
         has_path = next_path_step_cost_ex(
-            move_blk, unit_penalty, sim->terrain_flags, is_gold_worker(unit),
+            move_blk, unit_penalty, sim->terrain_flags,
+            path_roads,
             cur_tx, cur_ty, goal_x, goal_y, &next_x, &next_y, &reached);
         if (!has_path) {
             has_path = next_path_step_cost_ex(
-                move_blk, NULL, sim->terrain_flags, is_gold_worker(unit),
+                move_blk, NULL, sim->terrain_flags,
+                path_roads,
                 cur_tx, cur_ty, goal_x, goal_y, &next_x, &next_y, &reached);
         }
         unit->path_cur_x = (int16_t)cur_tx;
@@ -4009,12 +4626,31 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         unit->path_goal_y = (int16_t)goal_y;
         unit->path_next_x = (int16_t)next_x;
         unit->path_next_y = (int16_t)next_y;
-        unit->path_ttl = has_path ? 8u : 0u;
+        unit->path_ttl = has_path ? (unit->stuck_ticks >= 3u ? 6u : 12u) : 6u;
     }
 
     goal_px = (int32_t)goal_x * WAR_TILE_SIZE;
     goal_py = (int32_t)goal_y * WAR_TILE_SIZE;
-    if (goal_x == base_goal_x && goal_y == base_goal_y && !mine_queue_ok) {
+    if (mine_queue_ok && mine_rank == 1) {
+        int32_t dx_slot = (int32_t)goal_x - (int32_t)mine_ex;
+        int32_t dy_slot = (int32_t)goal_y - (int32_t)mine_ey;
+
+        if (dx_slot > 1) {
+            dx_slot = 1;
+        } else if (dx_slot < -1) {
+            dx_slot = -1;
+        }
+        if (dy_slot > 1) {
+            dy_slot = 1;
+        } else if (dy_slot < -1) {
+            dy_slot = -1;
+        }
+        goal_px =
+            (int32_t)mine_ex * WAR_TILE_SIZE + dx_slot * 8 + dy_slot * 4;
+        goal_py =
+            (int32_t)mine_ey * WAR_TILE_SIZE + dy_slot * 8 - dx_slot * 4;
+    } else if (goal_x == base_goal_x && goal_y == base_goal_y &&
+               !mine_queue_ok) {
         goal_px += (int32_t)unit->dest_ox;
         goal_py += (int32_t)unit->dest_oy;
     }
@@ -4070,6 +4706,45 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         } else {
             target_x = (int32_t)next_x * WAR_TILE_SIZE;
             target_y = (int32_t)next_y * WAR_TILE_SIZE;
+            /* Workers on roads or harvest/return keep to the right-hand lane so oncoming workers pass cleanly */
+            if (is_gold_worker(unit) &&
+                (unit->order == WAR_ORDER_HARVEST ||
+                 unit->order == WAR_ORDER_RETURN ||
+                 (sim->terrain_flags &&
+                  next_x >= 0 && next_y >= 0 && next_x < WAR_MAP_SIZE &&
+                  next_y < WAR_MAP_SIZE &&
+                  (sim->terrain_flags[next_y * WAR_MAP_SIZE + next_x] &
+                   0x0003u) != 0))) {
+                int dvx = next_x - cur_tx;
+                int dvy = next_y - cur_ty;
+
+                if (dvx > 1) {
+                    dvx = 1;
+                } else if (dvx < -1) {
+                    dvx = -1;
+                }
+                if (dvy > 1) {
+                    dvy = 1;
+                } else if (dvy < -1) {
+                    dvy = -1;
+                }
+                if (dvx != 0 || dvy != 0) {
+                    target_x += (int32_t)(-4 * dvy);
+                    target_y += (int32_t)(4 * dvx);
+                    if (target_x < 0) {
+                        target_x = 0;
+                    } else if (target_x >
+                               (WAR_GRID_SIDE - 1) * WAR_TILE_SIZE) {
+                        target_x = (WAR_GRID_SIDE - 1) * WAR_TILE_SIZE;
+                    }
+                    if (target_y < 0) {
+                        target_y = 0;
+                    } else if (target_y >
+                               (WAR_GRID_SIDE - 1) * WAR_TILE_SIZE) {
+                        target_y = (WAR_GRID_SIDE - 1) * WAR_TILE_SIZE;
+                    }
+                }
+            }
         }
     } else {
         target_x = (int32_t)cur_tx * WAR_TILE_SIZE;
@@ -4086,8 +4761,13 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
     step_toward_amount(&cand_px, target_x, step);
     step_toward_amount(&cand_py, target_y, step);
     {
+        int worker_fast = is_gold_worker(unit);
+        int in_mine_queue_near =
+            (is_gold_harvest && mine_queue_ok && mine_rank > 0 &&
+             tile_distance_chebyshev(cur_tx, cur_ty, mine_ex, mine_ey) <= 3);
         int ignore_mov =
-            (unit->stuck_ticks >= 10 || unit->order == WAR_ORDER_RETURN ||
+            (unit->stuck_ticks >= (worker_fast ? 2u : 4u) ||
+             unit->order == WAR_ORDER_RETURN ||
              (is_gold_harvest && mine_queue_ok && mine_rank == 0))
                 ? 1
                 : 0;
@@ -4103,44 +4783,72 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         if (blocked_step && (cand_px != unit->px || cand_py != unit->py)) {
             int32_t vx = cand_px - unit->px;
             int32_t vy = cand_py - unit->py;
+            int32_t sx = (vx > 0) ? 1 : (vx < 0 ? -1 : 0);
+            int32_t sy = (vy > 0) ? 1 : (vy < 0 ? -1 : 0);
+            int32_t rx = -sy;
+            int32_t ry = sx;
+            int32_t frx = sx + rx;
+            int32_t fry = sy + ry;
+            int32_t flx = sx - rx;
+            int32_t fly = sy - ry;
             int32_t alt[6][2];
-            int max_alt = 6;
+            int max_alt = (unit->stuck_ticks >= 4) ? 6 : 4;
             int ai;
             int found_alt = 0;
+            int safe_ntx = ntx < 0 ? 0 : (ntx >= WAR_GRID_SIDE ? WAR_GRID_SIDE - 1 : ntx);
+            int safe_nty = nty < 0 ? 0 : (nty >= WAR_GRID_SIDE ? WAR_GRID_SIDE - 1 : nty);
+            int allied_squeeze =
+                (!in_mine_queue_near &&
+                 unit->stuck_ticks >= (worker_fast ? 2u : 4u) &&
+                 !move_blk[safe_nty][safe_ntx] &&
+                 allied_only_blocked_at(sim, unit, cand_px, cand_py));
 
             trigger_yield_for_blocker(sim, unit, cand_px, cand_py, move_blk);
 
-            alt[0][0] = unit->px + vx;
-            alt[0][1] = unit->py;
-            alt[1][0] = unit->px;
-            alt[1][1] = unit->py + vy;
-            if (vx != 0 && vy == 0) {
-                alt[2][0] = unit->px;
-                alt[2][1] = unit->py - step;
-                alt[3][0] = unit->px;
-                alt[3][1] = unit->py + step;
-            } else if (vy != 0 && vx == 0) {
-                alt[2][0] = unit->px - step;
-                alt[2][1] = unit->py;
-                alt[3][0] = unit->px + step;
-                alt[3][1] = unit->py;
-            } else {
-                alt[2][0] = cand_px - vy;
-                alt[2][1] = cand_py + vx;
-                alt[3][0] = cand_px + vy;
-                alt[3][1] = cand_py - vx;
+            if (frx > 1) {
+                frx = 1;
+            } else if (frx < -1) {
+                frx = -1;
             }
-            alt[4][0] = unit->px + (vy != 0 ? (vy > 0 ? step : -step) : 0);
-            alt[4][1] = unit->py + (vx != 0 ? (vx > 0 ? -step : step) : 0);
-            alt[5][0] = unit->px - (vy != 0 ? (vy > 0 ? step : -step) : 0);
-            alt[5][1] = unit->py - (vx != 0 ? (vx > 0 ? -step : step) : 0);
+            if (fry > 1) {
+                fry = 1;
+            } else if (fry < -1) {
+                fry = -1;
+            }
+            if (flx > 1) {
+                flx = 1;
+            } else if (flx < -1) {
+                flx = -1;
+            }
+            if (fly > 1) {
+                fly = 1;
+            } else if (fly < -1) {
+                fly = -1;
+            }
+            alt[0][0] = unit->px + frx * step;
+            alt[0][1] = unit->py + fry * step;
+            alt[1][0] = unit->px + rx * step;
+            alt[1][1] = unit->py + ry * step;
+            alt[2][0] = unit->px + flx * step;
+            alt[2][1] = unit->py + fly * step;
+            alt[3][0] = unit->px - rx * step;
+            alt[3][1] = unit->py - ry * step;
+            alt[4][0] = unit->px - sx * step + rx * step;
+            alt[4][1] = unit->py - sy * step + ry * step;
+            alt[5][0] = unit->px - sx * step - rx * step;
+            alt[5][1] = unit->py - sy * step - ry * step;
 
             for (ai = 0; ai < max_alt; ai++) {
-                int32_t apx = alt[ai][0];
-                int32_t apy = alt[ai][1];
+                int32_t apx;
+                int32_t apy;
                 int atx;
                 int aty;
 
+                if (allied_squeeze && ai != 0 && ai != 2) {
+                    continue;
+                }
+                apx = alt[ai][0];
+                apy = alt[ai][1];
                 if (apx == unit->px && apy == unit->py) {
                     continue;
                 }
@@ -4156,6 +4864,10 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
                     ((atx != cur_tx || aty != cur_ty) && move_blk[aty][atx])) {
                     continue;
                 }
+                if (atx != cur_tx && aty != cur_ty &&
+                    (move_blk[cur_ty][atx] || move_blk[aty][cur_tx])) {
+                    continue;
+                }
                 if (!half_tile_blocked_at(sim, unit, apx, apy, ignore_mov)) {
                     cand_px = apx;
                     cand_py = apy;
@@ -4164,9 +4876,9 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
                 }
             }
             if (!found_alt) {
-                if (unit->stuck_ticks >= 20 &&
-                    !move_blk[nty < 0 ? 0 : (nty >= WAR_GRID_SIDE ? WAR_GRID_SIDE - 1 : nty)]
-                             [ntx < 0 ? 0 : (ntx >= WAR_GRID_SIDE ? WAR_GRID_SIDE - 1 : ntx)]) {
+                if (allied_squeeze ||
+                    (unit->stuck_ticks >= (worker_fast ? 4u : 6u) &&
+                     !move_blk[safe_nty][safe_ntx])) {
                     /* allow passing through to break deadlock */
                 } else {
                     cand_px = unit->px;
@@ -4203,7 +4915,21 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
     d_after = (unit->px < goal_px ? goal_px - unit->px : unit->px - goal_px) +
               (unit->py < goal_py ? goal_py - unit->py : unit->py - goal_py);
     if (!blocked_step && d_after < d_before) {
-        unit->stuck_ticks = 0;
+        if (tile_distance_chebyshev(unit->tx, unit->ty, base_goal_x,
+                                    base_goal_y) > 2 &&
+            unit->stuck_ticks > 2u) {
+            unit->stuck_ticks -= 2u;
+        } else {
+            unit->stuck_ticks = 0;
+        }
+    } else if ((dx != 0 || dy != 0) && d_after < d_before &&
+               tile_distance_chebyshev(unit->tx, unit->ty, base_goal_x,
+                                       base_goal_y) > 2) {
+        if (unit->stuck_ticks > 12u) {
+            unit->stuck_ticks = 12u;
+        } else if (unit->stuck_ticks < 255u) {
+            unit->stuck_ticks++;
+        }
     } else if (blocked_step || (dx == 0 && dy == 0) ||
                (unit->tx == unit->prev_tile_x &&
                 unit->ty == unit->prev_tile_y && d_after >= d_before)) {
@@ -4223,8 +4949,8 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         unit->frame = 0;
         if (unit->order == WAR_ORDER_MOVE &&
             tile_distance_chebyshev(unit->tx, unit->ty, base_goal_x,
-                                    base_goal_y) <= 4 &&
-            unit->stuck_ticks >= 16u) {
+                                    base_goal_y) <= 2 &&
+            unit->stuck_ticks >= 32u) {
             return 1;
         }
         if (unit->order == WAR_ORDER_MOVE && !has_path &&
@@ -4240,6 +4966,40 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         return 0;
     }
     return unit->px == goal_px && unit->py == goal_py;
+}
+
+static void on_depot_completed(WarSim *sim, const WarSimUnit *completed)
+{
+    int i;
+
+    if (!sim || !completed || !is_lumber_depot_type(completed->type)) {
+        return;
+    }
+    for (i = 0; i < sim->count; i++) {
+        WarSimUnit *w = &sim->units[i];
+        uint8_t ckind;
+        WarSimUnit *best;
+        int dx;
+        int dy;
+
+        if (!w->active || w->owner != completed->owner ||
+            !is_gold_worker(w) || w->order != WAR_ORDER_RETURN ||
+            w->carry == 0) {
+            continue;
+        }
+        ckind = w->carry_kind ? w->carry_kind : WAR_HARVEST_GOLD;
+        best = find_depot_for(sim, w, ckind);
+        if (!best) {
+            continue;
+        }
+        nearest_footprint_tile(best, w->tx, w->ty, &dx, &dy);
+        if (w->dest_x != (int16_t)dx || w->dest_y != (int16_t)dy) {
+            w->dest_x = (int16_t)dx;
+            w->dest_y = (int16_t)dy;
+            w->path_ttl = 0;
+        }
+    }
+    recompute_player_income(sim);
 }
 
 static void repair_arrived(WarSim *sim, WarSimUnit *unit)
@@ -4263,10 +5023,32 @@ static void repair_arrived(WarSim *sim, WarSimUnit *unit)
     }
     max_hp = war_sim_unit_max_hp(target->type);
     if (target->hp >= max_hp) {
+        int was_building = target->under_construction ? 1 : 0;
+
         target->hp = max_hp;
         target->under_construction = 0;
         unit->target_ref = 0;
-        pop_unit_queued_order(sim, unit);
+        if (was_building) {
+            on_depot_completed(sim, target);
+        }
+        if (!pop_unit_queued_order(sim, unit) && was_building &&
+            (target->type == 0x2au || target->type == 0x2bu)) {
+            int nx = target->tx + 1;
+            int ny = target->ty + 1;
+
+            if (find_nearest_tree_for(sim, unit, nx, ny, &nx, &ny)) {
+                unit->order = WAR_ORDER_HARVEST;
+                unit->target_ref = 0;
+                unit->harvest_flags = WAR_HARVEST_LUMBER;
+                unit->harvest_x = (int16_t)nx;
+                unit->harvest_y = (int16_t)ny;
+                unit->dest_x = (int16_t)nx;
+                unit->dest_y = (int16_t)ny;
+                unit->work_ticks = WAR_SIM_CHOP_TICKS;
+                unit->path_ttl = 0;
+                unit->stuck_ticks = 0;
+            }
+        }
         return;
     }
     face_toward(unit, target->px - unit->px, target->py - unit->py);
@@ -4283,7 +5065,25 @@ static void repair_arrived(WarSim *sim, WarSimUnit *unit)
             unit->target_ref = 0;
             emit_sound(sim, WAR_SND_WORK_COMPLETE, target->type, target->owner,
                        target->tx, target->ty);
-            pop_unit_queued_order(sim, unit);
+            on_depot_completed(sim, target);
+            if (!pop_unit_queued_order(sim, unit) &&
+                (target->type == 0x2au || target->type == 0x2bu)) {
+                int nx = target->tx + 1;
+                int ny = target->ty + 1;
+
+                if (find_nearest_tree_for(sim, unit, nx, ny, &nx, &ny)) {
+                    unit->order = WAR_ORDER_HARVEST;
+                    unit->target_ref = 0;
+                    unit->harvest_flags = WAR_HARVEST_LUMBER;
+                    unit->harvest_x = (int16_t)nx;
+                    unit->harvest_y = (int16_t)ny;
+                    unit->dest_x = (int16_t)nx;
+                    unit->dest_y = (int16_t)ny;
+                    unit->work_ticks = WAR_SIM_CHOP_TICKS;
+                    unit->path_ttl = 0;
+                    unit->stuck_ticks = 0;
+                }
+            }
         } else {
             target->hp = (uint16_t)(target->hp + step);
         }
@@ -4403,6 +5203,7 @@ static void step_yield_unit(WarSim *sim, WarSimUnit *unit,
     int32_t ty_px;
     int32_t nx;
     int32_t ny;
+    int32_t ystep;
     int ntx;
     int nty;
 
@@ -4422,6 +5223,9 @@ static void step_yield_unit(WarSim *sim, WarSimUnit *unit,
 
             if (other == unit || !other->active ||
                 other->order == WAR_ORDER_IDLE ||
+                other->order == WAR_ORDER_STOP ||
+                (other->order == WAR_ORDER_ATTACK && other->target_ref == 0 &&
+                 other->tx == other->dest_x && other->ty == other->dest_y) ||
                 !war_sim_are_allies(sim, unit->owner, other->owner)) {
                 continue;
             }
@@ -4450,13 +5254,49 @@ static void step_yield_unit(WarSim *sim, WarSimUnit *unit,
             unit->yield_ticks = 48;
         }
     } else if (unit->yield_active == 2) {
-        if (unit->yield_ticks > 0) {
-            unit->yield_ticks--;
+        int i;
+        int count = sim->tick_cache_ready ? sim->tick_mobile_count : sim->count;
+        int blocker_near = 0;
+
+        for (i = 0; i < count; i++) {
+            const WarSimUnit *other =
+                &sim->units[sim->tick_cache_ready ? sim->tick_mobile_idx[i] : i];
+            int32_t dx;
+            int32_t dy;
+
+            if (other == unit || !other->active ||
+                other->order == WAR_ORDER_IDLE ||
+                other->order == WAR_ORDER_STOP ||
+                (other->order == WAR_ORDER_ATTACK && other->target_ref == 0 &&
+                 other->tx == other->dest_x && other->ty == other->dest_y) ||
+                !war_sim_are_allies(sim, unit->owner, other->owner)) {
+                continue;
+            }
+            dx = other->px - unit->yield_home_px;
+            if (dx < 0) {
+                dx = -dx;
+            }
+            dy = other->py - unit->yield_home_py;
+            if (dy < 0) {
+                dy = -dy;
+            }
+            if (dx < 16 && dy < 16) {
+                blocker_near = 1;
+                break;
+            }
         }
-        if (unit->yield_ticks == 0) {
-            unit->yield_active = 0;
-            unit->frame = 0;
-            return;
+        if (blocker_near) {
+            unit->yield_active = 1;
+            unit->yield_ticks = 8;
+        } else {
+            if (unit->yield_ticks > 0) {
+                unit->yield_ticks--;
+            }
+            if (unit->yield_ticks == 0) {
+                unit->yield_active = 0;
+                unit->frame = 0;
+                return;
+            }
         }
     }
     tx_px = unit->yield_active == 1 ? unit->yield_wait_px : unit->yield_home_px;
@@ -4469,31 +5309,43 @@ static void step_yield_unit(WarSim *sim, WarSimUnit *unit,
         }
         return;
     }
+    ystep = unit_move_step(sim, unit);
+    if (ystep < 1) {
+        ystep = 1;
+    }
     nx = unit->px;
     ny = unit->py;
-    step_toward_amount(&nx, tx_px, 1);
-    step_toward_amount(&ny, ty_px, 1);
+    step_toward_amount(&nx, tx_px, ystep);
+    step_toward_amount(&ny, ty_px, ystep);
     ntx = (int)((nx + 8) / WAR_TILE_SIZE);
     nty = (int)((ny + 8) / WAR_TILE_SIZE);
     if (ntx < 0 || nty < 0 || ntx >= WAR_GRID_SIDE || nty >= WAR_GRID_SIDE ||
-        blocked[nty][ntx] || half_tile_blocked_at(sim, unit, nx, ny, 0)) {
+        blocked[nty][ntx] ||
+        (unit->yield_active == 1
+             ? yield_step_blocked_at(sim, unit, nx, ny)
+             : half_tile_blocked_at(sim, unit, nx, ny, 0))) {
         nx = unit->px;
         ny = unit->py;
-        step_toward_amount(&nx, tx_px, 1);
+        step_toward_amount(&nx, tx_px, ystep);
         ntx = (int)((nx + 8) / WAR_TILE_SIZE);
         nty = (int)((ny + 8) / WAR_TILE_SIZE);
         if (nx == unit->px || ntx < 0 || nty < 0 ||
             ntx >= WAR_GRID_SIDE || nty >= WAR_GRID_SIDE ||
-            blocked[nty][ntx] || half_tile_blocked_at(sim, unit, nx, ny, 0)) {
+            blocked[nty][ntx] ||
+            (unit->yield_active == 1
+                 ? yield_step_blocked_at(sim, unit, nx, ny)
+                 : half_tile_blocked_at(sim, unit, nx, ny, 0))) {
             nx = unit->px;
             ny = unit->py;
-            step_toward_amount(&ny, ty_px, 1);
+            step_toward_amount(&ny, ty_px, ystep);
             ntx = (int)((nx + 8) / WAR_TILE_SIZE);
             nty = (int)((ny + 8) / WAR_TILE_SIZE);
             if (ny == unit->py || ntx < 0 || nty < 0 ||
                 ntx >= WAR_GRID_SIDE || nty >= WAR_GRID_SIDE ||
                 blocked[nty][ntx] ||
-                half_tile_blocked_at(sim, unit, nx, ny, 0)) {
+                (unit->yield_active == 1
+                     ? yield_step_blocked_at(sim, unit, nx, ny)
+                     : half_tile_blocked_at(sim, unit, nx, ny, 0))) {
                 unit->frame = 0;
                 return;
             }
@@ -4650,7 +5502,10 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
             }
         }
     }
-    if (unit->order == WAR_ORDER_IDLE && !building && unit->yield_active != 0) {
+    if ((unit->order == WAR_ORDER_IDLE || unit->order == WAR_ORDER_STOP ||
+         (unit->order == WAR_ORDER_ATTACK && unit->target_ref == 0 &&
+          unit->tx == unit->dest_x && unit->ty == unit->dest_y)) &&
+        !building && unit->yield_active != 0) {
         step_yield_unit(sim, unit, blocked);
         return;
     }
@@ -4851,6 +5706,8 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                     if ((sim->terrain_flags[unit->dest_y * WAR_MAP_SIZE +
                                             unit->dest_x] &
                          0x000cu) != 0x000cu) {
+                        sim->wall_owner[unit->dest_y * WAR_MAP_SIZE +
+                                        unit->dest_x] = 0u;
                         pop_unit_queued_order(sim, unit);
                     }
                     unit->attack_cooldown =
@@ -4992,6 +5849,30 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                unit->order != WAR_ORDER_REPAIR &&
                unit->order != WAR_ORDER_SPELL) {
         return;
+    }
+    if (unit->order == WAR_ORDER_HARVEST &&
+        (unit->harvest_flags & WAR_HARVEST_GOLD) != 0 && unit->carry == 0) {
+        WarSimUnit *mine = find_gold_mine_ref(sim, unit->target_ref);
+
+        if (!mine || mine->gold == 0) {
+            WarSimUnit *next_mine = find_nearest_explored_mine_for(sim, unit);
+
+            if (next_mine) {
+                unit->target_ref = (uint16_t)(next_mine - sim->units + 1);
+                unit->dest_x = (int16_t)(next_mine->tx + 1);
+                unit->dest_y = (int16_t)(next_mine->ty + 2);
+                unit->harvest_x = unit->dest_x;
+                unit->harvest_y = unit->dest_y;
+                unit->work_ticks = WAR_SIM_HARVEST_TICKS;
+                unit->path_ttl = 0;
+                unit->stuck_ticks = 0;
+            } else {
+                unit->target_ref = 0;
+                unit->harvest_flags = WAR_HARVEST_NONE;
+                pop_unit_queued_order(sim, unit);
+                return;
+            }
+        }
     }
     if (move_toward_dest(sim, unit, blocked)) {
         if (unit->order == WAR_ORDER_HARVEST) {
@@ -5445,6 +6326,7 @@ static int pop_unit_queued_order(WarSim *sim, WarSimUnit *unit)
     unit->order = WAR_ORDER_IDLE;
     unit->target_ref = 0;
     unit->spell_id = 0;
+    unit->group_speed_q10 = 0;
     return 0;
 }
 
@@ -5712,6 +6594,8 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
     int8_t form_ox[WAR_SIM_MAX_SELECTED];
     int8_t form_oy[WAR_SIM_MAX_SELECTED];
     int form_ready = 0;
+    int mover_count = 0;
+    int min_group_q10 = 0;
     WarSimUnit *batch_building = NULL;
     int queued = (order & WAR_ORDER_QUEUE_FLAG) != 0;
     int i;
@@ -5738,9 +6622,8 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
         if (target_ref > 0 && target_ref <= WAR_SIM_MAX_UNITS) {
             WarSimUnit *b = &sim->units[target_ref - 1];
 
-            if (b->active && war_sim_is_building(b) &&
-                b->type != WAR_SIM_GOLD_MINE_TYPE &&
-                b->owner == actor_owner) {
+            if (b->owner == actor_owner &&
+                war_sim_can_demolish_unit(sim, b)) {
                 uint32_t num = b->under_construction ? 3u : 1u;
                 uint32_t den = b->under_construction ? 4u : 2u;
                 uint32_t g = war_sim_gold_cost(b->type) * num / den;
@@ -5768,9 +6651,8 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
             for (i = 0; i < count && i < WAR_SIM_MAX_SELECTED; i++) {
                 WarSimUnit *b = &sim->units[indices[i]];
 
-                if (!b->active || !war_sim_is_building(b) ||
-                    b->type == WAR_SIM_GOLD_MINE_TYPE ||
-                    b->owner != actor_owner) {
+                if (b->owner != actor_owner ||
+                    !war_sim_can_demolish_unit(sim, b)) {
                     continue;
                 }
                 {
@@ -5801,6 +6683,7 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
         if (sim->terrain && x >= 0 && y >= 0 && x < WAR_GRID_SIDE &&
             y < WAR_GRID_SIDE) {
             if (war_terrain_remove_road_or_wall(sim->terrain, x, y)) {
+                sim->wall_owner[y * WAR_MAP_SIZE + x] = 0u;
                 emit_sound(sim, WAR_SND_BLDG_DESTROY, WAR_SIM_WALL_TYPE,
                            actor_owner, x, y);
             }
@@ -5845,8 +6728,8 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
                 }
                 can_place =
                     (type == WAR_SIM_WALL_TYPE)
-                        ? war_sim_can_place_building_displacing(
-                              sim, 0x33, actor->owner, lx[k], ly[k])
+                        ? war_sim_can_place_wall(sim, actor->owner, lx[k],
+                                                 ly[k])
                         : war_sim_can_place_road(sim, lx[k], ly[k]);
                 if (!can_place) {
                     continue;
@@ -5855,6 +6738,8 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
                 if (sim->terrain) {
                     if (type == WAR_SIM_WALL_TYPE) {
                         war_terrain_place_wall(sim->terrain, lx[k], ly[k]);
+                        sim->wall_owner[ly[k] * WAR_MAP_SIZE + lx[k]] =
+                            (uint8_t)((actor->owner & 3u) + 1u);
                         evacuate_footprint_units(sim, lx[k], ly[k], 1, 1, NULL,
                                                  0);
                     } else {
@@ -5893,7 +6778,6 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
                0x000cu))) {
         unsigned char static_blocked[WAR_GRID_SIDE][WAR_GRID_SIDE];
         int movers[WAR_SIM_MAX_SELECTED];
-        int mover_count = 0;
         int j;
 
         build_blocked(sim, static_blocked);
@@ -5924,6 +6808,11 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
             const WarSimUnit *u = &sim->units[indices[j]];
 
             if (u->active && !war_sim_is_building(u)) {
+                int spd = unit_base_speed_q10(sim, u);
+
+                if (min_group_q10 == 0 || spd < min_group_q10) {
+                    min_group_q10 = spd;
+                }
                 movers[mover_count++] = j;
             }
         }
@@ -5944,7 +6833,7 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
             int ry = 0;
             int cols = 2;
             int rows;
-            int step_lat = 1;
+            int step_lat = 2;
             int step_fwd = 1;
             int m;
 
@@ -6017,73 +6906,6 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
             }
             rx = -fy;
             ry = fx;
-            if (fmt == WAR_FORMATION_BOX) {
-                cols = 2;
-                while (cols * cols < mover_count) {
-                    cols++;
-                }
-                rows = (mover_count + cols - 1) / cols;
-                /* Put ranged/casters first so they take interior slots */
-                for (m = 1; m < mover_count; m++) {
-                    int key = movers[m];
-                    int t_key = formation_tier(sim->units[indices[key]].type);
-                    int p = m - 1;
-
-                    while (p >= 0 &&
-                           formation_tier(sim->units[indices[movers[p]]].type) <
-                               t_key) {
-                        movers[p + 1] = movers[p];
-                        p--;
-                    }
-                    movers[p + 1] = key;
-                }
-            } else {
-                if (fmt == WAR_FORMATION_SPREAD) {
-                    step_lat = 4;
-                    step_fwd = 4;
-                }
-                if (mover_count <= 4) {
-                    int has_mixed_tiers = 0;
-                    int t0 = formation_tier(sim->units[indices[movers[0]]].type);
-
-                    for (m = 1; m < mover_count; m++) {
-                        if (formation_tier(
-                                sim->units[indices[movers[m]]].type) != t0) {
-                            has_mixed_tiers = 1;
-                            break;
-                        }
-                    }
-                    if (has_mixed_tiers) {
-                        cols = (mover_count <= 2) ? 1 : 2;
-                    } else {
-                        cols = mover_count;
-                    }
-                } else if (mover_count <= 9) {
-                    cols = 3;
-                } else if (mover_count <= 16) {
-                    cols = 4;
-                } else if (mover_count <= 25) {
-                    cols = 5;
-                } else if (mover_count <= 36) {
-                    cols = 6;
-                } else {
-                    cols = 7;
-                }
-                rows = (mover_count + cols - 1) / cols;
-                for (m = 1; m < mover_count; m++) {
-                    int key = movers[m];
-                    int t_key = formation_tier(sim->units[indices[key]].type);
-                    int p = m - 1;
-
-                    while (p >= 0 &&
-                           formation_tier(sim->units[indices[movers[p]]].type) >
-                               t_key) {
-                        movers[p + 1] = movers[p];
-                        p--;
-                    }
-                    movers[p + 1] = key;
-                }
-            }
             for (m = 0; m < count; m++) {
                 form_x[m] = x;
                 form_y[m] = y;
@@ -6091,48 +6913,331 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
             {
                 int slot_row[WAR_SIM_MAX_SELECTED];
                 int slot_col[WAR_SIM_MAX_SELECTED];
+                int row_cnt_arr[WAR_SIM_MAX_SELECTED];
+                int g_list[3][WAR_SIM_MAX_SELECTED];
+                int g_cnt[3] = {0, 0, 0};
+                int use_box_grid = 0;
 
                 for (m = 0; m < mover_count; m++) {
-                    slot_row[m] = m / cols;
-                    slot_col[m] = m % cols;
+                    int key = movers[m];
+                    int t = formation_tier(sim->units[indices[key]].type);
+
+                    if (t < 0) {
+                        t = 0;
+                    } else if (t > 2) {
+                        t = 2;
+                    }
+                    g_list[t][g_cnt[t]++] = key;
                 }
-                if (fmt == WAR_FORMATION_BOX && rows >= 3 && cols >= 3) {
-                    for (m = 1; m < mover_count; m++) {
-                        int kr = slot_row[m];
-                        int kc = slot_col[m];
-                        int k_in =
-                            (kr > 0 && kr < rows - 1 && kc > 0 && kc < cols - 1)
-                                ? 0
-                                : 1;
+                for (int t = 0; t < 3; t++) {
+                    for (m = 1; m < g_cnt[t]; m++) {
+                        int key = g_list[t][m];
+                        const WarSimUnit *uk = &sim->units[indices[key]];
+                        int lat_k = uk->tx * rx + uk->ty * ry;
                         int p = m - 1;
 
                         while (p >= 0) {
-                            int p_in = (slot_row[p] > 0 &&
-                                        slot_row[p] < rows - 1 &&
-                                        slot_col[p] > 0 &&
-                                        slot_col[p] < cols - 1)
-                                           ? 0
-                                           : 1;
-                            if (p_in <= k_in) {
+                            const WarSimUnit *up =
+                                &sim->units[indices[g_list[t][p]]];
+                            int lat_p = up->tx * rx + up->ty * ry;
+
+                            if (lat_p <= lat_k) {
                                 break;
                             }
-                            slot_row[p + 1] = slot_row[p];
-                            slot_col[p + 1] = slot_col[p];
+                            g_list[t][p + 1] = g_list[t][p];
                             p--;
                         }
-                        slot_row[p + 1] = kr;
-                        slot_col[p + 1] = kc;
+                        g_list[t][p + 1] = key;
                     }
+                }
+                memset(row_cnt_arr, 0, sizeof(row_cnt_arr));
+                if (fmt == WAR_FORMATION_BOX) {
+                    int n_core = g_cnt[1] + g_cnt[2];
+
+                    cols = 2;
+                    while (cols * cols < mover_count) {
+                        cols++;
+                    }
+                    rows = (mover_count + cols - 1) / cols;
+                    if (n_core > 0 && mover_count >= 5) {
+                        if (cols < 3) {
+                            cols = 3;
+                        }
+                        if (rows < 3) {
+                            rows = 3;
+                        }
+                        if (g_cnt[0] >= 4) {
+                            int need_in = n_core;
+
+                            if (need_in > mover_count - 4) {
+                                need_in = mover_count - 4;
+                            }
+                            while ((rows - 2) * (cols - 2) < need_in &&
+                                   rows * cols < mover_count + rows + cols) {
+                                if (cols <= rows) {
+                                    cols++;
+                                } else {
+                                    rows++;
+                                }
+                            }
+                        }
+                    }
+                    if (rows >= 3 && cols >= 3) {
+                        use_box_grid = 1;
+                        step_lat = 2;
+                        step_fwd = 2;
+                    }
+                }
+                if (use_box_grid) {
+                    int total_grid = rows * cols;
+                    int all_r[WAR_SIM_MAX_SELECTED * 2];
+                    int all_c[WAR_SIM_MAX_SELECTED * 2];
+                    int inner_cnt = 0;
+                    int outer_cnt = 0;
+                    int core_list[WAR_SIM_MAX_SELECTED];
+                    int core_cnt = 0;
+                    int ring_list[WAR_SIM_MAX_SELECTED];
+                    int ring_cnt = 0;
+                    int inner_need;
+                    int out_idx = 0;
+
+                    for (int r = 0; r < rows && inner_cnt + outer_cnt < total_grid;
+                         r++) {
+                        for (int c = 0; c < cols; c++) {
+                            if (r > 0 && r < rows - 1 && c > 0 &&
+                                c < cols - 1) {
+                                all_r[inner_cnt] = r;
+                                all_c[inner_cnt] = c;
+                                inner_cnt++;
+                            }
+                        }
+                    }
+                    /* Sort interior slots closest to exact center first */
+                    for (m = 1; m < inner_cnt; m++) {
+                        int kr = all_r[m];
+                        int kc = all_c[m];
+                        int kd = (2 * kr - (rows - 1));
+                        int kd2 = (2 * kc - (cols - 1));
+                        int kscore;
+                        int p = m - 1;
+
+                        if (kd < 0) {
+                            kd = -kd;
+                        }
+                        if (kd2 < 0) {
+                            kd2 = -kd2;
+                        }
+                        kscore = kd * kd + kd2 * kd2;
+                        while (p >= 0) {
+                            int pr = all_r[p];
+                            int pc = all_c[p];
+                            int pd = (2 * pr - (rows - 1));
+                            int pd2 = (2 * pc - (cols - 1));
+                            int pscore;
+
+                            if (pd < 0) {
+                                pd = -pd;
+                            }
+                            if (pd2 < 0) {
+                                pd2 = -pd2;
+                            }
+                            pscore = pd * pd + pd2 * pd2;
+                            if (pscore < kscore ||
+                                (pscore == kscore &&
+                                 (pr < kr || (pr == kr && pc <= kc)))) {
+                                break;
+                            }
+                            all_r[p + 1] = all_r[p];
+                            all_c[p + 1] = all_c[p];
+                            p--;
+                        }
+                        all_r[p + 1] = kr;
+                        all_c[p + 1] = kc;
+                    }
+                    /* Collect perimeter slots after inner_cnt, ordered: front center-out, flanks front-to-back, rear center-out */
+                    for (int r = 0; r < rows; r++) {
+                        for (int c = 0; c < cols; c++) {
+                            if (r > 0 && r < rows - 1 && c > 0 &&
+                                c < cols - 1) {
+                                continue;
+                            }
+                            all_r[inner_cnt + outer_cnt] = r;
+                            all_c[inner_cnt + outer_cnt] = c;
+                            outer_cnt++;
+                        }
+                    }
+                    for (m = 1; m < outer_cnt; m++) {
+                        int kr = all_r[inner_cnt + m];
+                        int kc = all_c[inner_cnt + m];
+                        int k_pri = (kr == 0) ? 0 : (kr == rows - 1 ? 2 : 1);
+                        int k_sub;
+                        int p = m - 1;
+
+                        if (k_pri == 1) {
+                            k_sub = kr * 2 + (kc == 0 ? 0 : 1);
+                        } else {
+                            int d = 2 * kc - (cols - 1);
+
+                            k_sub = (d < 0 ? -d : d) * 2 + (kc < cols / 2 ? 0 : 1);
+                        }
+                        while (p >= 0) {
+                            int pr = all_r[inner_cnt + p];
+                            int pc = all_c[inner_cnt + p];
+                            int p_pri = (pr == 0) ? 0 : (pr == rows - 1 ? 2 : 1);
+                            int p_sub;
+
+                            if (p_pri == 1) {
+                                p_sub = pr * 2 + (pc == 0 ? 0 : 1);
+                            } else {
+                                int d = 2 * pc - (cols - 1);
+
+                                p_sub = (d < 0 ? -d : d) * 2 +
+                                        (pc < cols / 2 ? 0 : 1);
+                            }
+                            if (p_pri < k_pri ||
+                                (p_pri == k_pri && p_sub <= k_sub)) {
+                                break;
+                            }
+                            all_r[inner_cnt + p + 1] = all_r[inner_cnt + p];
+                            all_c[inner_cnt + p + 1] = all_c[inner_cnt + p];
+                            p--;
+                        }
+                        all_r[inner_cnt + p + 1] = kr;
+                        all_c[inner_cnt + p + 1] = kc;
+                    }
+                    /* Build core_list (casters/ranged first, then siege/workers) and ring_list (melee first) */
+                    for (m = 0; m < g_cnt[1]; m++) {
+                        core_list[core_cnt++] = g_list[1][m];
+                    }
+                    for (m = 0; m < g_cnt[2]; m++) {
+                        core_list[core_cnt++] = g_list[2][m];
+                    }
+                    for (m = 0; m < g_cnt[0]; m++) {
+                        ring_list[ring_cnt++] = g_list[0][m];
+                    }
+                    /* Fill interior slots up to min(inner_cnt, mover_count), preferring core_list */
+                    inner_need = inner_cnt;
+                    if (inner_need > core_cnt && ring_cnt <= outer_cnt) {
+                        /* Don't pull melee inside if they are needed on perimeter unless melee exceeds outer ring */
+                        inner_need = core_cnt;
+                    }
+                    if (inner_need > mover_count) {
+                        inner_need = mover_count;
+                    }
+                    {
+                        int ci = 0;
+                        int ri = 0;
+
+                        for (m = 0; m < inner_need; m++) {
+                            if (ci < core_cnt) {
+                                movers[out_idx] = core_list[ci++];
+                            } else if (ri < ring_cnt) {
+                                movers[out_idx] = ring_list[ri++];
+                            } else {
+                                break;
+                            }
+                            slot_row[out_idx] = all_r[m];
+                            slot_col[out_idx] = all_c[m];
+                            out_idx++;
+                        }
+                        /* Fill outer perimeter slots: melee front->flanks->rear; overflow core from rear->flanks */
+                        {
+                            int used_outer[WAR_SIM_MAX_SELECTED * 2];
+                            int om;
+
+                            memset(used_outer, 0, sizeof(used_outer));
+                            for (om = 0; om < outer_cnt && ri < ring_cnt &&
+                                         out_idx < mover_count;
+                                 om++) {
+                                movers[out_idx] = ring_list[ri++];
+                                slot_row[out_idx] = all_r[inner_cnt + om];
+                                slot_col[out_idx] = all_c[inner_cnt + om];
+                                used_outer[om] = 1;
+                                out_idx++;
+                            }
+                            for (om = outer_cnt - 1;
+                                 om >= 0 && ci < core_cnt &&
+                                 out_idx < mover_count;
+                                 om--) {
+                                if (used_outer[om]) {
+                                    continue;
+                                }
+                                movers[out_idx] = core_list[ci++];
+                                slot_row[out_idx] = all_r[inner_cnt + om];
+                                slot_col[out_idx] = all_c[inner_cnt + om];
+                                used_outer[om] = 1;
+                                out_idx++;
+                            }
+                        }
+                        /* If still remaining units (e.g. > inner_cnt + outer_cnt), fill remaining inner slots */
+                        for (m = inner_need; m < inner_cnt && out_idx < mover_count;
+                             m++) {
+                            if (ri < ring_cnt) {
+                                movers[out_idx] = ring_list[ri++];
+                            } else if (ci < core_cnt) {
+                                movers[out_idx] = core_list[ci++];
+                            } else {
+                                break;
+                            }
+                            slot_row[out_idx] = all_r[m];
+                            slot_col[out_idx] = all_c[m];
+                            out_idx++;
+                        }
+                    }
+                } else {
+                    int max_per_row;
+                    int cur_row = 0;
+                    int out_idx = 0;
+
+                    if (fmt == WAR_FORMATION_SPREAD) {
+                        step_lat = 4;
+                        step_fwd = 2;
+                        max_per_row = 5;
+                    } else {
+                        step_lat = 2;
+                        step_fwd = 1;
+                        max_per_row = 8;
+                    }
+                    for (int t = 0; t < 3; t++) {
+                        int tn = g_cnt[t];
+                        int nrows_t;
+                        int base_c;
+                        int rem_c;
+                        int idx_t = 0;
+
+                        if (tn == 0) {
+                            continue;
+                        }
+                        nrows_t = (tn + max_per_row - 1) / max_per_row;
+                        if (nrows_t < 1) {
+                            nrows_t = 1;
+                        }
+                        base_c = tn / nrows_t;
+                        rem_c = tn % nrows_t;
+                        for (int tr = 0; tr < nrows_t; tr++) {
+                            int rc = base_c + (tr < rem_c ? 1 : 0);
+
+                            row_cnt_arr[cur_row] = rc;
+                            for (int c = 0; c < rc; c++) {
+                                movers[out_idx] = g_list[t][idx_t++];
+                                slot_row[out_idx] = cur_row;
+                                slot_col[out_idx] = c;
+                                out_idx++;
+                            }
+                            cur_row++;
+                        }
+                    }
+                    rows = cur_row > 0 ? cur_row : 1;
                 }
                 for (m = 0; m < mover_count; m++) {
                     int row = slot_row[m];
                     int col = slot_col[m];
-                    int row_cnt =
-                        (row == rows - 1 && fmt != WAR_FORMATION_BOX)
-                            ? (mover_count - row * cols)
-                            : cols;
+                    int row_cnt = use_box_grid
+                                      ? cols
+                                      : (row_cnt_arr[row] > 0 ? row_cnt_arr[row]
+                                                              : 1);
                     int fwd_off = (rows - 1 - 2 * row) * step_fwd;
-                    int lat_off = (col - (row_cnt - 1) / 2) * step_lat;
+                    int lat_off = (col * 2 - (row_cnt - 1)) * step_lat / 2;
                     int stag = (fmt == WAR_FORMATION_SPREAD && (row & 1)) ? 2 : 0;
                     int shx = (int)x * 2 + fwd_off * fx + (lat_off + stag) * rx;
                     int shy = (int)y * 2 + fwd_off * fy + (lat_off + stag) * ry;
@@ -6353,8 +7458,7 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
                 int can_place =
                     (type == WAR_SIM_ROAD_TYPE)
                         ? war_sim_can_place_road(sim, x, y)
-                        : war_sim_can_place_building_displacing(
-                              sim, 0x33, unit->owner, x, y);
+                        : war_sim_can_place_wall(sim, unit->owner, x, y);
 
                 cost = war_sim_gold_cost(type);
                 if (!war_sim_can_build_type(sim, unit->owner, type) ||
@@ -6368,6 +7472,11 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
                         war_terrain_place_road(sim->terrain, x, y);
                     } else {
                         war_terrain_place_wall(sim->terrain, x, y);
+                        if (x >= 0 && y >= 0 && x < WAR_MAP_SIZE &&
+                            y < WAR_MAP_SIZE) {
+                            sim->wall_owner[y * WAR_MAP_SIZE + x] =
+                                (uint8_t)((unit->owner & 3u) + 1u);
+                        }
                         evacuate_footprint_units(sim, x, y, 1, 1, NULL, 0);
                     }
                 }
@@ -6435,6 +7544,12 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
             continue;
         }
         clear_unit_queue(unit);
+        unit->group_speed_q10 =
+            (mover_count > 1 && !queued &&
+             (order == WAR_ORDER_MOVE ||
+              (order == WAR_ORDER_ATTACK && target_ref == 0)))
+                ? (uint8_t)min_group_q10
+                : 0u;
         unit->dest_ox = form_ready ? form_ox[i] : 0;
         unit->dest_oy = form_ready ? form_oy[i] : 0;
         apply_unit_order(sim, unit, order, ux, uy, target_ref,
@@ -6442,6 +7557,45 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
                                                              : NULL);
     }
     recompute_player_income(sim);
+}
+
+static void apply_coop_group_order(WarSim *sim, uint8_t seat, int16_t x,
+                                   uint16_t target_ref)
+{
+    int i;
+
+    if (!sim || !sim->coop_mode) {
+        return;
+    }
+    seat &= 3u;
+    if (x == 0 && target_ref > 0 && target_ref <= WAR_SIM_MAX_UNITS) {
+        WarSimUnit *u = &sim->units[target_ref - 1u];
+
+        if (u->active && u->coop_group_owner == (uint8_t)(seat + 1u)) {
+            u->coop_group_owner = 0u;
+        }
+        return;
+    }
+    for (i = 0; i < sim->coop_selected_count[seat]; i++) {
+        uint16_t idx = sim->coop_selected[seat][i];
+        WarSimUnit *u;
+
+        if (idx >= (uint16_t)sim->count) {
+            continue;
+        }
+        u = &sim->units[idx];
+        if (!u->active || war_sim_is_building(u)) {
+            continue;
+        }
+        if (x != 0) {
+            if (war_sim_coop_seat_can_control(sim, seat, u)) {
+                u->coop_group_owner = (uint8_t)(seat + 1u);
+            }
+        } else if (u->coop_group_owner == (uint8_t)(seat + 1u)) {
+            u->coop_group_owner = 0u;
+        }
+    }
+    prune_coop_selections(sim);
 }
 
 void war_sim_order(WarSim *sim, int16_t x, int16_t y, uint16_t target_ref,
@@ -6485,6 +7639,10 @@ void war_sim_order(WarSim *sim, int16_t x, int16_t y, uint16_t target_ref,
         roles[3] = (uint8_t)(((uint16_t)x >> 6) & 3u);
         roles[4] = (uint8_t)((uint16_t)y & 3u);
         war_sim_set_coop_roles(sim, roles);
+        return;
+    }
+    if (base_order == WAR_ORDER_COOP_GROUP) {
+        apply_coop_group_order(sim, sim->local_seat & 3u, x, target_ref);
         return;
     }
     if (base_order == WAR_ORDER_FORMATION) {
@@ -6566,6 +7724,10 @@ void war_sim_order_for(WarSim *sim, uint8_t seat, int16_t x, int16_t y,
         war_sim_set_coop_roles(sim, roles);
         return;
     }
+    if (base_order == WAR_ORDER_COOP_GROUP) {
+        apply_coop_group_order(sim, seat, x, target_ref);
+        return;
+    }
     if (base_order == WAR_ORDER_FORMATION) {
         uint8_t fmt = (uint8_t)((uint16_t)x % WAR_FORMATION_COUNT);
 
@@ -6633,7 +7795,9 @@ uint32_t war_sim_checksum(const WarSim *sim)
             16777619u;
         if (u->active) {
             h = (h ^ ((uint32_t)u->px ^ ((uint32_t)u->py << 16))) * 16777619u;
-            h = (h ^ ((uint32_t)u->hp ^ ((uint32_t)u->gold << 12))) * 16777619u;
+            h = (h ^ ((uint32_t)u->hp ^ ((uint32_t)u->gold << 12) ^
+                      ((uint32_t)u->coop_group_owner << 28))) *
+                16777619u;
         }
     }
     return h;
@@ -6810,7 +7974,7 @@ void war_sim_tick(WarSim *sim)
                        (u->order == WAR_ORDER_HARVEST &&
                         u->work_ticks < WAR_SIM_HARVEST_TICKS))
                           ? 24
-                          : 2;
+                          : 1;
             int cur = (int)sim->tick_penalty[u->ty][u->tx] + add;
 
             if (cur > 80) {

@@ -28,6 +28,7 @@ void war_settings_defaults(WarSettings *settings)
     memset(settings, 0, sizeof(*settings));
     settings->speed = WAR_SIM_SPEED_DEFAULT;
     settings->scroll_speed = 50;
+    settings->key_scroll_speed = 50;
     settings->controls_new = 1;
     settings->gameplay_new = 1;
     settings->difficulty = WAR_AI_CLASSIC;
@@ -104,6 +105,9 @@ int war_settings_load(WarSettings *settings, const char *path)
         } else if (strcmp(line, "scroll_speed") == 0) {
             int s = ((clamp_int(val, 5, 100) + 2) / 5) * 5;
             settings->scroll_speed = clamp_int(s, 5, 100);
+        } else if (strcmp(line, "key_scroll_speed") == 0) {
+            int s = ((clamp_int(val, 5, 100) + 2) / 5) * 5;
+            settings->key_scroll_speed = clamp_int(s, 5, 100);
         } else if (strcmp(line, "controls_new") == 0) {
             settings->controls_new = val ? 1 : 0;
         } else if (strcmp(line, "gameplay_new") == 0) {
@@ -194,6 +198,8 @@ int war_settings_save(const WarSettings *settings, const char *path)
             clamp_int(settings->speed, WAR_SIM_SPEED_MIN, WAR_SIM_SPEED_MAX));
     fprintf(fp, "scroll_speed=%d\n",
             clamp_int(((settings->scroll_speed + 2) / 5) * 5, 5, 100));
+    fprintf(fp, "key_scroll_speed=%d\n",
+            clamp_int(((settings->key_scroll_speed + 2) / 5) * 5, 5, 100));
     fprintf(fp, "controls_new=%d\n", settings->controls_new ? 1 : 0);
     fprintf(fp, "gameplay_new=%d\n", settings->gameplay_new ? 1 : 0);
     fprintf(fp, "difficulty=%d\n",

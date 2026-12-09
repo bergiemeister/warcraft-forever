@@ -1,6 +1,7 @@
 #include "war_ai.h"
 
 #include <stddef.h>
+#include <string.h>
 
 static int ai_is_owner(const WarSim *sim, uint8_t owner)
 {
@@ -74,9 +75,9 @@ static uint16_t difficulty_macro_interval(uint8_t diff)
     case WAR_AI_EASY:
         return 360;
     case WAR_AI_MEDIUM:
-        return 140;
+        return 120;
     case WAR_AI_HARD:
-        return 80;
+        return 60;
     default:
         return 180;
     }
@@ -128,13 +129,27 @@ static int difficulty_worker_cap(uint8_t diff)
 {
     switch (diff) {
     case WAR_AI_EASY:
-        return 2;
+        return 3;
     case WAR_AI_MEDIUM:
-        return 4;
+        return 6;
     case WAR_AI_HARD:
-        return 5;
+        return 8;
     default:
         return 3;
+    }
+}
+
+static uint32_t difficulty_mine_gold(uint8_t diff)
+{
+    switch (diff) {
+    case WAR_AI_EASY:
+        return 18000u;
+    case WAR_AI_MEDIUM:
+        return 30000u;
+    case WAR_AI_HARD:
+        return 45000u;
+    default:
+        return 0u;
     }
 }
 
@@ -301,6 +316,19 @@ static int ai_find_best_target(const WarSim *sim, const WarSimUnit *unit,
     return best;
 }
 
+static int ai_is_hall_type(uint8_t type)
+{
+    return type == WAR_SIM_TOWN_HALL_TYPE ||
+           type == WAR_SIM_TOWN_HALL_TYPE_ALT ||
+           type == WAR_SIM_DEPOT_TYPE_A ||
+           type == WAR_SIM_DEPOT_TYPE_B;
+}
+
+static int ai_is_production_building_type(uint8_t type)
+{
+    return ai_is_hall_type(type) || (type >= 0x22u && type <= 0x2fu);
+}
+
 static int ai_has_base(const WarSim *sim, uint8_t owner)
 {
     int i;
@@ -314,16 +342,371 @@ static int ai_has_base(const WarSim *sim, uint8_t owner)
         if (!u->active || u->owner != owner) {
             continue;
         }
-        if (u->type == WAR_SIM_TOWN_HALL_TYPE ||
-            u->type == WAR_SIM_TOWN_HALL_TYPE_ALT ||
-            u->type == WAR_SIM_DEPOT_TYPE_A ||
-            u->type == WAR_SIM_DEPOT_TYPE_B ||
-            u->type == 0x22u || u->type == 0x23u ||
-            ai_is_worker(u)) {
+        if (ai_is_production_building_type(u->type) || ai_is_worker(u)) {
             return 1;
         }
     }
     return 0;
+}
+
+static const WarSimUnit *ai_find_base_anchor(const WarSim *sim, uint8_t owner)
+{
+    const WarSimUnit *fallback = NULL;
+    int i;
+
+    if (!sim || owner >= 4) {
+        return NULL;
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *u = &sim->units[i];
+
+        if (!u->active || u->owner != owner) {
+            continue;
+        }
+        if (ai_is_hall_type(u->type)) {
+            return u;
+        }
+        if (!fallback && ai_is_production_building_type(u->type)) {
+            fallback = u;
+        }
+    }
+    return fallback;
+}
+
+static int ai_alloc_mine_slot(WarSim *sim)
+{
+    int i;
+
+    if (!sim) {
+        return -1;
+    }
+    if (sim->count < WAR_SIM_MAX_UNITS) {
+        return sim->count++;
+    }
+    for (i = 0; i < sim->count; i++) {
+        if (!sim->units[i].active) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void ai_economy_bfs(const WarSim *sim, const WarSimUnit *base,
+                           unsigned char blk[WAR_MAP_SIZE][WAR_MAP_SIZE],
+                           unsigned char occ[WAR_MAP_SIZE][WAR_MAP_SIZE],
+                           int16_t dist[WAR_MAP_SIZE][WAR_MAP_SIZE])
+{
+    uint16_t qx[WAR_MAP_TILES];
+    uint16_t qy[WAR_MAP_TILES];
+    int head = 0;
+    int tail = 0;
+    int bw;
+    int bh;
+    int dx;
+    int dy;
+    int i;
+    static const int dirs[8][2] = {
+        {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+        {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
+    };
+
+    memset(blk, 0, WAR_MAP_SIZE * WAR_MAP_SIZE);
+    memset(occ, 0, WAR_MAP_SIZE * WAR_MAP_SIZE);
+    for (dy = 0; dy < WAR_MAP_SIZE; dy++) {
+        for (dx = 0; dx < WAR_MAP_SIZE; dx++) {
+            dist[dy][dx] = -1;
+            if (sim->terrain_flags &&
+                (sim->terrain_flags[dy * WAR_MAP_SIZE + dx] & 0x03ccu) != 0) {
+                blk[dy][dx] = 1;
+            }
+        }
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *u = &sim->units[i];
+        int uw;
+        int uh;
+
+        if (!u->active || u->type == WAR_SIM_CORPSE_TYPE) {
+            continue;
+        }
+        war_sim_unit_footprint(u->type, &uw, &uh);
+        for (dy = 0; dy < uh; dy++) {
+            for (dx = 0; dx < uw; dx++) {
+                int ux = u->tx + dx;
+                int uy = u->ty + dy;
+
+                if (ux >= 0 && uy >= 0 && ux < WAR_MAP_SIZE &&
+                    uy < WAR_MAP_SIZE) {
+                    occ[uy][ux] = 1;
+                    if (war_sim_is_building(u)) {
+                        blk[uy][ux] = 1;
+                    }
+                }
+            }
+        }
+    }
+    if (!base) {
+        return;
+    }
+    war_sim_unit_footprint(base->type, &bw, &bh);
+    for (dy = -1; dy <= bh; dy++) {
+        for (dx = -1; dx <= bw; dx++) {
+            int sx = base->tx + dx;
+            int sy = base->ty + dy;
+
+            if (sx >= 0 && sy >= 0 && sx < WAR_MAP_SIZE &&
+                sy < WAR_MAP_SIZE && !blk[sy][sx] && dist[sy][sx] < 0) {
+                dist[sy][sx] = 0;
+                qx[tail] = (uint16_t)sx;
+                qy[tail] = (uint16_t)sy;
+                tail++;
+            }
+        }
+    }
+    while (head < tail) {
+        int cx = (int)qx[head];
+        int cy = (int)qy[head];
+        int16_t nd = (int16_t)(dist[cy][cx] + 1);
+
+        head++;
+        for (i = 0; i < 8; i++) {
+            int nx = cx + dirs[i][0];
+            int ny = cy + dirs[i][1];
+            int diag = (dirs[i][0] != 0 && dirs[i][1] != 0);
+
+            if (nx < 0 || ny < 0 || nx >= WAR_MAP_SIZE || ny >= WAR_MAP_SIZE ||
+                blk[ny][nx] || dist[ny][nx] >= 0) {
+                continue;
+            }
+            if (diag && (blk[cy][nx] || blk[ny][cx])) {
+                continue;
+            }
+            dist[ny][nx] = nd;
+            qx[tail] = (uint16_t)nx;
+            qy[tail] = (uint16_t)ny;
+            tail++;
+        }
+    }
+}
+
+int war_ai_prepare_economy(WarSim *sim)
+{
+    unsigned char blk[WAR_MAP_SIZE][WAR_MAP_SIZE];
+    unsigned char occ[WAR_MAP_SIZE][WAR_MAP_SIZE];
+    int16_t dist[WAR_MAP_SIZE][WAR_MAP_SIZE];
+    int placed = 0;
+    uint8_t owner;
+
+    if (!sim || !sim->ai_enabled) {
+        return 0;
+    }
+    for (owner = 1; owner <= 3; owner++) {
+        const WarSimUnit *base;
+        uint8_t diff;
+        uint32_t mine_gold;
+        int bw;
+        int bh;
+        int base_cx;
+        int base_cy;
+        int has_near = 0;
+        int best_x = -1;
+        int best_y = -1;
+        int best_score = 0x7fffffff;
+        int pass;
+        int i;
+
+        if (!ai_is_owner(sim, owner)) {
+            continue;
+        }
+        diff = war_sim_ai_difficulty(sim, owner);
+        if (diff == WAR_AI_CLASSIC) {
+            continue;
+        }
+        mine_gold = difficulty_mine_gold(diff);
+        if (mine_gold == 0) {
+            continue;
+        }
+        base = ai_find_base_anchor(sim, owner);
+        if (!base) {
+            continue;
+        }
+        war_sim_unit_footprint(base->type, &bw, &bh);
+        base_cx = base->tx + bw / 2;
+        base_cy = base->ty + bh / 2;
+        ai_economy_bfs(sim, base, blk, occ, dist);
+
+        for (i = 0; i < sim->count; i++) {
+            const WarSimUnit *m = &sim->units[i];
+            int ex;
+            int ey;
+            int cd_self;
+            int closer_enemy = 0;
+            int j;
+
+            if (!m->active || m->type != WAR_SIM_GOLD_MINE_TYPE || m->gold == 0) {
+                continue;
+            }
+            ex = m->tx + 1;
+            ey = m->ty + 3;
+            if (ex < 0 || ey < 0 || ex >= WAR_MAP_SIZE || ey >= WAR_MAP_SIZE ||
+                dist[ey][ex] < 0 || dist[ey][ex] > 12) {
+                continue;
+            }
+            cd_self = chebyshev_dist(base_cx, base_cy, m->tx + 1, m->ty + 1);
+            if (cd_self > 13) {
+                continue;
+            }
+            for (j = 0; j < sim->count; j++) {
+                const WarSimUnit *other = &sim->units[j];
+                int ow;
+                int oh;
+                int cd_other;
+
+                if (!other->active || other->owner >= 4 ||
+                    war_sim_are_allies(sim, owner, other->owner) ||
+                    !ai_is_hall_type(other->type)) {
+                    continue;
+                }
+                war_sim_unit_footprint(other->type, &ow, &oh);
+                cd_other = chebyshev_dist(other->tx + ow / 2, other->ty + oh / 2,
+                                          m->tx + 1, m->ty + 1);
+                if (cd_other + 2 < cd_self) {
+                    closer_enemy = 1;
+                    break;
+                }
+            }
+            if (!closer_enemy) {
+                has_near = 1;
+                break;
+            }
+        }
+        if (has_near) {
+            continue;
+        }
+
+        for (pass = 0; pass < 2 && best_x < 0; pass++) {
+            int min_d = (pass == 0) ? 5 : 4;
+            int max_d = (pass == 0) ? 9 : 12;
+            int my;
+            int mx;
+
+            for (my = 1; my <= WAR_MAP_SIZE - 5; my++) {
+                for (mx = 1; mx <= WAR_MAP_SIZE - 4; mx++) {
+                    int cd = chebyshev_dist(base_cx, base_cy, mx + 1, my + 1);
+                    int ex = mx + 1;
+                    int ey = my + 3;
+                    int dx;
+                    int dy;
+                    int ok = 1;
+                    int touch_bldg = 0;
+                    int ring_clear = 0;
+                    int min_enemy_d = 64;
+                    int score;
+
+                    if (cd < min_d || cd > max_d) {
+                        continue;
+                    }
+                    if (blk[ey][ex] || occ[ey][ex] ||
+                        dist[ey][ex] < 0 || dist[ey][ex] > 16) {
+                        continue;
+                    }
+                    for (dy = 0; dy < 3 && ok; dy++) {
+                        for (dx = 0; dx < 3; dx++) {
+                            int tx = mx + dx;
+                            int ty = my + dy;
+
+                            if (occ[ty][tx] || blk[ty][tx] ||
+                                (sim->terrain_flags &&
+                                 (sim->terrain_flags[ty * WAR_MAP_SIZE + tx] &
+                                  0x03cfu) != 0)) {
+                                ok = 0;
+                                break;
+                            }
+                        }
+                    }
+                    if (!ok) {
+                        continue;
+                    }
+                    for (dy = -1; dy <= 3 && !touch_bldg; dy++) {
+                        for (dx = -1; dx <= 3; dx++) {
+                            int rx = mx + dx;
+                            int ry = my + dy;
+
+                            if (dx >= 0 && dx < 3 && dy >= 0 && dy < 3) {
+                                continue;
+                            }
+                            if (rx < 0 || ry < 0 || rx >= WAR_MAP_SIZE ||
+                                ry >= WAR_MAP_SIZE) {
+                                continue;
+                            }
+                            if (!blk[ry][rx]) {
+                                ring_clear++;
+                            } else if (occ[ry][rx]) {
+                                touch_bldg = 1;
+                                break;
+                            }
+                        }
+                    }
+                    if (touch_bldg || ring_clear < 6) {
+                        continue;
+                    }
+                    for (i = 0; i < sim->count; i++) {
+                        const WarSimUnit *other = &sim->units[i];
+                        int ed;
+
+                        if (!other->active || other->owner >= 4 ||
+                            war_sim_are_allies(sim, owner, other->owner) ||
+                            !ai_is_production_building_type(other->type)) {
+                            continue;
+                        }
+                        ed = chebyshev_dist(other->tx, other->ty, mx + 1, my + 1);
+                        if (ed < min_enemy_d) {
+                            min_enemy_d = ed;
+                        }
+                    }
+                    if (pass == 0 && min_enemy_d < 6) {
+                        continue;
+                    }
+                    if (min_enemy_d > 20) {
+                        min_enemy_d = 20;
+                    }
+                    score = (cd > 7 ? (cd - 7) : (7 - cd)) * 20 +
+                            (int)dist[ey][ex] * 4 - ring_clear * 2 -
+                            min_enemy_d;
+                    if (score < best_score) {
+                        best_score = score;
+                        best_x = mx;
+                        best_y = my;
+                    }
+                }
+            }
+        }
+        if (best_x >= 0) {
+            int slot = ai_alloc_mine_slot(sim);
+
+            if (slot >= 0) {
+                WarSimUnit *mine = &sim->units[slot];
+
+                memset(mine, 0, sizeof(*mine));
+                mine->px = (int32_t)best_x * 16;
+                mine->py = (int32_t)best_y * 16;
+                mine->tx = (int16_t)best_x;
+                mine->ty = (int16_t)best_y;
+                mine->dest_x = mine->tx;
+                mine->dest_y = mine->ty;
+                mine->prev_tile_x = mine->tx;
+                mine->prev_tile_y = mine->ty;
+                mine->type = WAR_SIM_GOLD_MINE_TYPE;
+                mine->owner = 4;
+                mine->hp = war_sim_unit_max_hp(WAR_SIM_GOLD_MINE_TYPE);
+                mine->gold = mine_gold;
+                mine->active = 1;
+                mine->under_construction = 0;
+                placed++;
+            }
+        }
+    }
+    return placed;
 }
 
 static int ai_find_depot(const WarSim *sim, uint8_t owner, uint8_t carry_kind,
@@ -340,10 +723,7 @@ static int ai_find_depot(const WarSim *sim, uint8_t owner, uint8_t carry_kind,
         if (!u->active || u->owner != owner || u->under_construction) {
             continue;
         }
-        if (u->type != WAR_SIM_TOWN_HALL_TYPE &&
-            u->type != WAR_SIM_TOWN_HALL_TYPE_ALT &&
-            u->type != WAR_SIM_DEPOT_TYPE_A &&
-            u->type != WAR_SIM_DEPOT_TYPE_B &&
+        if (!ai_is_hall_type(u->type) &&
             !(carry_kind == WAR_HARVEST_LUMBER &&
               (u->type == 0x2au || u->type == 0x2bu))) {
             continue;
@@ -357,63 +737,289 @@ static int ai_find_depot(const WarSim *sim, uint8_t owner, uint8_t carry_kind,
     return best;
 }
 
-static int ai_find_mine(const WarSim *sim, int x, int y)
+static void ai_bfs_from_point(const WarSim *sim, int sx, int sy,
+                              int16_t dist[WAR_MAP_SIZE][WAR_MAP_SIZE])
 {
-    int best = -1;
-    int best_d = 0x7fffffff;
+    unsigned char blk[WAR_MAP_SIZE][WAR_MAP_SIZE];
+    uint16_t qx[WAR_MAP_TILES];
+    uint16_t qy[WAR_MAP_TILES];
+    int head = 0;
+    int tail = 0;
+    int dx;
+    int dy;
     int i;
+    static const int dirs[8][2] = {
+        {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+        {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
+    };
 
+    memset(blk, 0, sizeof(blk));
+    for (dy = 0; dy < WAR_MAP_SIZE; dy++) {
+        for (dx = 0; dx < WAR_MAP_SIZE; dx++) {
+            dist[dy][dx] = -1;
+            if (sim->terrain_flags &&
+                (sim->terrain_flags[dy * WAR_MAP_SIZE + dx] & 0x03ccu) != 0) {
+                blk[dy][dx] = 1;
+            }
+        }
+    }
     for (i = 0; i < sim->count; i++) {
         const WarSimUnit *u = &sim->units[i];
-        int d;
+        int uw;
+        int uh;
+
+        if (!u->active || !war_sim_is_building(u)) {
+            continue;
+        }
+        war_sim_unit_footprint(u->type, &uw, &uh);
+        for (dy = 0; dy < uh; dy++) {
+            for (dx = 0; dx < uw; dx++) {
+                int ux = u->tx + dx;
+                int uy = u->ty + dy;
+
+                if (ux >= 0 && uy >= 0 && ux < WAR_MAP_SIZE &&
+                    uy < WAR_MAP_SIZE) {
+                    blk[uy][ux] = 1;
+                }
+            }
+        }
+    }
+    if (sx < 0 || sy < 0 || sx >= WAR_MAP_SIZE || sy >= WAR_MAP_SIZE) {
+        return;
+    }
+    blk[sy][sx] = 0;
+    dist[sy][sx] = 0;
+    qx[tail] = (uint16_t)sx;
+    qy[tail] = (uint16_t)sy;
+    tail++;
+    while (head < tail) {
+        int cx = (int)qx[head];
+        int cy = (int)qy[head];
+        int16_t nd = (int16_t)(dist[cy][cx] + 1);
+
+        head++;
+        for (i = 0; i < 8; i++) {
+            int nx = cx + dirs[i][0];
+            int ny = cy + dirs[i][1];
+            int diag = (dirs[i][0] != 0 && dirs[i][1] != 0);
+
+            if (nx < 0 || ny < 0 || nx >= WAR_MAP_SIZE || ny >= WAR_MAP_SIZE ||
+                blk[ny][nx] || dist[ny][nx] >= 0) {
+                continue;
+            }
+            if (diag && (blk[cy][nx] || blk[ny][cx])) {
+                continue;
+            }
+            dist[ny][nx] = nd;
+            qx[tail] = (uint16_t)nx;
+            qy[tail] = (uint16_t)ny;
+            tail++;
+        }
+    }
+}
+
+static int ai_find_reachable_mine(const WarSim *sim, uint8_t owner,
+                                  int fx, int fy, int max_home_dist,
+                                  uint8_t diff)
+{
+    int16_t dist[WAR_MAP_SIZE][WAR_MAP_SIZE];
+    int any_mine = 0;
+    int best = -1;
+    int best_score = 0x7fffffff;
+    int hx = (owner < 5 && sim->ai_home_x[owner] >= 0) ? sim->ai_home_x[owner] : fx;
+    int hy = (owner < 5 && sim->ai_home_y[owner] >= 0) ? sim->ai_home_y[owner] : fy;
+    int i;
+
+    if (!sim) {
+        return -1;
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *u = &sim->units[i];
+
+        if (u->active && u->type == WAR_SIM_GOLD_MINE_TYPE && u->gold > 0) {
+            any_mine = 1;
+            break;
+        }
+    }
+    if (!any_mine) {
+        return -1;
+    }
+    ai_bfs_from_point(sim, fx, fy, dist);
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *u = &sim->units[i];
+        int ex;
+        int ey;
+        int path_d = -1;
+        int d_home;
+        int score;
+        int j;
 
         if (!u->active || u->type != WAR_SIM_GOLD_MINE_TYPE || u->gold == 0) {
             continue;
         }
-        d = chebyshev_dist(x, y, u->tx + 1, u->ty + 2);
-        if (d < best_d) {
-            best_d = d;
+        d_home = chebyshev_dist(hx, hy, u->tx + 1, u->ty + 2);
+        if (max_home_dist > 0 && d_home > max_home_dist) {
+            continue;
+        }
+        ex = u->tx + 1;
+        ey = u->ty + 3;
+        if (ex >= 0 && ey >= 0 && ex < WAR_MAP_SIZE && ey < WAR_MAP_SIZE &&
+            dist[ey][ex] >= 0) {
+            path_d = (int)dist[ey][ex];
+        } else {
+            int dy;
+            int dx;
+
+            for (dy = -1; dy <= 3; dy++) {
+                for (dx = -1; dx <= 3; dx++) {
+                    int nx = u->tx + dx;
+                    int ny = u->ty + dy;
+
+                    if (nx >= 0 && ny >= 0 && nx < WAR_MAP_SIZE &&
+                        ny < WAR_MAP_SIZE && dist[ny][nx] >= 0 &&
+                        (path_d < 0 || (int)dist[ny][nx] < path_d)) {
+                        path_d = (int)dist[ny][nx];
+                    }
+                }
+            }
+        }
+        if (path_d < 0) {
+            continue;
+        }
+        score = path_d * 4 + d_home * 2;
+        if (diff == WAR_AI_HARD && u->gold < 1000u) {
+            score += 24;
+        }
+        for (j = 0; j < sim->count; j++) {
+            const WarSimUnit *other = &sim->units[j];
+
+            if (!other->active || other->owner >= 4 ||
+                war_sim_are_allies(sim, owner, other->owner) ||
+                !ai_is_hall_type(other->type)) {
+                continue;
+            }
+            if (chebyshev_dist(other->tx + 1, other->ty + 1,
+                               u->tx + 1, u->ty + 1) <= 7) {
+                score += 40;
+                break;
+            }
+        }
+        if (score < best_score) {
+            best_score = score;
             best = i;
         }
     }
     return best;
 }
 
-static int ai_find_tree(const WarSim *sim, int cx, int cy, int *ox, int *oy)
+static int ai_hard_gold_target(const WarSim *sim, uint8_t owner, int mine)
 {
-    int radius;
+    int opt = 0;
 
-    if (!sim->terrain && !sim->terrain_flags) {
+    if (!sim || mine < 0) {
         return 0;
     }
-    for (radius = 1; radius <= 12; radius++) {
+    if (!war_sim_mine_worker_stats(sim, mine, owner, NULL, &opt) || opt <= 0) {
+        return 5;
+    }
+    if (opt < 1) {
+        opt = 1;
+    } else if (opt > 10) {
+        opt = 10;
+    }
+    return opt;
+}
+
+static int ai_is_tree_tile(const WarSim *sim, int x, int y)
+{
+    if (!sim || x < 0 || y < 0 || x >= WAR_MAP_SIZE || y >= WAR_MAP_SIZE) {
+        return 0;
+    }
+    return (sim->terrain && war_terrain_is_tree(sim->terrain, x, y)) ||
+           (sim->terrain_flags &&
+            (sim->terrain_flags[y * WAR_MAP_SIZE + x] & 0x0080u) != 0);
+}
+
+static int ai_find_tree_near_base(const WarSim *sim, uint8_t owner,
+                                  int wx, int wy, int *ox, int *oy)
+{
+    static const int dirs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    int depot_idx;
+    int cx = wx;
+    int cy = wy;
+    int best_score = 0x7fffffff;
+    int best_x = -1;
+    int best_y = -1;
+    int radius;
+
+    if (!sim || (!sim->terrain && !sim->terrain_flags)) {
+        return 0;
+    }
+    depot_idx = ai_find_depot(sim, owner, WAR_HARVEST_LUMBER, wx, wy);
+    if (depot_idx >= 0) {
+        cx = sim->units[depot_idx].tx + 1;
+        cy = sim->units[depot_idx].ty + 1;
+    } else if (owner < 5 && sim->ai_home_x[owner] >= 0) {
+        cx = sim->ai_home_x[owner];
+        cy = sim->ai_home_y[owner];
+    }
+    for (radius = 1; radius <= 24; radius++) {
         int dy;
         int dx;
 
         for (dy = -radius; dy <= radius; dy++) {
             for (dx = -radius; dx <= radius; dx++) {
+                int adx = dx < 0 ? -dx : dx;
+                int ady = dy < 0 ? -dy : dy;
                 int x = cx + dx;
                 int y = cy + dy;
+                int edge_open = 0;
+                int n;
+                int score;
 
-                if (x < 0 || y < 0 || x >= WAR_MAP_SIZE || y >= WAR_MAP_SIZE) {
+                if ((adx != radius && ady != radius) ||
+                    !ai_is_tree_tile(sim, x, y)) {
                     continue;
                 }
-                if ((sim->terrain && war_terrain_is_tree(sim->terrain, x, y)) ||
-                    (sim->terrain_flags &&
-                     (sim->terrain_flags[y * WAR_MAP_SIZE + x] & 0x0080u) !=
-                         0)) {
-                    *ox = x;
-                    *oy = y;
-                    return 1;
+                for (n = 0; n < 4; n++) {
+                    int nx = x + dirs[n][0];
+                    int ny = y + dirs[n][1];
+
+                    if (nx >= 0 && ny >= 0 && nx < WAR_MAP_SIZE &&
+                        ny < WAR_MAP_SIZE && !ai_is_tree_tile(sim, nx, ny) &&
+                        (!sim->terrain_flags ||
+                         (sim->terrain_flags[ny * WAR_MAP_SIZE + nx] &
+                          0x03ccu) == 0)) {
+                        edge_open = 1;
+                        break;
+                    }
+                }
+                if (!edge_open) {
+                    continue;
+                }
+                score = radius * 4 + chebyshev_dist(wx, wy, x, y);
+                if (score < best_score) {
+                    best_score = score;
+                    best_x = x;
+                    best_y = y;
                 }
             }
         }
+        if (best_x >= 0 && radius >= 4) {
+            break;
+        }
+    }
+    if (best_x >= 0) {
+        *ox = best_x;
+        *oy = best_y;
+        return 1;
     }
     return 0;
 }
 
-static void ai_worker_step(WarSim *sim, WarSimUnit *u)
+static void ai_worker_step(WarSim *sim, WarSimUnit *u, int cached_mine)
 {
+    uint8_t udiff = war_sim_ai_difficulty(sim, u->owner);
     int depot;
     int mine;
     int i;
@@ -433,13 +1039,30 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u)
     for (i = 0; i < sim->count; i++) {
         const WarSimUnit *b = &sim->units[i];
         uint16_t max_hp;
+        int already_repaired = 0;
+        int j;
 
         if (!b->active || b->owner != u->owner || !war_sim_is_building(b) ||
             b->type == WAR_SIM_GOLD_MINE_TYPE) {
             continue;
         }
         max_hp = war_sim_unit_max_hp(b->type);
-        if (b->under_construction || (b->hp < max_hp && sim->lumber[u->owner] > 0)) {
+        if (!b->under_construction &&
+            !(b->hp < (udiff == WAR_AI_EASY ? (max_hp * 3u) / 4u : max_hp) &&
+              sim->lumber[u->owner] > 0)) {
+            continue;
+        }
+        for (j = 0; j < sim->count; j++) {
+            const WarSimUnit *other = &sim->units[j];
+
+            if (other != u && other->active && other->owner == u->owner &&
+                ai_is_worker(other) && other->order == WAR_ORDER_REPAIR &&
+                other->target_ref == (uint16_t)(i + 1)) {
+                already_repaired = 1;
+                break;
+            }
+        }
+        if (!already_repaired) {
             u->order = WAR_ORDER_REPAIR;
             u->dest_x = b->tx;
             u->dest_y = b->ty;
@@ -447,35 +1070,194 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u)
             return;
         }
     }
-    uint8_t udiff = war_sim_ai_difficulty(sim, u->owner);
 
-    if ((udiff == WAR_AI_MEDIUM || udiff == WAR_AI_HARD) &&
-        sim->lumber[u->owner] < 350 && (u->tx + (int)sim->tick) % 3 == 0) {
-        int tx = 0;
-        int ty = 0;
+    if (udiff == WAR_AI_CLASSIC) {
+        int max_dist = sim->lan_mode ? 0 : 12;
 
-        if (ai_find_tree(sim, u->tx, u->ty, &tx, &ty)) {
-            u->order = WAR_ORDER_HARVEST;
-            u->dest_x = (int16_t)tx;
-            u->dest_y = (int16_t)ty;
-            u->target_ref = 0;
-            u->harvest_flags = WAR_HARVEST_LUMBER;
-            u->harvest_x = (int16_t)tx;
-            u->harvest_y = (int16_t)ty;
-            u->work_ticks = WAR_SIM_CHOP_TICKS;
+        if (ai_find_depot(sim, u->owner, WAR_HARVEST_GOLD, u->tx, u->ty) < 0) {
             return;
         }
+        mine = ai_find_reachable_mine(sim, u->owner, u->tx, u->ty, max_dist,
+                                      udiff);
+        if (mine >= 0) {
+            u->order = WAR_ORDER_HARVEST;
+            u->dest_x = (int16_t)(sim->units[mine].tx + 1);
+            u->dest_y = (int16_t)(sim->units[mine].ty + 2);
+            u->target_ref = (uint16_t)(mine + 1);
+            u->harvest_flags = WAR_HARVEST_GOLD;
+            u->harvest_x = u->dest_x;
+            u->harvest_y = u->dest_y;
+            u->work_ticks = WAR_SIM_HARVEST_TICKS;
+        }
+        return;
     }
-    mine = ai_find_mine(sim, u->tx, u->ty);
-    if (mine >= 0) {
-        u->order = WAR_ORDER_HARVEST;
-        u->dest_x = (int16_t)(sim->units[mine].tx + 1);
-        u->dest_y = (int16_t)(sim->units[mine].ty + 2);
-        u->target_ref = (uint16_t)(mine + 1);
-        u->harvest_flags = WAR_HARVEST_GOLD;
-        u->harvest_x = u->dest_x;
-        u->harvest_y = u->dest_y;
-        u->work_ticks = WAR_SIM_HARVEST_TICKS;
+
+    if (udiff == WAR_AI_EASY && (sim->tick % 32u) != 0) {
+        return;
+    }
+
+    {
+        int has_gold_depot =
+            ai_find_depot(sim, u->owner, WAR_HARVEST_GOLD, u->tx, u->ty) >= 0;
+        int has_lumber_depot =
+            ai_find_depot(sim, u->owner, WAR_HARVEST_LUMBER, u->tx, u->ty) >= 0;
+        int total_workers = 0;
+        int gold_workers = 0;
+        int lumber_workers = 0;
+        int target_lumber = 0;
+        int assigned_gold = 0;
+        int optimal_gold = 0;
+        int tree_x = 0;
+        int tree_y = 0;
+        int has_tree = 0;
+        uint32_t cur_gold = war_sim_player_gold(sim, u->owner);
+        uint32_t cur_lumber = sim->lumber[u->owner];
+
+        for (i = 0; i < sim->count; i++) {
+            const WarSimUnit *w = &sim->units[i];
+
+            if (!w->active || w->owner != u->owner || !ai_is_worker(w)) {
+                continue;
+            }
+            total_workers++;
+            if (w->order == WAR_ORDER_HARVEST || w->order == WAR_ORDER_RETURN) {
+                if ((w->harvest_flags & WAR_HARVEST_LUMBER) != 0 ||
+                    w->carry_kind == WAR_HARVEST_LUMBER) {
+                    lumber_workers++;
+                } else if ((w->harvest_flags & WAR_HARVEST_GOLD) != 0 ||
+                           w->carry_kind == WAR_HARVEST_GOLD) {
+                    gold_workers++;
+                }
+            }
+        }
+        mine = has_gold_depot
+                   ? (cached_mine >= -1
+                          ? cached_mine
+                          : ai_find_reachable_mine(sim, u->owner, u->tx, u->ty,
+                                                   0, udiff))
+                   : -1;
+        if (has_lumber_depot) {
+            has_tree = ai_find_tree_near_base(sim, u->owner, u->tx, u->ty,
+                                              &tree_x, &tree_y);
+        }
+        /* Always ensure at least 1 worker is mining gold before chopping wood */
+        if (mine >= 0 && has_gold_depot && gold_workers == 0) {
+            u->order = WAR_ORDER_HARVEST;
+            u->dest_x = (int16_t)(sim->units[mine].tx + 1);
+            u->dest_y = (int16_t)(sim->units[mine].ty + 2);
+            u->target_ref = (uint16_t)(mine + 1);
+            u->harvest_flags = WAR_HARVEST_GOLD;
+            u->harvest_x = u->dest_x;
+            u->harvest_y = u->dest_y;
+            u->work_ticks = WAR_SIM_HARVEST_TICKS;
+            return;
+        }
+        if (udiff == WAR_AI_EASY) {
+            target_lumber = (total_workers >= 2) ? 1 : 0;
+            if (has_tree && has_lumber_depot &&
+                (lumber_workers < target_lumber || mine < 0)) {
+                u->order = WAR_ORDER_HARVEST;
+                u->dest_x = (int16_t)tree_x;
+                u->dest_y = (int16_t)tree_y;
+                u->target_ref = 0;
+                u->harvest_flags = WAR_HARVEST_LUMBER;
+                u->harvest_x = (int16_t)tree_x;
+                u->harvest_y = (int16_t)tree_y;
+                u->work_ticks = WAR_SIM_CHOP_TICKS;
+                return;
+            }
+        } else if (udiff == WAR_AI_MEDIUM) {
+            if (total_workers <= 2) {
+                target_lumber = (cur_lumber < 500 && total_workers >= 2) ? 1 : 0;
+            } else {
+                target_lumber = (cur_lumber < 250 && cur_gold >= 400) ? 3 : 2;
+            }
+            if (has_tree && has_lumber_depot &&
+                (lumber_workers < target_lumber || mine < 0)) {
+                u->order = WAR_ORDER_HARVEST;
+                u->dest_x = (int16_t)tree_x;
+                u->dest_y = (int16_t)tree_y;
+                u->target_ref = 0;
+                u->harvest_flags = WAR_HARVEST_LUMBER;
+                u->harvest_x = (int16_t)tree_x;
+                u->harvest_y = (int16_t)tree_y;
+                u->work_ticks = WAR_SIM_CHOP_TICKS;
+                return;
+            }
+        } else {
+            /* HARD: saturate mine to exact optimal worker count from war_sim_mine_worker_stats() */
+            int gold_target = 0;
+
+            if (mine >= 0) {
+                war_sim_mine_worker_stats(sim, mine, u->owner, &assigned_gold,
+                                          NULL);
+                gold_target = ai_hard_gold_target(sim, u->owner, mine);
+                optimal_gold = gold_target;
+            }
+            if (total_workers <= 2) {
+                target_lumber = (cur_lumber < 500 && cur_gold >= 400 &&
+                                 total_workers == 2)
+                                    ? 1
+                                    : 0;
+            } else if (total_workers <= 4) {
+                target_lumber = (cur_gold < 400) ? 1 : 2;
+            } else {
+                target_lumber = (total_workers > gold_target)
+                                    ? (total_workers - gold_target)
+                                    : 1;
+                if (cur_lumber < 250 && cur_gold >= 800 && target_lumber < 3) {
+                    target_lumber++;
+                }
+            }
+            if (mine >= 0 && has_gold_depot && assigned_gold < optimal_gold &&
+                (lumber_workers >= 1 || total_workers <= 2 ||
+                 cur_gold < 400 || !has_tree)) {
+                u->order = WAR_ORDER_HARVEST;
+                u->dest_x = (int16_t)(sim->units[mine].tx + 1);
+                u->dest_y = (int16_t)(sim->units[mine].ty + 2);
+                u->target_ref = (uint16_t)(mine + 1);
+                u->harvest_flags = WAR_HARVEST_GOLD;
+                u->harvest_x = u->dest_x;
+                u->harvest_y = u->dest_y;
+                u->work_ticks = WAR_SIM_HARVEST_TICKS;
+                return;
+            }
+            if (has_tree && has_lumber_depot &&
+                (lumber_workers < target_lumber || mine < 0 ||
+                 assigned_gold >= optimal_gold)) {
+                u->order = WAR_ORDER_HARVEST;
+                u->dest_x = (int16_t)tree_x;
+                u->dest_y = (int16_t)tree_y;
+                u->target_ref = 0;
+                u->harvest_flags = WAR_HARVEST_LUMBER;
+                u->harvest_x = (int16_t)tree_x;
+                u->harvest_y = (int16_t)tree_y;
+                u->work_ticks = WAR_SIM_CHOP_TICKS;
+                return;
+            }
+        }
+        if (mine >= 0 && has_gold_depot &&
+            (udiff != WAR_AI_HARD || assigned_gold < optimal_gold)) {
+            u->order = WAR_ORDER_HARVEST;
+            u->dest_x = (int16_t)(sim->units[mine].tx + 1);
+            u->dest_y = (int16_t)(sim->units[mine].ty + 2);
+            u->target_ref = (uint16_t)(mine + 1);
+            u->harvest_flags = WAR_HARVEST_GOLD;
+            u->harvest_x = u->dest_x;
+            u->harvest_y = u->dest_y;
+            u->work_ticks = WAR_SIM_HARVEST_TICKS;
+            return;
+        }
+        if (has_tree && has_lumber_depot) {
+            u->order = WAR_ORDER_HARVEST;
+            u->dest_x = (int16_t)tree_x;
+            u->dest_y = (int16_t)tree_y;
+            u->target_ref = 0;
+            u->harvest_flags = WAR_HARVEST_LUMBER;
+            u->harvest_x = (int16_t)tree_x;
+            u->harvest_y = (int16_t)tree_y;
+            u->work_ticks = WAR_SIM_CHOP_TICKS;
+        }
     }
 }
 
@@ -644,38 +1426,77 @@ static void ai_combat_step(WarSim *sim, WarSimUnit *u, int stationary_guard)
     }
 }
 
-static int ai_try_build(WarSim *sim, uint8_t owner, uint8_t btype)
+static int ai_blocks_mine_entrance(const WarSim *sim, uint8_t btype,
+                                   int x, int y)
 {
-    int hx = sim->ai_home_x[owner];
-    int hy = sim->ai_home_y[owner];
+    int w;
+    int h;
+    int i;
+
+    if (!sim) {
+        return 0;
+    }
+    war_sim_unit_footprint(btype, &w, &h);
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *m = &sim->units[i];
+        int ex;
+        int ey;
+
+        if (!m->active || m->type != WAR_SIM_GOLD_MINE_TYPE) {
+            continue;
+        }
+        ex = m->tx + 1;
+        ey = m->ty + 3;
+        if (ex >= x && ex < x + w &&
+            ((ey >= y && ey < y + h) || (ey + 1 >= y && ey + 1 < y + h))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int ai_try_build_near(WarSim *sim, uint8_t owner, uint8_t btype,
+                             int ax, int ay, int min_r, int max_r)
+{
     WarSimUnit *worker = NULL;
     int r;
     int i;
 
-    if (hx < 0 || hy < 0 || !war_sim_can_build_type(sim, owner, btype)) {
+    if (ax < 0 || ay < 0 || !war_sim_can_build_type(sim, owner, btype)) {
         return 0;
     }
     for (i = 0; i < sim->count; i++) {
         WarSimUnit *u = &sim->units[i];
 
         if (u->active && u->owner == owner && ai_is_worker(u) &&
-            u->order != WAR_ORDER_REPAIR && u->carry == 0) {
-            worker = u;
-            break;
+            u->order != WAR_ORDER_REPAIR) {
+            if (u->carry == 0) {
+                worker = u;
+                break;
+            }
+            if (!worker) {
+                worker = u;
+            }
         }
     }
     if (!worker) {
         return 0;
     }
-    for (r = 3; r <= 10; r++) {
+    for (r = min_r; r <= max_r; r++) {
         int dy;
         int dx;
 
-        for (dy = -r; dy <= r; dy += 2) {
-            for (dx = -r; dx <= r; dx += 2) {
-                int x = hx + dx;
-                int y = hy + dy;
+        for (dy = -r; dy <= r; dy++) {
+            for (dx = -r; dx <= r; dx++) {
+                int adx = dx < 0 ? -dx : dx;
+                int ady = dy < 0 ? -dy : dy;
+                int x = ax + dx;
+                int y = ay + dy;
 
+                if ((adx != r && ady != r) ||
+                    ai_blocks_mine_entrance(sim, btype, x, y)) {
+                    continue;
+                }
                 if (war_sim_can_place_building_for(sim, btype, x, y, worker)) {
                     if (war_sim_unit_build(sim, worker, btype, (int16_t)x,
                                            (int16_t)y)) {
@@ -688,18 +1509,32 @@ static int ai_try_build(WarSim *sim, uint8_t owner, uint8_t btype)
     return 0;
 }
 
+static int ai_try_build(WarSim *sim, uint8_t owner, uint8_t btype)
+{
+    return ai_try_build_near(sim, owner, btype, sim->ai_home_x[owner],
+                             sim->ai_home_y[owner], 3, 10);
+}
+
 static void ai_macro_owner(WarSim *sim, uint8_t owner)
 {
     uint8_t odiff = war_sim_ai_difficulty(sim, owner);
     int workers = 0;
     int combat = 0;
     int casters = 0;
+    int has_town_hall = 0;
     int has_barracks = 0;
+    int has_lumber_mill = 0;
+    int lumber_mill_count = 0;
+    int has_farm_building = 0;
+    int has_mill_building = 0;
+    int has_hall_building = 0;
     int is_orc = 0;
     int food;
     int used;
     int worker_cap = difficulty_worker_cap(odiff);
     int army_cap = difficulty_army_cap(odiff);
+    int allow_worker_train;
+    int reserve_for_worker = 0;
     int i;
 
     for (i = 0; i < sim->count; i++) {
@@ -719,13 +1554,95 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
         } else if (!war_sim_is_building(u) && u->type < 0x20) {
             combat++;
         }
-        if (u->type == 0x22 || u->type == 0x23) {
+        if (ai_is_hall_type(u->type)) {
+            if (u->under_construction) {
+                has_hall_building = 1;
+            } else {
+                has_town_hall = 1;
+            }
+        } else if (u->type == 0x20 || u->type == 0x21) {
+            if (u->under_construction) {
+                has_farm_building = 1;
+            }
+        } else if (u->type == 0x22 || u->type == 0x23) {
             has_barracks = 1;
+        } else if (u->type == 0x2a || u->type == 0x2b) {
+            if (u->under_construction) {
+                has_mill_building = 1;
+            } else {
+                has_lumber_mill = 1;
+            }
+            lumber_mill_count++;
         }
     }
+
     food = war_sim_player_food(sim, owner);
     used = war_sim_player_used_food(sim, owner);
-    if (used >= food && odiff != WAR_AI_EASY) {
+
+    if (odiff == WAR_AI_HARD && sim->ai_home_x[owner] >= 0) {
+        int active_mine = ai_find_reachable_mine(
+            sim, owner, sim->ai_home_x[owner], sim->ai_home_y[owner], 0, odiff);
+
+        if (active_mine >= 0) {
+            int opt_gold = ai_hard_gold_target(sim, owner, active_mine);
+            int desired_lumber = (opt_gold >= 7) ? 2 : 3;
+            int dyn_cap = opt_gold + desired_lumber;
+
+            if (dyn_cap < 7) {
+                dyn_cap = 7;
+            } else if (dyn_cap > 12) {
+                dyn_cap = 12;
+            }
+            worker_cap = dyn_cap;
+        }
+    }
+
+    /* Classic stays faithful to 1994 maps with 0 starting workers;
+       Easy/Normal/Hard actively build & maintain worker economy. */
+    allow_worker_train = (odiff != WAR_AI_CLASSIC || workers > 0) &&
+                         workers < worker_cap;
+    if (allow_worker_train && has_town_hall) {
+        for (i = 0; i < sim->count && workers < worker_cap; i++) {
+            WarSimUnit *b = &sim->units[i];
+
+            if (!b->active || b->owner != owner || b->under_construction ||
+                b->train_queued || b->research_queued ||
+                !ai_is_hall_type(b->type)) {
+                continue;
+            }
+            if (war_sim_unit_train(sim, b, is_orc ? 3u : 2u)) {
+                workers++;
+                used++;
+            }
+        }
+    }
+    if (odiff != WAR_AI_CLASSIC &&
+        ((workers < worker_cap && used < food &&
+          war_sim_player_gold(sim, owner) < 800u) ||
+         (used + 2 >= food && !has_farm_building &&
+          (workers < worker_cap || combat < army_cap) &&
+          war_sim_player_gold(sim, owner) < 900u))) {
+        reserve_for_worker = 1;
+    }
+
+    if (odiff == WAR_AI_HARD && !has_town_hall && !has_hall_building &&
+        workers > 0) {
+        int mine = ai_find_reachable_mine(sim, owner, sim->ai_home_x[owner],
+                                          sim->ai_home_y[owner], 0, odiff);
+        int ax = mine >= 0 ? sim->units[mine].tx + 1 : sim->ai_home_x[owner];
+        int ay = mine >= 0 ? sim->units[mine].ty + 4 : sim->ai_home_y[owner];
+
+        if (ai_try_build_near(sim, owner, is_orc ? 0x29u : 0x28u,
+                              ax, ay, 3, 9)) {
+            return;
+        }
+    }
+
+    if ((used >= food ||
+         (odiff >= WAR_AI_MEDIUM && used + 2 >= food &&
+          (workers < worker_cap || combat < army_cap))) &&
+        !has_farm_building &&
+        (odiff != WAR_AI_EASY || workers < worker_cap)) {
         if (ai_try_build(sim, owner, is_orc ? 0x21u : 0x20u)) {
             return;
         }
@@ -735,21 +1652,48 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
             return;
         }
     }
+    if (odiff == WAR_AI_HARD && workers >= 4 && !has_mill_building &&
+        lumber_mill_count < 3 && !reserve_for_worker &&
+        war_sim_player_gold(sim, owner) >= 800u && sim->lumber[owner] >= 450u) {
+        int tx = 0;
+        int ty = 0;
+        int hx = sim->ai_home_x[owner];
+        int hy = sim->ai_home_y[owner];
+
+        if (ai_find_tree_near_base(sim, owner, hx, hy, &tx, &ty)) {
+            int dep_idx = ai_find_depot(sim, owner, WAR_HARVEST_LUMBER, tx, ty);
+            int dep_dist = 999;
+
+            if (dep_idx >= 0) {
+                dep_dist = chebyshev_dist(tx, ty, sim->units[dep_idx].tx + 1,
+                                          sim->units[dep_idx].ty + 1);
+            }
+            if (!has_lumber_mill || dep_dist >= 9) {
+                if (ai_try_build_near(sim, owner, is_orc ? 0x2bu : 0x2au,
+                                      tx, ty, 2, 6)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    if (reserve_for_worker) {
+        return;
+    }
+
     for (i = 0; i < sim->count; i++) {
         WarSimUnit *b = &sim->units[i];
+        int allow_research = (odiff < WAR_AI_MEDIUM || workers >= 3);
 
         if (!b->active || b->owner != owner || !war_sim_is_building(b) ||
             b->under_construction || b->train_queued || b->research_queued) {
             continue;
         }
-        if ((b->type == WAR_SIM_TOWN_HALL_TYPE ||
-             b->type == WAR_SIM_TOWN_HALL_TYPE_ALT ||
-             b->type == WAR_SIM_DEPOT_TYPE_A ||
-             b->type == WAR_SIM_DEPOT_TYPE_B) &&
-            workers < worker_cap) {
-            war_sim_unit_train(sim, b, is_orc ? 3u : 2u);
-        } else if ((b->type == 0x22 || b->type == 0x23) &&
-                   combat < army_cap) {
+        if (odiff != WAR_AI_CLASSIC && workers < worker_cap &&
+            war_sim_player_gold(sim, owner) < 900u) {
+            break;
+        }
+        if ((b->type == 0x22 || b->type == 0x23) && combat < army_cap) {
             uint8_t pick = is_orc ? 1u : 0u;
             int roll = (int)(war_sim_random(sim, 0) % 4);
 
@@ -767,10 +1711,12 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
         } else if (b->type == 0x24 || b->type == 0x25) {
             uint8_t row;
 
-            for (row = 6; row <= 8; row++) {
-                if (sim->upgrades[owner][row] == 0 &&
-                    war_sim_unit_research(sim, b, row)) {
-                    break;
+            if (allow_research) {
+                for (row = 6; row <= 8; row++) {
+                    if (sim->upgrades[owner][row] == 0 &&
+                        war_sim_unit_research(sim, b, row)) {
+                        break;
+                    }
                 }
             }
             if (!b->research_queued && casters < 2 && combat < army_cap) {
@@ -779,22 +1725,24 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
         } else if (b->type == 0x26 || b->type == 0x27) {
             uint8_t row;
 
-            for (row = 3; row <= 5; row++) {
-                if (sim->upgrades[owner][row] == 0 &&
-                    war_sim_unit_research(sim, b, row)) {
-                    break;
+            if (allow_research) {
+                for (row = 3; row <= 5; row++) {
+                    if (sim->upgrades[owner][row] == 0 &&
+                        war_sim_unit_research(sim, b, row)) {
+                        break;
+                    }
                 }
             }
             if (!b->research_queued && casters < 2 && combat < army_cap) {
                 war_sim_unit_train(sim, b, b->type == 0x27 ? 0x0bu : 0x0au);
             }
         } else if ((b->type == 0x2a || b->type == 0x2b) &&
-                   odiff >= WAR_AI_MEDIUM) {
+                   odiff >= WAR_AI_MEDIUM && allow_research) {
             if (sim->upgrades[owner][0] < 2) {
                 war_sim_unit_research(sim, b, 0);
             }
         } else if ((b->type == 0x2e || b->type == 0x2f) &&
-                   odiff >= WAR_AI_MEDIUM) {
+                   odiff >= WAR_AI_MEDIUM && allow_research) {
             if (sim->upgrades[owner][1] < 2) {
                 war_sim_unit_research(sim, b, 1);
             } else if (sim->upgrades[owner][9] < 2) {
@@ -871,6 +1819,8 @@ void war_ai_tick(WarSim *sim)
         ai_choose_attack_point(sim);
     }
     if ((sim->tick % 16u) == 0) {
+        int cached_mine[4] = {-2, -2, -2, -2};
+
         for (i = 0; i < sim->count; i++) {
             WarSimUnit *u = &sim->units[i];
             int stationary;
@@ -881,7 +1831,16 @@ void war_ai_tick(WarSim *sim)
             }
             stationary = !owner_active_ai[u->owner];
             if (ai_is_worker(u)) {
-                ai_worker_step(sim, u);
+                if (u->order == WAR_ORDER_IDLE) {
+                    if (cached_mine[u->owner] == -2) {
+                        uint8_t udiff = war_sim_ai_difficulty(sim, u->owner);
+
+                        cached_mine[u->owner] =
+                            ai_find_reachable_mine(sim, u->owner, u->tx, u->ty,
+                                                   0, udiff);
+                    }
+                    ai_worker_step(sim, u, cached_mine[u->owner]);
+                }
             } else if (war_sim_is_caster(u->type)) {
                 if (!ai_spellcaster_step(sim, u)) {
                     ai_combat_step(sim, u, stationary);

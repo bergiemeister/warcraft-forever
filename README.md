@@ -1,8 +1,16 @@
-# Warcraft Orc & Humans Forever (v0.3.3)
+# Warcraft Orc & Humans Forever (v0.4)
 
 Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1.22h) with Online & LAN 2-player Campaign Co-op, Online & LAN Skirmish, a lightweight Docker/C11 UDP Relay Server (`Server/`), synchronized UDP Save/Load, Vulkan presentation (`OFF` / `INTEGER` / `SHARP`), optional 16:9 ingame widescreen & 2x zoom (`GRAPHICS: NEW`), and optional modern RTS gameplay enhancements (`GAMEPLAY: NEW`).
 
 **No copyrighted game assets are included in this repository.** You must supply `DATA\` and `DRIVERS\` from your own legal copy of *Warcraft: Orcs & Humans* (DOS CD v1.22h, with patched `DATA.WAR` for the 5-button Multiplayer main menu).
+
+## Features in v0.4
+
+- **AI Economy, Pathfinding, Formations & Gameplay Polish (`v0.4`):**
+  - **Difficulty-Aware AI Gold Mines & Fair Economy (`CLASSIC` / `EASY` / `NORMAL` / `HARD`):** `CLASSIC` preserves 1994 script resources & behavior; `EASY`/`NORMAL`/`HARD` check reachable mines via 8-way BFS, deterministically place missing mines (`18k`/`30k`/`45k`), and operate without cheat resources (Hard AI saturates mines to `optimal`, replaces lost workers immediately, builds Lumber Mills near distant forests, and switches to explored mines upon depletion).
+  - **Automatic Faster Town Hall Drop-Off & Queue-Free Mine Optimal:** Newly built Town Halls automatically become the resource drop-off point when faster by road-aware travel time (`find_depot_for()` + `on_depot_completed()`), updating `war_sim_mine_worker_stats()` (`(round_trip_ticks + 24) / (WAR_SIM_HARVEST_TICKS + 11)`). Workers queue strictly by distance & wait time without cutting or zero-wait gold, and keep a `+4 px` right-hand lane both on roads (`+15%` speed, `prefer_roads = 2`) and while harvesting/returning.
+  - **Large-Army Collision & Yielding (`depth <= 5`):** Allied standing/stop/guard units ripple-yield outward simultaneously (`yield_step_blocked_at()`), while moving units & workers squeeze forward through allies (`allied_only_blocked_at()`) instead of ping-ponging or trapping center units.
+  - **Formations, Caster Sight & Build Rules:** Improved `LINE`/`SPREAD`/`BOX` formations (`BOX` places all ranged/casters inside the center core shielded by melee), caster sight >= full attack range including diagonals (`Conjurer`/`Warlock` `11x11`, `Cleric`/`Necrolyte`/`Daemon` `9x9`), bridge placement block (`0x0010` / `0x03dc`) for roads/walls/buildings, 14-tile wall radius + radius-2 wall sight (`WALL` chunk), Town Hall in `Build Advanced` (swapped with Tower slots 3/4), last Town Hall demolish guard, ingame difficulty lock, `F1` help removal, 1-press `ESC` cutscene skip, Co-op group locks (`CGRP` + `Shift+1..4`), Food HUD warning colors, `56x38` formation button, and separate `key_scroll_speed` (`Shift+Arrows` 2x).
 
 ## Features in v0.3.3
 

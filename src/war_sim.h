@@ -29,6 +29,7 @@
 #define WAR_ORDER_DEMOLISH 19
 #define WAR_ORDER_COOP_ROLES 20
 #define WAR_ORDER_FORMATION 21
+#define WAR_ORDER_COOP_GROUP 22
 #define WAR_ORDER_QUEUE_FLAG 0x80u
 
 #define WAR_FORMATION_LINE 0
@@ -236,6 +237,8 @@ typedef struct {
     uint8_t path_ttl;
     uint8_t yield_active;
     uint8_t yield_ticks;
+    uint8_t group_speed_q10;
+    uint8_t coop_group_owner;
     int32_t yield_home_px;
     int32_t yield_home_py;
     int32_t yield_wait_px;
@@ -301,6 +304,7 @@ typedef struct {
     int tick_mobile_idx[WAR_SIM_MAX_UNITS];
     uint8_t tick_penalty[WAR_MAP_SIZE][WAR_MAP_SIZE];
     uint8_t explored[WAR_MAP_TILES];
+    uint8_t wall_owner[WAR_MAP_TILES];
 } WarSim;
 
 int war_sim_is_building(const WarSimUnit *unit);
@@ -355,9 +359,13 @@ int war_sim_can_place_building_for(const WarSim *sim, uint8_t type, int x,
 int war_sim_can_place_building_for_set(const WarSim *sim, uint8_t type, int x,
                                        int y, const uint16_t *ignore_indices,
                                        int ignore_count);
+#define WAR_WALL_TOWN_HALL_RADIUS 14
+
 int war_sim_can_place_road(const WarSim *sim, int x, int y);
+int war_sim_can_place_wall(const WarSim *sim, uint8_t owner, int x, int y);
 int war_sim_can_place_building_displacing(const WarSim *sim, uint8_t type,
                                           uint8_t owner, int x, int y);
+int war_sim_can_demolish_unit(const WarSim *sim, const WarSimUnit *unit);
 int war_sim_coop_unit_role(const WarSimUnit *unit);
 int war_sim_coop_seat_can_control(const WarSim *sim, uint8_t seat,
                                   const WarSimUnit *unit);

@@ -31,6 +31,8 @@
 #define WAR_SAVE_PLGL_TAG 0x504c474cu
 #define WAR_SAVE_ROLE_TAG 0x524f4c45u
 #define WAR_SAVE_FORM_TAG 0x464f524du
+#define WAR_SAVE_WALL_TAG 0x57414c4cu
+#define WAR_SAVE_CGRP_TAG 0x43475250u
 
 static const unsigned char save_magic[8] = {
     'W', 'A', 'R', 'N', 'A', 'T', 'S', '2'
@@ -377,6 +379,37 @@ size_t war_save_serialize(const WarSession *session, unsigned char *buf,
             }
         }
     }
+    {
+        int any_wall = 0;
+
+        for (i = 0; i < WAR_MAP_TILES; i++) {
+            if (session->sim.wall_owner[i] != 0) {
+                any_wall = 1;
+                break;
+            }
+        }
+        if (any_wall && off + 4u + (size_t)WAR_MAP_TILES <= cap) {
+            off = put32(buf, off, WAR_SAVE_WALL_TAG);
+            memcpy(buf + off, session->sim.wall_owner, WAR_MAP_TILES);
+            off += WAR_MAP_TILES;
+        }
+    }
+    if (session->sim.coop_mode) {
+        int any_cgrp = 0;
+
+        for (i = 0; i < unit_count; i++) {
+            if (session->sim.units[i].coop_group_owner != 0) {
+                any_cgrp = 1;
+                break;
+            }
+        }
+        if (any_cgrp && off + 4u + (size_t)unit_count <= cap) {
+            off = put32(buf, off, WAR_SAVE_CGRP_TAG);
+            for (i = 0; i < unit_count; i++) {
+                buf[off++] = session->sim.units[i].coop_group_owner;
+            }
+        }
+    }
     return off;
 }
 
@@ -608,6 +641,7 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
         off += 4;
         session->sim.ai_enabled = buf[off++];
         session->sim.ai_difficulty = buf[off++];
+        war_sim_set_difficulty(&session->sim, session->sim.ai_difficulty);
         session->sim.ai_player_mask = buf[off++];
         session->sim.spawn_corpses = buf[off++];
         for (i = 0; i < (int)unit_count; i++) {
@@ -792,6 +826,25 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
             uint8_t f = buf[off++];
 
             session->sim.formations[i] = f < WAR_FORMATION_COUNT ? f : 0u;
+        }
+    }
+    if (off < size && rd32(buf + off) == WAR_SAVE_WALL_TAG) {
+        if (off + 4u + (size_t)WAR_MAP_TILES > size) {
+            war_session_shutdown(session);
+            return 0;
+        }
+        off += 4;
+        memcpy(session->sim.wall_owner, buf + off, WAR_MAP_TILES);
+        off += WAR_MAP_TILES;
+    }
+    if (off < size && rd32(buf + off) == WAR_SAVE_CGRP_TAG) {
+        if (off + 4u + (size_t)unit_count > size) {
+            war_session_shutdown(session);
+            return 0;
+        }
+        off += 4;
+        for (i = 0; i < (int)unit_count; i++) {
+            session->sim.units[i].coop_group_owner = buf[off++];
         }
     }
     if (off != size) {

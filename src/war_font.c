@@ -143,6 +143,14 @@ static Uint8 ui_palette_channel(const uint8_t *palette, unsigned char index,
 static void set_ui_font_color(SDL_Renderer *renderer, const uint8_t *palette,
                               unsigned char base, int value)
 {
+    if (base == 0xfe) {
+        if (value == 1) {
+            SDL_SetRenderDrawColor(renderer, 255, 64, 56, 255);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 24, 4, 4, 255);
+        }
+        return;
+    }
     if (!palette) {
         set_font_color(renderer, 0, value);
         return;
@@ -211,9 +219,9 @@ static void draw_resource_text_ui_font_ex(SDL_Renderer *renderer,
                                           int tab_width,
                                           const uint8_t *palette, int focus)
 {
-    unsigned char base = focus ? 0xf6 : 0xf3;
+    unsigned char base = (focus == 2) ? 0xfe : (focus ? 0xf6 : 0xf3);
     unsigned char esc1 = 0xf6;
-    unsigned char esc2 = focus ? 0xf6 : 0xf3;
+    unsigned char esc2 = base;
     int column = 0;
     int cur_y = y;
     size_t i = 0;
@@ -357,9 +365,9 @@ static void draw_resource_text_ui_font_percent(SDL_Renderer *renderer,
                                                const uint8_t *palette,
                                                int focus)
 {
-    unsigned char base = focus ? 0xf6 : 0xf3;
+    unsigned char base = (focus == 2) ? 0xfe : (focus ? 0xf6 : 0xf3);
     unsigned char esc1 = 0xf6;
-    unsigned char esc2 = focus ? 0xf6 : 0xf3;
+    unsigned char esc2 = base;
     int column = 0;
     size_t i = 0;
 

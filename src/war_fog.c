@@ -96,13 +96,13 @@ static uint16_t rd16(const unsigned char *p)
 
 static const uint8_t *shape_for_type(uint8_t type, int *size)
 {
-    if (type <= 3 || type == 12 || type == 21 ||
-        (type >= 24 && type <= 26) || type >= 50) {
+    if (type <= 3 || type == 21 ||
+        (type >= 25 && type <= 26) || type >= 50) {
         *size = 5;
         return shape_5;
     }
-    if (type == 6 || type == 7 || type == 11 ||
-        (type >= 13 && type <= 20) || (type >= 22 && type <= 23) ||
+    if (type == 6 || type == 7 ||
+        (type >= 14 && type <= 20) || (type >= 22 && type <= 23) ||
         (type >= 27 && type <= 30)) {
         *size = 7;
         return shape_7;
@@ -111,11 +111,12 @@ static const uint8_t *shape_for_type(uint8_t type, int *size)
         *size = 8;
         return shape_8;
     }
-    if ((type >= 8 && type <= 10) || type == 31) {
+    if (type == 8 || type == 9 || type == 12 || type == 13 ||
+        type == 24 || type == 31) {
         *size = 9;
         return shape_9;
     }
-    if (type == 4 || type == 5) {
+    if (type == 4 || type == 5 || type == 10 || type == 11) {
         *size = 11;
         return shape_11;
     }
@@ -320,6 +321,34 @@ void war_fog_rebuild(WarFog *fog, const WarSim *sim, int viewer_owner,
         }
         mark_sight(fog, 0, vis->tx, vis->ty);
         war_fog_reveal_unit(fog, 0, vis->tx, vis->ty, fog_owner);
+    }
+    if (sim->gameplay_new && sim->terrain_flags) {
+        for (int idx = 0; idx < WAR_MAP_TILES; idx++) {
+            uint8_t w_owner;
+            int friendly;
+            int wx;
+            int wy;
+
+            if (sim->wall_owner[idx] == 0 ||
+                (sim->terrain_flags[idx] & 0x000cu) != 0x000cu) {
+                continue;
+            }
+            w_owner = (uint8_t)((sim->wall_owner[idx] - 1u) & 3u);
+            friendly =
+                w_owner == (uint8_t)viewer_owner ||
+                (co_op_vision &&
+                 (sim->lan_mode
+                      ? war_sim_are_allies(sim, (uint8_t)viewer_owner, w_owner)
+                      : ((viewer_owner == 0 && w_owner == 1) ||
+                         (viewer_owner == 1 && w_owner == 0))));
+            if (!friendly) {
+                continue;
+            }
+            wx = idx % WAR_MAP_SIZE;
+            wy = idx / WAR_MAP_SIZE;
+            mark_sight(fog, 0, wx, wy);
+            war_fog_reveal_unit(fog, 0, wx, wy, fog_owner);
+        }
     }
     for (int i = 0; i < sim->count; i++) {
         const WarSimUnit *unit = &sim->units[i];

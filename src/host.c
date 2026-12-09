@@ -73,11 +73,12 @@
 #define OPTION_SCROLL_SPEED_CODE 0x55
 #define OPTION_GRAPHICS_SCALE_CODE 0x56
 #define OPTION_COOP_ROLES_CODE 0x57
+#define OPTION_KEY_SCROLL_SPEED_CODE 0x58
 #define OPTION_COOP_ROLE_BASE 0x80
 #define OPTION_COOP_ROLE_RESET 0x85
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.3.3"
+#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.4"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -263,7 +264,6 @@ typedef enum {
     UI_STATE_GAME_RESTART,
     UI_STATE_GAME_QUIT,
     UI_STATE_GAME_DEBUG,
-    UI_STATE_GAME_HELP,
     UI_STATE_MISSION_VICTORY_DIALOG,
     UI_STATE_MISSION_DEFEAT_DIALOG,
     UI_STATE_END_SCREEN
@@ -561,6 +561,7 @@ static int audio_drag_index = -1;
 static int option_speed = SPEED_DEFAULT;
 static int speed_drag_index = -1;
 static int option_scroll_speed = 50;
+static int option_key_scroll_speed = 50;
 static int scroll_drag_index = -1;
 static int option_building_keys[WAR_BUILDING_BIND_COUNT];
 static int keys_capturing_slot = -1;
@@ -679,17 +680,6 @@ typedef struct {
 } EndScreenState;
 
 static EndScreenState end_screen;
-
-typedef struct {
-    int active;
-    WarBitmap bitmap;
-    uint8_t palette[WAR_PALETTE_SIZE];
-    SDL_Texture *tex;
-    uint32_t unlock_ms;
-    UiState return_state;
-} HelpScreenState;
-
-static HelpScreenState help_screen;
 
 static const char *save_dir(void);
 static void leave_game_session(WarSession *session, int *session_active,
@@ -840,6 +830,7 @@ static void save_host_settings(void)
     war_settings_defaults(&settings);
     settings.speed = snap_game_speed(option_speed);
     settings.scroll_speed = snap_scroll_speed(option_scroll_speed);
+    settings.key_scroll_speed = snap_scroll_speed(option_key_scroll_speed);
     settings.controls_new = option_controls_new ? 1 : 0;
     settings.gameplay_new = option_gameplay_new ? 1 : 0;
     settings.difficulty = option_difficulty;
@@ -881,6 +872,7 @@ static void load_host_settings(void)
     }
     option_speed = snap_game_speed(settings.speed);
     option_scroll_speed = snap_scroll_speed(settings.scroll_speed);
+    option_key_scroll_speed = snap_scroll_speed(settings.key_scroll_speed);
     option_controls_new = settings.controls_new;
     option_gameplay_new = settings.gameplay_new;
     option_difficulty = settings.difficulty;
@@ -951,6 +943,11 @@ static int mp_gameplay_options_locked(void)
            (gameplay.session->sim.coop_mode || gameplay.session->sim.lan_mode);
 }
 
+static int difficulty_option_locked(void)
+{
+    return gameplay.session != NULL;
+}
+
 static void mp_clear_match_overrides(void)
 {
     mp_match_speed = 0;
@@ -968,9 +965,24 @@ static void set_scroll_speed(int value)
     option_scroll_speed = value;
     if (gameplay.session) {
         war_gameplay_set_scroll_speed(&gameplay, option_scroll_speed);
+        war_gameplay_set_key_scroll_speed(&gameplay, option_key_scroll_speed);
     }
     save_host_settings();
     fprintf(stderr, "scroll speed: %d\n", option_scroll_speed);
+}
+
+static void set_key_scroll_speed(int value)
+{
+    value = snap_scroll_speed(value);
+    if (value == option_key_scroll_speed) {
+        return;
+    }
+    option_key_scroll_speed = value;
+    if (gameplay.session) {
+        war_gameplay_set_key_scroll_speed(&gameplay, option_key_scroll_speed);
+    }
+    save_host_settings();
+    fprintf(stderr, "key scroll speed: %d\n", option_key_scroll_speed);
 }
 
 static void reset_sim_clock(void)
@@ -1757,26 +1769,34 @@ static void build_misc_dialog(void)
     snprintf(text, sizeof(text),
              war_loc_get("ui.options.controls_fmt", "CONTROLS: %s"),
              option_controls_new ? "NEW" : "CLASSIC");
-    option_add_styled_item(&misc_dialog, data, &used, 64, 30,
+    option_add_styled_item(&misc_dialog, data, &used, 64, 24,
                            OPTION_CONTROLS_CODE, 'C', text, 192);
-    option_add_styled_item(&misc_dialog, data, &used, 64, 52,
+    option_add_styled_item(&misc_dialog, data, &used, 64, 44,
                            OPTION_KEYBINDINGS_CODE, 'K',
                            war_loc_get("ui.options.keybindings", "KEYBINDINGS"),
                            192);
-    option_add_text_type(&misc_dialog, data, &used, 34, 78,
+    option_add_text_type(&misc_dialog, data, &used, 34, 66,
                          war_loc_get("ui.options.scroll_speed", "SCROLL"), 1);
-    option_add_item(&misc_dialog, data, &used, 118, 78,
+    option_add_item(&misc_dialog, data, &used, 118, 66,
                     OPTION_SCROLL_SPEED_CODE, 'S', "", 84);
     format_scroll_speed_label(option_scroll_speed, spd_buf, sizeof(spd_buf));
-    option_add_text_type(&misc_dialog, data, &used, 210, 78, spd_buf, 1);
-    option_add_styled_item(&misc_dialog, data, &used, 133, 104,
+    option_add_text_type(&misc_dialog, data, &used, 210, 66, spd_buf, 1);
+    option_add_text_type(&misc_dialog, data, &used, 34, 85,
+                         war_loc_get("ui.options.key_scroll_speed",
+                                     "KEY SCROLL"),
+                         1);
+    option_add_item(&misc_dialog, data, &used, 118, 85,
+                    OPTION_KEY_SCROLL_SPEED_CODE, 'Y', "", 84);
+    format_scroll_speed_label(option_key_scroll_speed, spd_buf, sizeof(spd_buf));
+    option_add_text_type(&misc_dialog, data, &used, 210, 85, spd_buf, 1);
+    option_add_styled_item(&misc_dialog, data, &used, 133, 106,
                            OPTION_BACK_CODE, 'B',
                            war_loc_get("ui.common.back", "BACK"), 54);
     misc_dialog.size = used;
     misc_ready = 1;
-    fprintf(stderr, "misc menu: controls=%s scroll=%d items=%d\n",
+    fprintf(stderr, "misc menu: controls=%s scroll=%d key_scroll=%d items=%d\n",
             option_controls_new ? "NEW" : "CLASSIC", option_scroll_speed,
-            misc_dialog.count);
+            option_key_scroll_speed, misc_dialog.count);
 }
 
 static void build_keys_dialog(void)
@@ -2049,7 +2069,10 @@ static void build_game_gameplay_options_dialog(void)
     char speed_buf[32];
     int locked = mp_gameplay_options_locked();
     int g_new = locked ? effective_gameplay_new() : option_gameplay_new;
-    int g_diff = locked ? effective_difficulty() : option_difficulty;
+    int g_diff = locked ? effective_difficulty()
+                        : (gameplay.session != NULL
+                               ? (int)gameplay.session->sim.ai_difficulty
+                               : option_difficulty);
     int g_pop = locked ? effective_pop_limit() : option_pop_limit;
     int g_spd = locked ? effective_game_speed() : option_speed;
 
@@ -2113,9 +2136,9 @@ static void build_game_misc_dialog(void)
     snprintf(text, sizeof(text),
              war_loc_get("ui.options.controls_fmt", "CONTROLS: %s"),
              option_controls_new ? "NEW" : "CLASSIC");
-    option_add_game_item(&game_misc_dialog, data, &used, 20, 22,
+    option_add_game_item(&game_misc_dialog, data, &used, 20, 18,
                          OPTION_CONTROLS_CODE, 'C', text, 112);
-    option_add_game_item(&game_misc_dialog, data, &used, 20, 42,
+    option_add_game_item(&game_misc_dialog, data, &used, 20, 36,
                          OPTION_KEYBINDINGS_CODE, 'K',
                          war_loc_get("ui.options.keybindings", "KEYBINDINGS"),
                          112);
@@ -2123,18 +2146,25 @@ static void build_game_misc_dialog(void)
     snprintf(text, sizeof(text),
              war_loc_get("ui.options.scroll_speed_fmt", "SCROLL: %s"),
              spd_buf);
-    option_add_text_type(&game_misc_dialog, data, &used, 76, 68, text, 5);
-    option_add_item(&game_misc_dialog, data, &used, 20, 82,
+    option_add_text_type(&game_misc_dialog, data, &used, 76, 55, text, 5);
+    option_add_item(&game_misc_dialog, data, &used, 20, 65,
                     OPTION_SCROLL_SPEED_CODE, 'S', "", 112);
-    option_add_game_item(&game_misc_dialog, data, &used, 49, 113,
+    format_scroll_speed_label(option_key_scroll_speed, spd_buf, sizeof(spd_buf));
+    snprintf(text, sizeof(text),
+             war_loc_get("ui.options.key_scroll_speed_fmt", "KEY SPD: %s"),
+             spd_buf);
+    option_add_text_type(&game_misc_dialog, data, &used, 76, 82, text, 5);
+    option_add_item(&game_misc_dialog, data, &used, 20, 92,
+                    OPTION_KEY_SCROLL_SPEED_CODE, 'Y', "", 112);
+    option_add_game_item(&game_misc_dialog, data, &used, 49, 114,
                          OPTION_BACK_CODE, 'B',
                          war_loc_get("ui.common.back", "BACK"), 54);
     game_misc_dialog.size = used;
     prepare_game_options_dialog(&game_misc_dialog);
     game_misc_ready = 1;
-    fprintf(stderr, "game misc menu: controls=%s scroll=%d items=%d\n",
+    fprintf(stderr, "game misc menu: controls=%s scroll=%d key_scroll=%d items=%d\n",
             option_controls_new ? "NEW" : "CLASSIC", option_scroll_speed,
-            game_misc_dialog.count);
+            option_key_scroll_speed, game_misc_dialog.count);
 }
 
 static void build_game_keys_dialog(void)
@@ -2986,16 +3016,18 @@ static int item_is_speed(const WarDialog *dialog, int index)
 static void draw_scroll_speed_slider(SDL_Renderer *renderer,
                                      const WarDialog *dialog, int hover)
 {
-    int hovered = hover >= 0 && hover < dialog->count &&
-                  dialog->items[hover].code == OPTION_SCROLL_SPEED_CODE;
     int i;
 
     for (i = 0; i < dialog->count; i++) {
-        if (dialog->items[i].code == OPTION_SCROLL_SPEED_CODE) {
+        if (dialog->items[i].code == OPTION_SCROLL_SPEED_CODE ||
+            dialog->items[i].code == OPTION_KEY_SCROLL_SPEED_CODE) {
+            int val = (dialog->items[i].code == OPTION_KEY_SCROLL_SPEED_CODE)
+                          ? option_key_scroll_speed
+                          : option_scroll_speed;
+
             draw_slider(renderer, dialog, dialog->items[i].x,
                         dialog->items[i].y, dialog->items[i].w,
-                        5, 100, option_scroll_speed, hovered);
-            return;
+                        5, 100, val, hover == i);
         }
     }
 }
@@ -3003,7 +3035,8 @@ static void draw_scroll_speed_slider(SDL_Renderer *renderer,
 static int item_is_scroll_speed(const WarDialog *dialog, int index)
 {
     return dialog && index >= 0 && index < dialog->count &&
-           dialog->items[index].code == OPTION_SCROLL_SPEED_CODE;
+           (dialog->items[index].code == OPTION_SCROLL_SPEED_CODE ||
+            dialog->items[index].code == OPTION_KEY_SCROLL_SPEED_CODE);
 }
 
 static int gear_hit(int mx, int my)
@@ -3775,7 +3808,7 @@ static int build_mission_objectives_dialog(const unsigned char *war,
     } else {
         option_add_text_type(&mission_objectives_dialog, buf, &used, 160, 84,
                              war_loc_get("ui.obj.ingame_hint",
-                                         "INGAME: F8 GOALS   F1 HELP"),
+                                         "INGAME: F8 GOALS"),
                              5);
     }
 
@@ -4221,6 +4254,8 @@ static int start_custom_game_session(WarSession *session, int *session_active,
         war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
         war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
         war_gameplay_set_scroll_speed(gameplay, option_scroll_speed);
+    war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
+        war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
         war_gameplay_set_building_keys(gameplay, option_building_keys);
     }
     campaign_state.active = 0;
@@ -4770,6 +4805,8 @@ static int start_coop_campaign_session(WarSession *session, int *session_active,
         war_gameplay_set_gameplay_mode(gameplay, gnew);
         war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
         war_gameplay_set_scroll_speed(gameplay, option_scroll_speed);
+    war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
+        war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
         war_gameplay_set_building_keys(gameplay, option_building_keys);
     }
     campaign_state.active = *session_active;
@@ -5346,6 +5383,8 @@ static int start_lan_game_session(WarSession *session, int *session_active,
         war_gameplay_set_gameplay_mode(gameplay, gnew);
         war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
         war_gameplay_set_scroll_speed(gameplay, option_scroll_speed);
+    war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
+        war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
         war_gameplay_set_building_keys(gameplay, option_building_keys);
     }
     campaign_state.active = 0;
@@ -5445,7 +5484,6 @@ static int mp_xfer_handle_pkt(const uint8_t *pkt, size_t size, WarSession *sessi
                               UiState *ui_state);
 static int mp_xfer_tick(WarNet *net);
 static void free_end_screen(void);
-static void free_help_screen(void);
 static void build_slot_dialog(WarDialog *dialog, int *ready, int is_save,
                               int in_game, const char *notice);
 
@@ -6221,11 +6259,13 @@ static int start_campaign_session(WarSession *session, int *session_active,
     *coop_active = 0;
     if (*session_active) {
         war_sim_set_difficulty(&session->sim, (uint8_t)option_difficulty);
+        war_session_prepare_ai_economy(session);
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(&gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(&gameplay, option_gameplay_new);
         war_gameplay_set_graphics_mode(&gameplay, option_graphics_new);
         war_gameplay_set_scroll_speed(&gameplay, option_scroll_speed);
+        war_gameplay_set_key_scroll_speed(&gameplay, option_key_scroll_speed);
         war_gameplay_set_building_keys(&gameplay, option_building_keys);
     }
     campaign_state.active = *session_active;
@@ -7841,7 +7881,6 @@ static int apply_mp_loaded_blob(const uint8_t *blob, size_t blob_size,
     int i;
 
     free_end_screen();
-    free_help_screen();
     war_audio_stop_voices();
     war_session_shutdown(session);
     reset_sim_clock();
@@ -7939,6 +7978,7 @@ static int apply_mp_loaded_blob(const uint8_t *blob, size_t blob_size,
     war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
     war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
     war_gameplay_set_scroll_speed(gameplay, option_scroll_speed);
+    war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
     war_gameplay_set_building_keys(gameplay, option_building_keys);
     if (ui_state) {
         *ui_state = UI_STATE_MAIN;
@@ -8238,7 +8278,6 @@ static void pump_mp_transfer_non_gameplay(WarSession *session, int *session_acti
                     option_gameplay_new = buffer[18] ? 1 : 0;
                 }
                 free_end_screen();
-                free_help_screen();
                 war_audio_stop_voices();
                 war_session_shutdown(session);
                 start_coop_campaign_session(session, session_active,
@@ -8311,7 +8350,6 @@ static void pump_mp_transfer_non_gameplay(WarSession *session, int *session_acti
                     war_mp_lobby_set_name(&lan_lobby_state, 1, pname);
                 }
                 free_end_screen();
-                free_help_screen();
                 war_audio_stop_voices();
                 war_session_shutdown(session);
                 start_lan_game_session(session, session_active, coop_active,
@@ -8474,7 +8512,6 @@ static int apply_singleplayer_loaded_slot(WarSession *session,
                                           size_t war_size, const char *path)
 {
     free_end_screen();
-    free_help_screen();
     war_audio_stop_voices();
     war_session_shutdown(session);
     reset_sim_clock();
@@ -8517,6 +8554,7 @@ static int apply_singleplayer_loaded_slot(WarSession *session,
     war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
     war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
     war_gameplay_set_scroll_speed(gameplay, option_scroll_speed);
+    war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
     war_gameplay_set_building_keys(gameplay, option_building_keys);
     fprintf(stderr, "slot load ok: path=%s scenario=%04x tick=%u\n",
             path, session->id, session->sim.tick);
@@ -8587,6 +8625,7 @@ static void apply_save_now(WarSession *session, int *session_active,
         war_gameplay_set_gameplay_mode(&gameplay, option_gameplay_new);
         war_gameplay_set_graphics_mode(&gameplay, option_graphics_new);
         war_gameplay_set_scroll_speed(&gameplay, option_scroll_speed);
+        war_gameplay_set_key_scroll_speed(&gameplay, option_key_scroll_speed);
         war_gameplay_set_building_keys(&gameplay, option_building_keys);
         }
     } else if (strcmp(action, "roundtrip") == 0) {
@@ -8700,7 +8739,6 @@ static int is_gameplay_ui_state(UiState state)
 {
     return state != UI_STATE_GAME_MENU &&
            state != UI_STATE_GAME_DEBUG &&
-           state != UI_STATE_GAME_HELP &&
            state != UI_STATE_MISSION_OBJECTIVES &&
            state != UI_STATE_MISSION_VICTORY_DIALOG &&
            state != UI_STATE_MISSION_DEFEAT_DIALOG &&
@@ -9359,91 +9397,6 @@ static void finish_end_screen(WarSession *session, int *session_active,
     }
 }
 
-static void free_help_screen(void)
-{
-    if (help_screen.tex) {
-        SDL_DestroyTexture(help_screen.tex);
-        help_screen.tex = NULL;
-    }
-    war_bitmap_free(&help_screen.bitmap);
-    memset(&help_screen, 0, sizeof(help_screen));
-}
-
-static int open_help_screen(const unsigned char *war, size_t war_size,
-                            UiState *ui_state)
-{
-    unsigned char *pal = NULL;
-    size_t pal_size = 0;
-
-    free_help_screen();
-    if (!war || !war_bitmap_load(&help_screen.bitmap, war, war_size, 0x100u)) {
-        return 0;
-    }
-    pal = war_load_resource(war, war_size, 0x101u, &pal_size);
-    if (pal && pal_size >= WAR_PALETTE_SIZE) {
-        memcpy(help_screen.palette, pal, WAR_PALETTE_SIZE);
-    }
-    free(pal);
-    help_screen.active = 1;
-    help_screen.unlock_ms = SDL_GetTicks() + 250u;
-    help_screen.return_state = ui_state ? *ui_state : UI_STATE_MAIN;
-    reset_sim_clock();
-    if (ui_state) {
-        *ui_state = UI_STATE_GAME_HELP;
-    }
-    fprintf(stderr, "help screen: opened (%ux%u)\n",
-            (unsigned)help_screen.bitmap.w, (unsigned)help_screen.bitmap.h);
-    return 1;
-}
-
-static void draw_help_screen(SDL_Renderer *renderer)
-{
-    if (!renderer || !help_screen.active || !help_screen.bitmap.data) {
-        return;
-    }
-    if (!help_screen.tex) {
-        help_screen.tex = SDL_CreateTexture(
-            renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
-            help_screen.bitmap.w, help_screen.bitmap.h);
-        if (help_screen.tex) {
-            void *pixels = NULL;
-            int pitch = 0;
-
-            if (SDL_LockTexture(help_screen.tex, NULL, &pixels, &pitch) == 0) {
-                int y;
-                int x;
-
-                for (y = 0; y < help_screen.bitmap.h; y++) {
-                    Uint32 *row = (Uint32 *)((unsigned char *)pixels +
-                                             (size_t)y * pitch);
-
-                    for (x = 0; x < help_screen.bitmap.w; x++) {
-                        unsigned char idx =
-                            help_screen.bitmap.data[4 + y * help_screen.bitmap.w + x];
-                        uint8_t r = (uint8_t)((help_screen.palette[(size_t)idx * 3 + 0] << 2) |
-                                              (help_screen.palette[(size_t)idx * 3 + 0] >> 4));
-                        uint8_t g = (uint8_t)((help_screen.palette[(size_t)idx * 3 + 1] << 2) |
-                                              (help_screen.palette[(size_t)idx * 3 + 1] >> 4));
-                        uint8_t b = (uint8_t)((help_screen.palette[(size_t)idx * 3 + 2] << 2) |
-                                              (help_screen.palette[(size_t)idx * 3 + 2] >> 4));
-
-                        row[x] = 0xff000000u | ((Uint32)r << 16) |
-                                 ((Uint32)g << 8) | (Uint32)b;
-                    }
-                }
-                SDL_UnlockTexture(help_screen.tex);
-            }
-        }
-    }
-    if (help_screen.tex) {
-        SDL_Rect dst = {0, 0,
-                        help_screen.bitmap.w * UI_SCALE,
-                        help_screen.bitmap.h * UI_SCALE};
-
-        SDL_RenderCopy(renderer, help_screen.tex, NULL, &dst);
-    }
-}
-
 static int load_game_quit_dialog(const unsigned char *war, size_t war_size,
                                  unsigned int race, WarDialog *dialog,
                                  int *ready)
@@ -9652,11 +9605,14 @@ static void restart_game_session(WarSession *session, int *session_active,
         *coop_active = 0;
         if (*session_active) {
             war_sim_set_difficulty(&session->sim, (uint8_t)option_difficulty);
+            war_session_prepare_ai_economy(session);
             war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
             war_gameplay_enter(gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
         war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
         war_gameplay_set_scroll_speed(gameplay, option_scroll_speed);
+    war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
+        war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
         war_gameplay_set_building_keys(gameplay, option_building_keys);
         }
         campaign_state.active = 0;
@@ -10147,8 +10103,6 @@ int main(int argc, char **argv)
         } else if (ui_state == UI_STATE_MISSION_DEFEAT_DIALOG &&
                    mission_defeat_ready) {
             current = &mission_defeat_dialog;
-        } else if (ui_state == UI_STATE_GAME_HELP) {
-            current = &menu;
         } else if (ui_state == UI_STATE_END_SCREEN) {
             current = &menu;
         } else {
@@ -10287,10 +10241,6 @@ int main(int argc, char **argv)
             stable_hover = -1;
             hover = -1;
             input.click = 0;
-        } else if (session_active && is_gameplay_ui_state(ui_state) &&
-                   input.help_key) {
-            open_help_screen(war, war_size, &ui_state);
-            input.help_key = 0;
         } else if (session_active && is_gameplay_ui_state(ui_state) &&
                    input.debug_key) {
             game_debug_return_state = ui_state;
@@ -11028,10 +10978,12 @@ int main(int argc, char **argv)
                 (int)intro_frame_count >= atoi(intro_test_frames)) {
                 skip = 1;
             }
-            if (now >= intro_input_lock_until) {
-                if (input.key == 27 || input.key == '\r' ||
-                    input.key == '\n' || input.key == ' ' ||
-                    input.click || input.right_click) {
+            if (input.key == 27) {
+                skip = 1;
+                input.key = 0;
+            } else if (now >= intro_input_lock_until) {
+                if (input.key == '\r' || input.key == '\n' ||
+                    input.key == ' ' || input.click || input.right_click) {
                     skip = 1;
                 }
             }
@@ -11121,17 +11073,10 @@ int main(int argc, char **argv)
                 (int)briefing_frame_count >= atoi(briefing_frames)) {
                 skip = 1;
             }
-            if (now >= briefing_input_lock_until) {
-                if (input.key == 27) {
-                    if (coop_briefing_pending) {
-                        skip = 1;
-                    } else {
-                        free_briefing();
-                        ui_state = missions_ready ? UI_STATE_MISSIONS :
-                                                    UI_STATE_CAMPAIGN;
-                        continue;
-                    }
-                }
+            if (input.key == 27) {
+                skip = 1;
+                input.key = 0;
+            } else if (now >= briefing_input_lock_until) {
                 if (input.key == '\r' || input.key == '\n' || input.key == ' ' ||
                     input.click || input.right_click) {
                     skip = 1;
@@ -11261,72 +11206,6 @@ int main(int argc, char **argv)
                 }
             } else {
                 briefing_frame_count++;
-            }
-            SDL_Delay(16);
-            frame++;
-            continue;
-        }
-        if (ui_state == UI_STATE_GAME_HELP && help_screen.active) {
-            if (session_active &&
-                (session.sim.coop_mode || session.sim.lan_mode ||
-                 session.net_play_flag) &&
-                !mp_xfer.active) {
-                if (session.sim.coop_mode) {
-                    gameplay.paused = session.sim.paused ? 1 : 0;
-                }
-                if (net_ready && !session.packets.lockstep_enabled) {
-                    war_packet_enqueue_idle(&session.packets,
-                                            war_sim_sync_id(&session.sim));
-                }
-                pump_net(&session, &session_active, &coop_active, &gameplay,
-                         &net, war, war_size, &ui_state);
-                if (session_active) {
-                    advance_session_frame(&session);
-                    if (handle_campaign_result(&session, &session_active,
-                                               frame) &&
-                        !campaign_auto_limit()) {
-                        free_help_screen();
-                        if (session.sim.lan_mode || session.net_play_flag ||
-                            (session.sim.coop_mode &&
-                             net_mode_from_env() != WAR_NET_MODE_NONE)) {
-                            enter_end_screen(&session, data_dir, war, war_size,
-                                             &ui_state);
-                        } else if (session.mission.result ==
-                                       WAR_MISSION_VICTORY &&
-                                   load_mission_victory_dialog(
-                                       war, war_size, session.player_race)) {
-                            ui_state = UI_STATE_MISSION_VICTORY_DIALOG;
-                        } else if (session.mission.result ==
-                                       WAR_MISSION_DEFEAT &&
-                                   load_mission_defeat_dialog(
-                                       war, war_size, session.player_race)) {
-                            ui_state = UI_STATE_MISSION_DEFEAT_DIALOG;
-                        } else {
-                            enter_end_screen(&session, data_dir, war, war_size,
-                                             &ui_state);
-                        }
-                        SDL_Delay(16);
-                        frame++;
-                        continue;
-                    }
-                }
-            }
-            draw_help_screen(renderer);
-            option_present(renderer);
-            if (screenshot_path && frame == screenshot_frame) {
-                if (war_render_dump_bmp(renderer, screenshot_path)) {
-                    fprintf(stderr, "screenshot: %s\n", screenshot_path);
-                } else {
-                    fprintf(stderr, "screenshot: failed %s\n", screenshot_path);
-                }
-            }
-            if (SDL_GetTicks() >= help_screen.unlock_ms &&
-                (input.click || input.right_click || input.key != 0 ||
-                 input.help_key)) {
-                UiState ret = help_screen.return_state;
-
-                free_help_screen();
-                resume_game(&ui_state, &ret);
             }
             SDL_Delay(16);
             frame++;
@@ -11478,9 +11357,10 @@ int main(int argc, char **argv)
             }
             control_key_handled = gameplay.paused
                                       ? 0
-                                      : war_controls_handle_key(
+                                      : war_controls_handle_key_ex(
                                             &gameplay.controls, &gameplay,
-                                            input.key, input.ctrl_held);
+                                            input.key, input.ctrl_held,
+                                            input.shift_held);
 
             if (input.key == 27 && !control_key_handled) {
                 open_game_menu(&session, war, war_size, session_active,
@@ -11933,8 +11813,11 @@ int main(int argc, char **argv)
             int index = scroll_drag_index >= 0
                             ? scroll_drag_index
                             : (raw_hover >= 0 ? raw_hover : focus);
+            int is_key = (index >= 0 && index < current->count &&
+                          current->items[index].code ==
+                              OPTION_KEY_SCROLL_SPEED_CODE);
             int slider_x = 0;
-            int value = option_scroll_speed;
+            int value = is_key ? option_key_scroll_speed : option_scroll_speed;
 
             if (index >= 0 && index < current->count &&
                 current->items[index].w > 0) {
@@ -11943,7 +11826,11 @@ int main(int argc, char **argv)
                 value = 5 + (slider_x * 95 + current->items[index].w / 2) /
                                 current->items[index].w;
             }
-            set_scroll_speed(value);
+            if (is_key) {
+                set_key_scroll_speed(value);
+            } else {
+                set_scroll_speed(value);
+            }
             rebuild_misc_dialog();
             current = options_dialog_for_state(ui_state);
             input.click = 0;
@@ -11951,7 +11838,13 @@ int main(int argc, char **argv)
         }
         if (ui_state == UI_STATE_OPTIONS_MISC && input.right_click &&
             item_is_scroll_speed(current, hover >= 0 ? hover : focus)) {
-            set_scroll_speed(option_scroll_speed - 5);
+            int idx = hover >= 0 ? hover : focus;
+
+            if (current->items[idx].code == OPTION_KEY_SCROLL_SPEED_CODE) {
+                set_key_scroll_speed(option_key_scroll_speed - 5);
+            } else {
+                set_scroll_speed(option_scroll_speed - 5);
+            }
             rebuild_misc_dialog();
             current = options_dialog_for_state(ui_state);
             input.right_click = 0;
@@ -11961,9 +11854,14 @@ int main(int argc, char **argv)
              (input.scroll_dy != 0 &&
               item_is_scroll_speed(current, raw_hover))) &&
             item_is_scroll_speed(current, raw_hover >= 0 ? raw_hover : focus)) {
+            int idx = raw_hover >= 0 ? raw_hover : focus;
             int delta = input.scroll_dx != 0 ? input.scroll_dx : -input.scroll_dy;
 
-            set_scroll_speed(option_scroll_speed + delta * 5);
+            if (current->items[idx].code == OPTION_KEY_SCROLL_SPEED_CODE) {
+                set_key_scroll_speed(option_key_scroll_speed + delta * 5);
+            } else {
+                set_scroll_speed(option_scroll_speed + delta * 5);
+            }
             rebuild_misc_dialog();
             current = options_dialog_for_state(ui_state);
             input.scroll_dx = 0;
@@ -12231,6 +12129,10 @@ int main(int argc, char **argv)
                        code == OPTION_SCROLL_SPEED_CODE) {
                 set_scroll_speed(option_scroll_speed + 5);
                 rebuild_misc_dialog();
+            } else if (ui_state == UI_STATE_OPTIONS_MISC &&
+                       code == OPTION_KEY_SCROLL_SPEED_CODE) {
+                set_key_scroll_speed(option_key_scroll_speed + 5);
+                rebuild_misc_dialog();
             } else if (ui_state == UI_STATE_OPTIONS_GAMEPLAY &&
                        code == OPTION_BACK_CODE) {
                 if (options_return_state == UI_STATE_LOBBY ||
@@ -12303,7 +12205,7 @@ int main(int argc, char **argv)
                 }
             } else if (ui_state == UI_STATE_OPTIONS_GAMEPLAY &&
                        code == OPTION_DIFFICULTY_CODE) {
-                if (!mp_gameplay_options_locked()) {
+                if (!mp_gameplay_options_locked() && !difficulty_option_locked()) {
                     option_difficulty = (option_difficulty + 1) % 4;
                     if (session_active) {
                         war_sim_set_difficulty(&session.sim,
@@ -13442,6 +13344,8 @@ int main(int argc, char **argv)
                     war_gameplay_set_gameplay_mode(&gameplay, option_gameplay_new);
                     war_gameplay_set_graphics_mode(&gameplay, option_graphics_new);
                     war_gameplay_set_scroll_speed(&gameplay, option_scroll_speed);
+                    war_gameplay_set_key_scroll_speed(&gameplay,
+                                                      option_key_scroll_speed);
                     war_gameplay_set_building_keys(&gameplay, option_building_keys);
                 }
                 campaign_state.active = 0;
@@ -14155,7 +14059,6 @@ int main(int argc, char **argv)
 
     free_intro();
     free_briefing();
-    free_help_screen();
     free_end_screen();
     if (option_screen_texture) {
         SDL_DestroyTexture(option_screen_texture);

@@ -1007,9 +1007,9 @@
     },
     "cmd.help.road": {
       "category": "command_help",
-      "en": "build @1r@2oad",
+      "en": "build @1r@2oad (+15% speed)",
       "translation": "",
-      "max_chars": 26,
+      "max_chars": 36,
       "hotkey": "R",
       "command": {
         "kind": 26,
@@ -4199,7 +4199,7 @@
     },
     "ui.obj.ingame_hint": {
       "category": "ui_objectives",
-      "en": "INGAME: F8 GOALS   F1 HELP",
+      "en": "INGAME: F8 GOALS",
       "translation": "",
       "max_chars": 36,
       "placeholders": [],
@@ -6272,9 +6272,9 @@
     },
     "hud.status.road_line_fmt": {
       "category": "hud_status",
-      "en": "build road x%d",
+      "en": "build road x%d (+15%% spd)",
       "translation": "",
-      "max_chars": 28,
+      "max_chars": 32,
       "hotkey": "",
       "placeholders": [
         "%d"
@@ -6619,6 +6619,64 @@
       "hotkey": "F",
       "placeholders": [],
       "notes": "Status bar help for formations submenu"
+    },
+    "cmd.help.build.town_hall_new": {
+      "category": "command_help",
+      "en": "build town @1h@2all",
+      "translation": "",
+      "max_chars": 28,
+      "hotkey": "H",
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Town Hall in GAMEPLAY: NEW"
+    },
+    "hud.status.select_road": {
+      "category": "hud_status",
+      "en": "build road (+15% speed)",
+      "translation": "",
+      "max_chars": 36,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Status prompt in Build Road target mode"
+    },
+    "hud.error.cannot_demolish_last_hall": {
+      "category": "hud_error",
+      "en": "cannot demolish last town hall",
+      "translation": "",
+      "max_chars": 40,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Error shown when trying to demolish the last Town Hall"
+    },
+    "ui.options.key_scroll_speed": {
+      "category": "ui_options",
+      "en": "KEY SCROLL",
+      "translation": "",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Keyboard scroll speed slider label in Other options"
+    },
+    "ui.options.key_scroll_speed_fmt": {
+      "category": "ui_options",
+      "en": "KEY SPD: %s",
+      "translation": "",
+      "max_chars": 24,
+      "hotkey": "",
+      "placeholders": [
+        "%s"
+      ],
+      "notes": "In-game Other options keyboard scroll speed label"
+    },
+    "hud.error.wall_radius": {
+      "category": "hud_error",
+      "en": "walls must be near town hall",
+      "translation": "",
+      "max_chars": 40,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Error shown when placing wall outside Town Hall radius"
     }
   }
 }

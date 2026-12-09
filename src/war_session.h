@@ -109,6 +109,7 @@ int war_session_init_lan(WarSession *session, const unsigned char *war,
                          size_t war_size, unsigned int scenario_id,
                          uint8_t local_seat, const WarLanConfig *config,
                          int networked);
+int war_session_prepare_ai_economy(WarSession *session);
 void war_session_apply_races(WarSession *session, uint8_t player_race,
                              uint8_t enemy_race);
 void war_session_shutdown(WarSession *session);

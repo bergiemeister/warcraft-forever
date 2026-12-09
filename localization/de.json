@@ -1007,9 +1007,9 @@
     },
     "cmd.help.road": {
       "category": "command_help",
-      "en": "build @1r@2oad",
-      "translation": "St@1r@2asse bauen",
-      "max_chars": 26,
+      "en": "build @1r@2oad (+15% speed)",
+      "translation": "St@1r@2asse bauen (+15% Tempo)",
+      "max_chars": 36,
       "hotkey": "R",
       "command": {
         "kind": 26,
@@ -4199,8 +4199,8 @@
     },
     "ui.obj.ingame_hint": {
       "category": "ui_objectives",
-      "en": "INGAME: F8 GOALS   F1 HELP",
-      "translation": "INGAME: F8 ZIELE   F1 HILFE",
+      "en": "INGAME: F8 GOALS",
+      "translation": "INGAME: F8 ZIELE",
       "max_chars": 36,
       "placeholders": [],
       "notes": "Objectives footer key hint"
@@ -6272,9 +6272,9 @@
     },
     "hud.status.road_line_fmt": {
       "category": "hud_status",
-      "en": "build road x%d",
-      "translation": "strasse bauen x%d",
-      "max_chars": 28,
+      "en": "build road x%d (+15%% spd)",
+      "translation": "strasse bauen x%d (+15%% tempo)",
+      "max_chars": 34,
       "hotkey": "",
       "placeholders": [
         "%d"
@@ -6619,6 +6619,64 @@
       "hotkey": "F",
       "placeholders": [],
       "notes": "Status bar help for formations submenu"
+    },
+    "cmd.help.build.town_hall_new": {
+      "category": "command_help",
+      "en": "build town @1h@2all",
+      "translation": "Rathaus bauen (@1H@2)",
+      "max_chars": 28,
+      "hotkey": "H",
+      "placeholders": [
+        "@1..@2 (hotkey highlight)"
+      ],
+      "notes": "Tooltip for Build Town Hall in GAMEPLAY: NEW"
+    },
+    "hud.status.select_road": {
+      "category": "hud_status",
+      "en": "build road (+15% speed)",
+      "translation": "Strasse bauen (+15% Tempo)",
+      "max_chars": 36,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Status prompt in Build Road target mode"
+    },
+    "hud.error.cannot_demolish_last_hall": {
+      "category": "hud_error",
+      "en": "cannot demolish last town hall",
+      "translation": "letztes Rathaus nicht abreissbar",
+      "max_chars": 40,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Error shown when trying to demolish the last Town Hall"
+    },
+    "ui.options.key_scroll_speed": {
+      "category": "ui_options",
+      "en": "KEY SCROLL",
+      "translation": "TASTEN",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Keyboard scroll speed slider label in Other options"
+    },
+    "ui.options.key_scroll_speed_fmt": {
+      "category": "ui_options",
+      "en": "KEY SPD: %s",
+      "translation": "TASTEN: %s",
+      "max_chars": 24,
+      "hotkey": "",
+      "placeholders": [
+        "%s"
+      ],
+      "notes": "In-game Other options keyboard scroll speed label"
+    },
+    "hud.error.wall_radius": {
+      "category": "hud_error",
+      "en": "walls must be near town hall",
+      "translation": "mauer nur nahe rathaus moeglich",
+      "max_chars": 40,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Error shown when placing wall outside Town Hall radius"
     }
   }
 }

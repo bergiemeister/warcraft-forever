@@ -188,6 +188,11 @@ int war_controls_build_placement_valid(const WarControls *controls,
         if (!war_sim_can_place_road(&session->sim, tile_x, tile_y)) {
             return 0;
         }
+    } else if (type == WAR_SIM_WALL_TYPE) {
+        if (!war_sim_can_place_wall(&session->sim, actor_owner, tile_x,
+                                    tile_y)) {
+            return 0;
+        }
     } else if (!war_sim_can_place_building_displacing(
                    &session->sim, check_type, actor_owner, tile_x, tile_y)) {
         return 0;
@@ -318,6 +323,7 @@ static int find_demolish_building(const WarGameplay *gameplay, int x, int y)
         if (!unit->active || !war_sim_is_building(unit) ||
             unit->type == WAR_SIM_GOLD_MINE_TYPE ||
             !war_gameplay_is_controllable(session, unit) ||
+            !war_sim_can_demolish_unit(&session->sim, unit) ||
             !war_gameplay_unit_screen_bounds(gameplay, unit, &bounds)) {
             continue;
         }
@@ -425,14 +431,51 @@ static int group_index(int key)
     return -1;
 }
 
+static void sync_coop_group_claims(WarControls *controls, WarSession *session,
+                                   const uint16_t *prev_indices,
+                                   int prev_count, int claim_selected)
+{
+    uint8_t my_claim;
+    int i;
+
+    if (!controls || !session || !session->sim.coop_mode) {
+        return;
+    }
+    my_claim = (uint8_t)((session->sim.local_seat & 3u) + 1u);
+    for (i = 0; i < prev_count; i++) {
+        uint16_t old_idx = prev_indices[i];
+
+        if (war_controls_unit_group(controls, old_idx) < 0 &&
+            old_idx < (uint16_t)session->sim.count &&
+            session->sim.units[old_idx].coop_group_owner == my_claim) {
+            war_packet_enqueue_order(&session->packets, 0, 0,
+                                     (uint16_t)(old_idx + 1u),
+                                     WAR_ORDER_COOP_GROUP);
+        }
+    }
+    if (claim_selected) {
+        war_packet_enqueue_order(&session->packets, 1, 0, 0,
+                                 WAR_ORDER_COOP_GROUP);
+    }
+}
+
 static void assign_group(WarControls *controls, WarGameplay *gameplay, int slot)
 {
-    const WarSession *session = gameplay->session;
+    WarSession *session = gameplay->session;
+    uint16_t prev[WAR_CONTROL_GROUP_CAP];
+    int prev_count = controls->group_counts[slot];
     uint16_t filtered[WAR_CONTROL_GROUP_CAP];
     int count = 0;
     int limit = controls->gameplay_new ? WAR_CONTROL_GROUP_CAP : 4;
     int i;
 
+    if (prev_count > WAR_CONTROL_GROUP_CAP) {
+        prev_count = WAR_CONTROL_GROUP_CAP;
+    }
+    if (prev_count > 0) {
+        memcpy(prev, controls->groups[slot],
+               (size_t)prev_count * sizeof(uint16_t));
+    }
     for (i = 0; i < session->sim.selected_count && count < limit;
          i++) {
         uint16_t idx = session->sim.selected[i];
@@ -453,7 +496,61 @@ static void assign_group(WarControls *controls, WarGameplay *gameplay, int slot)
     }
     memcpy(controls->groups[slot], filtered, (size_t)count * sizeof(uint16_t));
     controls->group_counts[slot] = (uint8_t)count;
+    if (session->sim.coop_mode) {
+        if (session->packets.lockstep_enabled) {
+            war_packet_enqueue_selection(&session->packets, filtered, count);
+        }
+        sync_coop_group_claims(controls, session, prev, prev_count, 1);
+    }
     fprintf(stderr, "control group: assign %d count=%d\n", slot + 1, count);
+}
+
+static void unassign_group(WarControls *controls, WarGameplay *gameplay,
+                           int slot)
+{
+    WarSession *session = gameplay->session;
+    uint16_t prev[WAR_CONTROL_GROUP_CAP];
+    int prev_count = controls->group_counts[slot];
+    uint16_t kept[WAR_CONTROL_GROUP_CAP];
+    int kept_count = 0;
+    int i;
+
+    if (prev_count <= 0) {
+        return;
+    }
+    if (prev_count > WAR_CONTROL_GROUP_CAP) {
+        prev_count = WAR_CONTROL_GROUP_CAP;
+    }
+    memcpy(prev, controls->groups[slot],
+           (size_t)prev_count * sizeof(uint16_t));
+    for (i = 0; i < prev_count; i++) {
+        uint16_t idx = prev[i];
+        int remove_it = 0;
+        int j;
+
+        if (session->sim.selected_count > 0) {
+            for (j = 0; j < session->sim.selected_count; j++) {
+                if (session->sim.selected[j] == idx) {
+                    remove_it = 1;
+                    break;
+                }
+            }
+        }
+        if (!remove_it) {
+            kept[kept_count++] = idx;
+        }
+    }
+    if (kept_count == prev_count) {
+        return;
+    }
+    if (kept_count > 0) {
+        memcpy(controls->groups[slot], kept,
+               (size_t)kept_count * sizeof(uint16_t));
+    }
+    controls->group_counts[slot] = (uint8_t)kept_count;
+    sync_coop_group_claims(controls, session, prev, prev_count, 0);
+    fprintf(stderr, "control group: unassign %d count=%d\n", slot + 1,
+            kept_count);
 }
 
 static void select_group(WarControls *controls, WarGameplay *gameplay, int slot)
@@ -699,11 +796,25 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
                 }
                 return 1;
             }
-            war_gameplay_set_status_notice(
-                gameplay,
-                war_loc_get("hud.error.cannot_demolish_there",
-                            "nothing to demolish there"),
-                -1);
+            {
+                int ft = find_friendly_target(gameplay, x, y);
+
+                if (ft >= 0 && war_sim_is_building(&session->sim.units[ft]) &&
+                    !war_sim_can_demolish_unit(&session->sim,
+                                               &session->sim.units[ft])) {
+                    war_gameplay_set_status_notice(
+                        gameplay,
+                        war_loc_get("hud.error.cannot_demolish_last_hall",
+                                    "cannot demolish last town hall"),
+                        -1);
+                } else {
+                    war_gameplay_set_status_notice(
+                        gameplay,
+                        war_loc_get("hud.error.cannot_demolish_there",
+                                    "nothing to demolish there"),
+                        -1);
+                }
+            }
             if (session->war) {
                 war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
             }
@@ -859,8 +970,8 @@ static int cycle_building_bind(WarControls *controls, WarGameplay *gameplay,
     return 1;
 }
 
-int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
-                            int key, int ctrl_held)
+int war_controls_handle_key_ex(WarControls *controls, WarGameplay *gameplay,
+                               int key, int ctrl_held, int shift_held)
 
 {
     const WarCommandCard *card;
@@ -883,7 +994,7 @@ int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
     }
     if (controls->gameplay_new && controls->rules &&
         controls->rules->allow_control_groups &&
-        !(gameplay->command_menu == 0x39 && !ctrl_held &&
+        !(gameplay->command_menu == 0x39 && !ctrl_held && !shift_held &&
           (key == '1' || key == '2' || key == '3'))) {
         int slot = group_index(key);
 
@@ -892,6 +1003,10 @@ int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
                 if (gameplay->session->sim.selected_count > 0) {
                     assign_group(controls, gameplay, slot);
                 }
+                return 1;
+            }
+            if (shift_held) {
+                unassign_group(controls, gameplay, slot);
                 return 1;
             }
             select_group(controls, gameplay, slot);
@@ -921,6 +1036,7 @@ int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
     if (key == 127 && !war_controls_target_active(controls) &&
         gameplay->session->sim.selected_count > 0) {
         int has_own_bldg = 0;
+        int has_last_hall = 0;
         int k;
 
         for (k = 0; k < gameplay->session->sim.selected_count; k++) {
@@ -930,13 +1046,28 @@ int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
             if (su->active && war_sim_is_building(su) &&
                 su->type != WAR_SIM_GOLD_MINE_TYPE &&
                 war_gameplay_is_controllable(gameplay->session, su)) {
-                has_own_bldg = 1;
-                break;
+                if (war_sim_can_demolish_unit(&gameplay->session->sim, su)) {
+                    has_own_bldg = 1;
+                    break;
+                }
+                has_last_hall = 1;
             }
         }
         if (has_own_bldg) {
             war_packet_enqueue_order(&gameplay->session->packets, -1, -1, 0,
                                      WAR_ORDER_DEMOLISH);
+            return 1;
+        }
+        if (has_last_hall) {
+            war_gameplay_set_status_notice(
+                gameplay,
+                war_loc_get("hud.error.cannot_demolish_last_hall",
+                            "cannot demolish last town hall"),
+                -1);
+            if (gameplay->session->war) {
+                war_audio_play_sfx(gameplay->session->war,
+                                   gameplay->session->war_size, 0x1ddu);
+            }
             return 1;
         }
     }
@@ -971,6 +1102,12 @@ int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
         return 0;
     }
     return war_gameplay_command_slot(gameplay, slot);
+}
+
+int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
+                            int key, int ctrl_held)
+{
+    return war_controls_handle_key_ex(controls, gameplay, key, ctrl_held, 0);
 }
 
 void war_controls_update(WarControls *controls, WarGameplay *gameplay,

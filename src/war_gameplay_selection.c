@@ -831,6 +831,17 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         return 1;
     }
     if (button->kind == WAR_COMMAND_DEMOLISH && war_sim_is_building(unit)) {
+        if (!war_sim_can_demolish_unit(&session->sim, unit)) {
+            war_gameplay_set_status_notice(
+                gameplay,
+                war_loc_get("hud.error.cannot_demolish_last_hall",
+                            "cannot demolish last town hall"),
+                slot);
+            if (session->war) {
+                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+            }
+            return 1;
+        }
         if (!war_packet_enqueue_order(&session->packets, -1, -1, 0,
                                       WAR_ORDER_DEMOLISH)) {
             return 1;

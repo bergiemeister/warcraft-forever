@@ -190,26 +190,26 @@ static void draw_formation_button_icon(SDL_Renderer *renderer,
 {
     int s = HUD_SCALE;
     int yoff = active ? s : 0;
-    int bw = 24 * s;
-    int bh = 15 * s;
+    int bw = 28 * s;
+    int bh = 19 * s;
     const char *lbl = "FRM";
 
     fill_rect(renderer, ix, iy + yoff, bw, bh,
               active ? 44 : 24, active ? 36 : 20, active ? 16 : 14);
     if (kind == WAR_COMMAND_FORM_MENU) {
         for (int dc = 0; dc < 3; dc++) {
-            fill_rect(renderer, ix + 10 + dc * 11, iy + yoff + 4, 6, 4,
+            fill_rect(renderer, ix + 11 + dc * 13, iy + yoff + 5, 8, 5,
                       236, 204, 96);
-            fill_rect(renderer, ix + 10 + dc * 11, iy + yoff + 11, 6, 4,
+            fill_rect(renderer, ix + 11 + dc * 13, iy + yoff + 13, 8, 5,
                       150, 190, 232);
         }
         lbl = "FRM";
     } else if (arg == WAR_FORMATION_LINE) {
         for (int dc = 0; dc < 4; dc++) {
-            fill_rect(renderer, ix + 8 + dc * 9, iy + yoff + 4, 5, 4,
+            fill_rect(renderer, ix + 10 + dc * 10, iy + yoff + 5, 6, 5,
                       active ? 255 : 224, active ? 236 : 200,
                       active ? 112 : 120);
-            fill_rect(renderer, ix + 8 + dc * 9, iy + yoff + 11, 5, 4,
+            fill_rect(renderer, ix + 10 + dc * 10, iy + yoff + 13, 6, 5,
                       active ? 255 : 200, active ? 236 : 180,
                       active ? 112 : 112);
         }
@@ -219,8 +219,8 @@ static void draw_formation_button_icon(SDL_Renderer *renderer,
             for (int dr = 0; dr < 3; dr++) {
                 int inner = (dc == 1 && dr == 1);
 
-                fill_rect(renderer, ix + 13 + dc * 9, iy + yoff + 3 + dr * 4,
-                          5, 3,
+                fill_rect(renderer, ix + 15 + dc * 10, iy + yoff + 3 + dr * 5,
+                          6, 4,
                           inner ? 96 : (active ? 255 : 224),
                           inner ? 208 : (active ? 236 : 200),
                           inner ? 255 : (active ? 112 : 120));
@@ -228,11 +228,11 @@ static void draw_formation_button_icon(SDL_Renderer *renderer,
         }
         lbl = "BOX";
     } else {
-        static const int sx[6] = {7, 21, 35, 13, 28, 21};
-        static const int sy[6] = {4, 4, 4, 11, 11, 8};
+        static const int sx[6] = {8, 25, 42, 16, 34, 25};
+        static const int sy[6] = {4, 4, 4, 13, 13, 9};
 
         for (int di = 0; di < 6; di++) {
-            fill_rect(renderer, ix + sx[di], iy + yoff + sy[di], 5, 4,
+            fill_rect(renderer, ix + sx[di], iy + yoff + sy[di], 6, 4,
                       active ? 255 : 224, active ? 236 : 200,
                       active ? 112 : 120);
         }
@@ -242,7 +242,7 @@ static void draw_formation_button_icon(SDL_Renderer *renderer,
         int tw = war_font_score_text_width(lbl, 1);
 
         war_draw_score_text_ui(renderer, lbl, ix + (bw - tw) / 2,
-                               iy + yoff + 19, 1, session->palette, active);
+                               iy + yoff + 24, 1, session->palette, active);
     }
 }
 
@@ -377,6 +377,12 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
             const char *help = war_command_button_help_text_for(
                 btn, session->player_race ? 1 : 0);
 
+            if (btn->kind == WAR_COMMAND_BUILD &&
+                (btn->arg == 0x28 || btn->arg == 0x29) &&
+                gameplay->gameplay_new) {
+                help = war_loc_get("cmd.help.build.town_hall_new",
+                                   "build town @1h@2all");
+            }
             if (help && help[0]) {
                 snprintf(out, size, "%s", help);
                 if (btn->kind == WAR_COMMAND_TRAIN && btn->arg < 0x20) {
@@ -472,11 +478,33 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                 valid_n++;
             }
         }
-        snprintf(out, size,
-                 is_wall
-                     ? war_loc_get("hud.status.wall_line_fmt", "build wall x%d")
-                     : war_loc_get("hud.status.road_line_fmt", "build road x%d"),
-                 valid_n);
+        {
+            const char *fmt =
+                is_wall
+                    ? war_loc_get("hud.status.wall_line_fmt", "build wall x%d")
+                    : war_loc_get("hud.status.road_line_fmt",
+                                  "build road x%d (+15%% spd)");
+            size_t pos = 0;
+
+            while (*fmt && pos + 1 < size) {
+                if (fmt[0] == '%' && fmt[1] == 'd') {
+                    int n = snprintf(out + pos, size - pos, "%d", valid_n);
+
+                    if (n > 0) {
+                        pos += (size_t)n < (size - 1 - pos)
+                                   ? (size_t)n
+                                   : (size - 1 - pos);
+                    }
+                    fmt += 2;
+                } else if (fmt[0] == '%' && fmt[1] == '%') {
+                    out[pos++] = '%';
+                    fmt += 2;
+                } else {
+                    out[pos++] = *fmt++;
+                }
+            }
+            out[pos] = '\0';
+        }
         if (show_costs) {
             *show_costs = valid_n > 0 ? 1 : 0;
         }
@@ -489,6 +517,12 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
         return 1;
     }
     if (war_controls_target_active(&gameplay->controls)) {
+        if (gameplay->controls.target_kind == WAR_COMMAND_ROAD) {
+            snprintf(out, size, "%s",
+                     war_loc_get("hud.status.select_road",
+                                 "build road (+15% speed)"));
+            return 1;
+        }
         if (gameplay->controls.target_kind == WAR_COMMAND_DEMOLISH) {
             snprintf(out, size, "%s",
                      war_loc_get("hud.status.select_demolish",

@@ -1,5 +1,6 @@
 #include "war_session.h"
 
+#include "war_ai.h"
 #include "war_archive.h"
 #include "war_audio.h"
 #include "war_font.h"
@@ -18,6 +19,12 @@
 static uint16_t session_rd16(const unsigned char *p)
 {
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
+}
+
+static uint32_t session_rd32(const unsigned char *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
 static void session_play_sound(const WarSession *session, unsigned int human_id,
@@ -526,6 +533,52 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
                 !got_gold_p1) {
                 session->sim.gold[1] = start_gold;
             }
+            if (size >= 0x80 && !session->custom_game &&
+                !session->net_play_flag) {
+                uint8_t ai_owner;
+
+                for (ai_owner = 1; ai_owner <= 3; ai_owner++) {
+                    int has_unit = 0;
+                    int placed_gold = 0;
+                    uint32_t sc_lumber =
+                        session_rd32(data + 0x5c + (size_t)ai_owner * 4u);
+                    uint32_t sc_gold =
+                        session_rd32(data + 0x70 + (size_t)ai_owner * 4u);
+
+                    for (i = 0; i < session->sim.count; i++) {
+                        const WarSimUnit *u = &session->sim.units[i];
+
+                        if (u->active && u->owner == ai_owner) {
+                            has_unit = 1;
+                            break;
+                        }
+                    }
+                    if (!has_unit) {
+                        continue;
+                    }
+                    session->sim.lumber[ai_owner] = sc_lumber;
+                    for (i = 0; i < session->sim.count; i++) {
+                        WarSimUnit *u = &session->sim.units[i];
+
+                        if (!u->active || u->owner != ai_owner) {
+                            continue;
+                        }
+                        if (u->type == WAR_SIM_TOWN_HALL_TYPE ||
+                            u->type == WAR_SIM_TOWN_HALL_TYPE_ALT ||
+                            u->type == WAR_SIM_DEPOT_TYPE_A ||
+                            u->type == WAR_SIM_DEPOT_TYPE_B) {
+                            if (u->gold == 0) {
+                                u->gold = sc_gold;
+                            }
+                            placed_gold = 1;
+                            break;
+                        }
+                    }
+                    if (!placed_gold) {
+                        session->sim.gold[ai_owner] = sc_gold;
+                    }
+                }
+            }
         }
     }
     if (size >= 0x98) {
@@ -546,6 +599,9 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
                     session->sim.lan_mode
                         ? 1
                         : (session->sim.coop_mode ? 0 : session->net_play_flag));
+    if (config) {
+        war_session_prepare_ai_economy(session);
+    }
     fprintf(stderr, "hud panels: %s\n",
             war_hud_init_race(&session->hud, war, war_size, data, size,
                               player_race)
@@ -575,6 +631,105 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
             session->palette ? "loaded" : "failed", session->sprite_count);
     war_audio_play_music(war, war_size, 0x11u + (scenario_id % 6u), 1);
     return 1;
+}
+
+int war_session_prepare_ai_economy(WarSession *session)
+{
+    int placed;
+
+    if (!session) {
+        return 0;
+    }
+    if (!session->custom_game && !session->net_play_flag &&
+        !session->sim.lan_mode && session->data && session->size >= 0x42) {
+        uint32_t start_lumber = (uint32_t)session_rd16(session->data + 0x3e);
+        uint32_t start_gold = (uint32_t)session_rd16(session->data + 0x40);
+        uint8_t ai_owner;
+
+        for (ai_owner = 1; ai_owner <= 3; ai_owner++) {
+            int has_base = 0;
+            int depot_idx = -1;
+            int i;
+
+            if ((session->sim.ai_player_mask & (uint8_t)(1u << ai_owner)) == 0 ||
+                war_sim_ai_difficulty(&session->sim, ai_owner) ==
+                    WAR_AI_CLASSIC) {
+                continue;
+            }
+            for (i = 0; i < session->sim.count; i++) {
+                const WarSimUnit *u = &session->sim.units[i];
+
+                if (!u->active || u->owner != ai_owner) {
+                    continue;
+                }
+                if (u->type >= 0x22u && u->type <= 0x31u) {
+                    has_base = 1;
+                }
+                if (depot_idx < 0 &&
+                    (u->type == WAR_SIM_TOWN_HALL_TYPE ||
+                     u->type == WAR_SIM_TOWN_HALL_TYPE_ALT ||
+                     u->type == WAR_SIM_DEPOT_TYPE_A ||
+                     u->type == WAR_SIM_DEPOT_TYPE_B)) {
+                    depot_idx = i;
+                }
+            }
+            if (!has_base) {
+                continue;
+            }
+            if (war_sim_player_gold(&session->sim, ai_owner) < 400u &&
+                start_gold >= 400u) {
+                int has_worker = 0;
+
+                for (i = 0; i < session->sim.count; i++) {
+                    const WarSimUnit *u = &session->sim.units[i];
+
+                    if (u->active && u->owner == ai_owner &&
+                        (u->type == 2 || u->type == 3)) {
+                        has_worker = 1;
+                        break;
+                    }
+                }
+                if (!has_worker) {
+                    if (depot_idx >= 0) {
+                        session->sim.units[depot_idx].gold = start_gold;
+                    } else {
+                        session->sim.gold[ai_owner] = start_gold;
+                    }
+                }
+            }
+            if (session->sim.lumber[ai_owner] > start_lumber) {
+                session->sim.lumber[ai_owner] = start_lumber;
+            }
+            if (war_sim_player_gold(&session->sim, ai_owner) > start_gold) {
+                for (i = 0; i < session->sim.count; i++) {
+                    WarSimUnit *u = &session->sim.units[i];
+
+                    if (u->active && u->owner == ai_owner &&
+                        (u->type == WAR_SIM_TOWN_HALL_TYPE ||
+                         u->type == WAR_SIM_TOWN_HALL_TYPE_ALT ||
+                         u->type == WAR_SIM_DEPOT_TYPE_A ||
+                         u->type == WAR_SIM_DEPOT_TYPE_B)) {
+                        u->gold = 0;
+                    }
+                }
+                session->sim.gold[ai_owner] = 0;
+                if (depot_idx >= 0) {
+                    session->sim.units[depot_idx].gold = start_gold;
+                } else {
+                    session->sim.gold[ai_owner] = start_gold;
+                }
+            }
+        }
+    }
+    placed = war_ai_prepare_economy(&session->sim);
+    if (placed > 0 && session->fog.cells) {
+        war_fog_rebuild(&session->fog, &session->sim, session->fog_owner,
+                        session->sim.lan_mode
+                            ? 1
+                            : (session->sim.coop_mode ? 0
+                                                      : session->net_play_flag));
+    }
+    return placed;
 }
 
 int war_session_init(WarSession *session, const unsigned char *war,
@@ -613,6 +768,7 @@ int war_session_init_coop(WarSession *session, const unsigned char *war,
         session->sim.rng_state = seed;
     }
     war_sim_set_difficulty(&session->sim, difficulty);
+    war_session_prepare_ai_economy(session);
     if (networked) {
         war_packet_enable_lockstep(&session->packets, session->sim.local_seat);
     }
@@ -866,6 +1022,7 @@ int war_session_init_lan(WarSession *session, const unsigned char *war,
     force_test_mission(session);
     war_fog_init(&session->fog, war, war_size, data, size);
     war_fog_rebuild(&session->fog, &session->sim, session->fog_owner, 1);
+    war_session_prepare_ai_economy(session);
     war_hud_init_race(&session->hud, war, war_size, data, size, player_race);
     session->palette = war_scenario_palette_load_race(war, war_size, data, size,
                                                       player_race);

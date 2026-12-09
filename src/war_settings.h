@@ -13,6 +13,7 @@ enum {
 typedef struct {
     int speed;
     int scroll_speed;
+    int key_scroll_speed;
     int controls_new;
     int gameplay_new;
     int difficulty;

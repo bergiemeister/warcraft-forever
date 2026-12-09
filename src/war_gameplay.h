@@ -46,6 +46,8 @@ struct WarGameplay {
     int arrow_hold_ticks;
     int scroll_acc_x;
     int scroll_acc_y;
+    int key_scroll_acc_x;
+    int key_scroll_acc_y;
     int scroll_x;
     int scroll_y;
     int mouse_edge_x;
@@ -58,6 +60,7 @@ struct WarGameplay {
     int gameplay_new;
     int graphics_new;
     int camera_scroll_speed;
+    int key_scroll_speed;
     int paused;
     int restart_countdown_sec;
     int idle_worker_cycle;
@@ -86,6 +89,7 @@ void war_gameplay_set_controls(WarGameplay *gameplay, int use_new_controls);
 void war_gameplay_set_gameplay_mode(WarGameplay *gameplay, int gameplay_new);
 void war_gameplay_set_graphics_mode(WarGameplay *gameplay, int graphics_new);
 void war_gameplay_set_scroll_speed(WarGameplay *gameplay, int speed);
+void war_gameplay_set_key_scroll_speed(WarGameplay *gameplay, int speed);
 void war_gameplay_set_building_keys(WarGameplay *gameplay,
                                     const int keys[WAR_BUILDING_BIND_COUNT]);
 void war_gameplay_enter(WarGameplay *gameplay, WarSession *session,

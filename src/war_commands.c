@@ -85,8 +85,8 @@ static const WarCommandCard human_build_advanced = {
     {BTN(0x1a, 'B', WAR_COMMAND_BUILD, 0x2e),
      BTN(0x1c, 'C', WAR_COMMAND_BUILD, 0x24),
      BTN(0x18, 'S', WAR_COMMAND_BUILD, 0x2c),
-     BTN(0x12, 'T', WAR_COMMAND_BUILD, 0x26),
      BTN(0x14, 'H', WAR_COMMAND_BUILD, 0x28),
+     BTN(0x12, 'T', WAR_COMMAND_BUILD, 0x26),
      BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
 };
 
@@ -95,8 +95,8 @@ static const WarCommandCard orc_build_advanced = {
     {BTN(0x1b, 'B', WAR_COMMAND_BUILD, 0x2f),
      BTN(0x1d, 'C', WAR_COMMAND_BUILD, 0x25),
      BTN(0x19, 'K', WAR_COMMAND_BUILD, 0x2d),
-     BTN(0x13, 'T', WAR_COMMAND_BUILD, 0x27),
      BTN(0x15, 'H', WAR_COMMAND_BUILD, 0x29),
+     BTN(0x13, 'T', WAR_COMMAND_BUILD, 0x27),
      BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
 };
 
@@ -846,7 +846,7 @@ const char *war_command_button_help_text(const WarCommandButton *button)
                     return war_loc_get("cmd.help.train.default", "@1t@2rain");
             }
         case WAR_COMMAND_ROAD:
-            return war_loc_get("cmd.help.road", "build @1r@2oad");
+            return war_loc_get("cmd.help.road", "build @1r@2oad (+15% speed)");
         case WAR_COMMAND_WALL:
             return war_loc_get("cmd.help.wall", "build @1w@2all");
         case WAR_COMMAND_RALLY:
@@ -977,6 +977,9 @@ int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
         }
         if (button->kind == WAR_COMMAND_RALLY) {
             return sim && sim->gameplay_new;
+        }
+        if (button->kind == WAR_COMMAND_DEMOLISH) {
+            return war_sim_can_demolish_unit(sim, unit);
         }
         if (unit->train_queued || unit->research_queued) {
             if (sim && sim->gameplay_new) {

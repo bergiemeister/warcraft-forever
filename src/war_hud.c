@@ -348,11 +348,18 @@ static void draw_panels(SDL_Renderer *renderer, const WarHud *hud,
     pop_cap = war_sim_player_food(sim, viewer);
     draw_food_icon(renderer, (WAR_HUD_COUNTER_X + 3) * HUD_SCALE,
                    2 * HUD_SCALE, HUD_SCALE);
-    snprintf(text, sizeof(text), "%d/%d", pop_used, pop_cap);
-    war_draw_score_text_ui(renderer, text,
-                           (WAR_HUD_COUNTER_X + 16) * HUD_SCALE,
-                           WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
-                           palette, pop_used >= pop_cap ? 1 : 0);
+    {
+        int food_focus =
+            (pop_used >= pop_cap)
+                ? 2
+                : ((pop_cap > 0 && pop_used + 3 >= pop_cap) ? 1 : 0);
+
+        snprintf(text, sizeof(text), "%d/%d", pop_used, pop_cap);
+        war_draw_score_text_ui(renderer, text,
+                               (WAR_HUD_COUNTER_X + 16) * HUD_SCALE,
+                               WAR_HUD_COUNTER_TEXT_Y * HUD_SCALE, HUD_SCALE,
+                               palette, food_focus);
+    }
     snprintf(text, sizeof(text), "%d", hud->lumber);
     lw = war_font_score_text_width(text, 1);
     war_draw_score_text_ui(renderer, text,

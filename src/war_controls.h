@@ -73,6 +73,8 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
                               int shift_held);
 int war_controls_handle_key(WarControls *controls, WarGameplay *gameplay,
                             int key, int ctrl_held);
+int war_controls_handle_key_ex(WarControls *controls, WarGameplay *gameplay,
+                               int key, int ctrl_held, int shift_held);
 void war_controls_update(WarControls *controls, WarGameplay *gameplay,
                          const WarInput *input, int logical_x, int logical_y);
 void war_controls_draw_cursor(SDL_Renderer *renderer,
