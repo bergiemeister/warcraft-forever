@@ -212,6 +212,7 @@
 #define LAN_CODE_AI2_TEAM 249u
 #define LAN_CODE_AI1_DIFF 250u
 #define LAN_CODE_AI2_DIFF 251u
+#define LAN_CODE_GAME_MODE 252u
 #define SAVE_SLOT_CODE_BASE 260u
 #define MP_NET_PKT_LOAD_BEGIN 0x60u
 #define MP_NET_PKT_LOAD_CHUNK 0x61u
@@ -498,6 +499,7 @@ static uint32_t lan_countdown_next_ms;
 static int lan_opts_snap_speed;
 static int lan_opts_snap_pop;
 static int lan_opts_snap_gnew;
+static int lan_opts_snap_diff;
 static int custom_sub_for_lan;
 static uint8_t lan_p2_prefs_seq;
 static uint8_t lan_host_ack_prefs_seq;
@@ -4502,6 +4504,7 @@ static void coop_close_net(WarNet *net, int *net_ready, uint8_t seat)
     memset(coop_unit_roles, 0, sizeof(coop_unit_roles));
     online_session_active = 0;
     online_room_code[0] = '\0';
+    mp_clear_match_overrides();
 }
 
 static void mp_send_ready_pkt(WarNet *net, int net_ready, uint8_t pkt_type,
@@ -4917,17 +4920,19 @@ static int start_coop_campaign_session(WarSession *session, int *session_active,
                                            : option_pop_limit;
     int gnew = networked && local_seat != 0 ? effective_gameplay_new()
                                             : option_gameplay_new;
+    uint8_t eff_diff =
+        (uint8_t)clamp_difficulty_for_mode((int)difficulty, gnew);
 
     if (!networked || local_seat == 0) {
         mp_match_speed = option_speed;
         mp_match_pop_limit = option_pop_limit;
         mp_match_gameplay_new = option_gameplay_new;
-        mp_match_difficulty = (int)difficulty;
+        mp_match_difficulty = (int)eff_diff;
     }
     war_session_shutdown(session);
     reset_sim_clock();
     *session_active = war_session_init_coop(session, war, war_size, scenario,
-                                            local_seat, seed, difficulty,
+                                            local_seat, seed, eff_diff,
                                             networked);
     *coop_active = *session_active;
     coop_campaign_session = *session_active;
@@ -5172,7 +5177,11 @@ static void lan_unpack_config_pkt(const uint8_t *pkt, size_t size,
                                   uint32_t *match_id)
 {
     int i;
+    int gmode = WAR_GAMEPLAY_NEW;
 
+    if (size >= 43) {
+        gmode = clamp_gameplay_mode((int)pkt[42]);
+    }
     for (i = 0; i < 4; i++) {
         cfg->active[i] = pkt[2 + i];
         cfg->is_ai[i] = pkt[6 + i];
@@ -5184,10 +5193,13 @@ static void lan_unpack_config_pkt(const uint8_t *pkt, size_t size,
     }
     cfg->map_group = pkt[25];
     cfg->map_index = pkt[26];
-    cfg->difficulty = pkt[27] & 3u;
+    cfg->difficulty =
+        (uint8_t)clamp_difficulty_for_mode((int)(pkt[27] & 3u), gmode);
     if (size >= 50) {
         for (i = 0; i < 4; i++) {
-            cfg->slot_diff[i] = pkt[46 + i] & 3u;
+            cfg->slot_diff[i] =
+                (uint8_t)clamp_difficulty_for_mode((int)(pkt[46 + i] & 3u),
+                                                   gmode);
         }
     } else {
         for (i = 0; i < 4; i++) {
@@ -5225,8 +5237,10 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
         }
         return;
     }
-    sync_new_exp_difficulty_limits(option_gameplay_new);
-    lan_config.difficulty = (uint8_t)option_difficulty;
+    if (lan_role == COOP_ROLE_HOST) {
+        sync_new_exp_difficulty_limits(option_gameplay_new);
+        lan_config.difficulty = (uint8_t)option_difficulty;
+    }
     option_reset_dialog(dialog, data, 2048);
     dialog->x = 0;
     dialog->y = 0;
@@ -5333,13 +5347,19 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
                         100);
         }
 
-        snprintf(line, sizeof(line),
-                 war_loc_get("ui.lan.set_army_fmt", "Set @1A@2rmy (%d)"),
+        snprintf(line, sizeof(line), "Army(%d)",
                  custom_army_total(lan_config.army));
-        mp_add_item(dialog, data, &used, 12, 101, 90, 13, LAN_CODE_ARMY, 'A',
-                    line, 0, 0, 105);
-        mp_add_item(dialog, data, &used, 106, 101, 91, 13, LAN_CODE_MAP, 'M',
-                    war_loc_get("ui.custom.set_map", "Set @1M@2ap"), 0, 0, 105);
+        mp_add_item(dialog, data, &used, 12, 101, 56, 13, LAN_CODE_ARMY, 'A',
+                    line, 0, 0, 100);
+        mp_add_item(dialog, data, &used, 70, 101, 56, 13, LAN_CODE_MAP, 'M',
+                    war_loc_get("ui.custom.set_map", "Set @1M@2ap"), 0, 0, 100);
+        snprintf(line, sizeof(line), "MODE:%s",
+                 option_gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE
+                     ? "EXP"
+                     : (option_gameplay_new == WAR_GAMEPLAY_CLASSIC ? "CLSC"
+                                                                    : "NEW"));
+        mp_add_item(dialog, data, &used, 128, 101, 69, 13, LAN_CODE_GAME_MODE,
+                    'G', line, 0, 0, 100);
 
         mp_add_item(dialog, data, &used, 11, 176, 187, 14, LAN_CODE_CHAT_EDIT,
                     0, "", 0, 0, 0);
@@ -5469,6 +5489,7 @@ static void lan_close_net(WarNet *net, int *net_ready, uint8_t seat)
     lan_lobby_state.chat_editing = 0;
     online_session_active = 0;
     online_room_code[0] = '\0';
+    mp_clear_match_overrides();
 }
 
 static void lan_send_client_prefs(WarNet *net, int net_ready)
@@ -5496,17 +5517,32 @@ static int start_lan_game_session(WarSession *session, int *session_active,
                                            : option_pop_limit;
     int gnew = networked && local_seat != 0 ? effective_gameplay_new()
                                             : option_gameplay_new;
+    WarLanConfig eff_cfg;
+    const WarLanConfig *use_cfg = cfg;
 
+    if (cfg) {
+        int si;
+
+        eff_cfg = *cfg;
+        eff_cfg.difficulty = (uint8_t)clamp_difficulty_for_mode(
+            (int)eff_cfg.difficulty, gnew);
+        for (si = 0; si < 4; si++) {
+            eff_cfg.slot_diff[si] = (uint8_t)clamp_difficulty_for_mode(
+                (int)eff_cfg.slot_diff[si], gnew);
+        }
+        use_cfg = &eff_cfg;
+    }
     if (!networked || local_seat == 0) {
         mp_match_speed = option_speed;
         mp_match_pop_limit = option_pop_limit;
         mp_match_gameplay_new = option_gameplay_new;
-        mp_match_difficulty = cfg ? (int)cfg->difficulty : option_difficulty;
+        mp_match_difficulty =
+            use_cfg ? (int)use_cfg->difficulty : option_difficulty;
     }
     war_session_shutdown(session);
     reset_sim_clock();
     *session_active = war_session_init_lan(session, war, war_size, scenario,
-                                           local_seat, cfg, networked);
+                                           local_seat, use_cfg, networked);
     *coop_active = 0;
     coop_campaign_session = 0;
     lan_session_active = *session_active;
@@ -5673,6 +5709,7 @@ static void lan_launch_match(WarSession *session, int *session_active,
     lan_config.active[1] = 1;
     lan_config.is_ai[0] = 0;
     lan_config.is_ai[1] = 0;
+    sync_new_exp_difficulty_limits(option_gameplay_new);
     sc = war_lan_resolve_scenario(&lan_config, lan_seed);
     lan_match_id++;
     for (k = 0; k < 3; k++) {
@@ -5710,6 +5747,7 @@ static void coop_launch_match(WarSession *session, int *session_active,
     if (coop_seed == 0) {
         coop_seed = 0x12345678u;
     }
+    sync_new_exp_difficulty_limits(option_gameplay_new);
     coop_match_id++;
     for (k = 0; k < 3; k++) {
         coop_send_control_pkt(net, net_ready, COOP_NET_PKT_START,
@@ -7004,6 +7042,7 @@ static void pump_online_browser(WarNet *net, int *net_ready, WarDialog *lobby_dl
             online_session_active = 1;
             snprintf(online_room_code, sizeof(online_room_code), "%s", code);
             online_last_keepalive_ms = now;
+            mp_clear_match_overrides();
 
             if (mode == WAR_RLY_MODE_COOP) {
                 coop_role = COOP_ROLE_JOIN;
@@ -7704,6 +7743,9 @@ static void pump_coop_lobby(WarSession *session, int *session_active,
                 if (size >= 20) {
                     mp_match_gameplay_new = clamp_gameplay_mode((int)buf[18]);
                 }
+                coop_difficulty = (uint8_t)clamp_difficulty_for_mode(
+                    (int)coop_difficulty, effective_gameplay_new());
+                mp_match_difficulty = (int)coop_difficulty;
                 if (size >= 21) {
                     coop_lobby_state.p1_ready = buf[19] ? 1u : 0u;
                     coop_lobby_state.p2_ready = buf[20] ? 1u : 0u;
@@ -7779,6 +7821,9 @@ static void pump_coop_lobby(WarSession *session, int *session_active,
                     if (size >= 20) {
                         mp_match_gameplay_new = clamp_gameplay_mode((int)buf[18]);
                     }
+                    coop_difficulty = (uint8_t)clamp_difficulty_for_mode(
+                        (int)coop_difficulty, effective_gameplay_new());
+                    mp_match_difficulty = (int)coop_difficulty;
                     if (size >= 54) {
                         char pname[16];
 
@@ -10525,6 +10570,7 @@ int main(int argc, char **argv)
                        (options_return_state == UI_STATE_LOBBY ||
                         options_return_state == UI_STATE_LAN_GAME)) {
                 ui_state = options_return_state;
+                sync_new_exp_difficulty_limits(option_gameplay_new);
                 if (ui_state == UI_STATE_LOBBY) {
                     coop_difficulty = (uint8_t)option_difficulty;
                     if (option_speed != coop_opts_snap_speed ||
@@ -10554,7 +10600,8 @@ int main(int argc, char **argv)
                     lan_config.difficulty = (uint8_t)option_difficulty;
                     if (option_speed != lan_opts_snap_speed ||
                         option_pop_limit != lan_opts_snap_pop ||
-                        option_gameplay_new != lan_opts_snap_gnew) {
+                        option_gameplay_new != lan_opts_snap_gnew ||
+                        option_difficulty != lan_opts_snap_diff) {
                         lan_lobby_state.p1_ready = 0;
                         lan_lobby_state.p2_ready = 0;
                         lan_cancel_countdown(&net, net_ready, 1);
@@ -12300,6 +12347,7 @@ int main(int argc, char **argv)
                 if (options_return_state == UI_STATE_LOBBY ||
                     options_return_state == UI_STATE_LAN_GAME) {
                     ui_state = options_return_state;
+                    sync_new_exp_difficulty_limits(option_gameplay_new);
                     if (ui_state == UI_STATE_LOBBY) {
                         coop_difficulty = (uint8_t)option_difficulty;
                         if (option_speed != coop_opts_snap_speed ||
@@ -12330,7 +12378,8 @@ int main(int argc, char **argv)
                         lan_config.difficulty = (uint8_t)option_difficulty;
                         if (option_speed != lan_opts_snap_speed ||
                             option_pop_limit != lan_opts_snap_pop ||
-                            option_gameplay_new != lan_opts_snap_gnew) {
+                            option_gameplay_new != lan_opts_snap_gnew ||
+                            option_difficulty != lan_opts_snap_diff) {
                             lan_lobby_state.p2_ready = 0;
                             lan_cancel_countdown(&net, net_ready, 0);
                             mp_send_sys_chat(
@@ -13595,9 +13644,35 @@ int main(int argc, char **argv)
                     lan_opts_snap_speed = option_speed;
                     lan_opts_snap_pop = option_pop_limit;
                     lan_opts_snap_gnew = option_gameplay_new;
+                    lan_opts_snap_diff = option_difficulty;
                     options_return_state = UI_STATE_LAN_GAME;
                     rebuild_gameplay_options_dialog();
                     ui_state = UI_STATE_OPTIONS_GAMEPLAY;
+                }
+            } else if (ui_state == UI_STATE_LAN_GAME &&
+                       code == LAN_CODE_GAME_MODE) {
+                if (lan_role == COOP_ROLE_HOST) {
+                    option_gameplay_new =
+                        cycle_gameplay_mode(option_gameplay_new);
+                    sync_new_exp_difficulty_limits(option_gameplay_new);
+                    lan_config.difficulty = (uint8_t)option_difficulty;
+                    save_host_settings();
+                    lan_lobby_state.p1_ready = 0;
+                    lan_lobby_state.p2_ready = 0;
+                    lan_cancel_countdown(&net, net_ready, 1);
+                    mp_send_sys_chat(
+                        &net, net_ready, &lan_lobby_state, LAN_NET_PKT_CHAT,
+                        "HOST SET MODE: %s",
+                        gameplay_mode_label(option_gameplay_new));
+                    if (lan_hosting && lan_peer_connected) {
+                        lan_send_config_pkt(&net, net_ready, LAN_NET_PKT_WELCOME,
+                                            &lan_config, 0, lan_seed,
+                                            (uint8_t)option_speed, lan_match_id);
+                    }
+                    build_lan_lobby_dialog(&lan_lobby_dialog, &lan_lobby_ready);
+                    if (option_gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+                        open_new_exp_warning(&ui_state);
+                    }
                 }
             } else if (ui_state == UI_STATE_LAN_GAME &&
                        code == LAN_CODE_P1_RACE) {

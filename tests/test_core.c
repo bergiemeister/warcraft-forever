@@ -12560,6 +12560,67 @@ int main(int argc, char **argv)
                         return 1;
                     }
                 }
+
+                /* 10o. LAN & Online Skirmish init in New Experience clamps CLASSIC AI & initializes starting armies */
+                {
+                    static WarSession l1;
+                    static WarSession l2;
+                    WarLanConfig cfg;
+                    unsigned int sc;
+                    int has_exp_combat = 0;
+
+                    memset(&cfg, 0, sizeof(cfg));
+                    cfg.active[0] = 1; cfg.active[1] = 1;
+                    cfg.active[2] = 1; cfg.active[3] = 0;
+                    cfg.is_ai[0] = 0; cfg.is_ai[1] = 0; cfg.is_ai[2] = 1;
+                    cfg.race[0] = 0; cfg.race[1] = 1; cfg.race[2] = 0;
+                    cfg.team[0] = 0; cfg.team[1] = 0; cfg.team[2] = 1;
+                    cfg.army[1] = 2; /* 2 Footmen/Grunts */
+                    cfg.army[2] = 1; /* 1 Archer/Spearman */
+                    cfg.map_group = 0;
+                    cfg.map_index = 0;
+                    cfg.difficulty = WAR_AI_HARD;
+                    cfg.slot_diff[0] = WAR_AI_EASY;
+                    cfg.slot_diff[1] = WAR_AI_EASY;
+                    cfg.slot_diff[2] = WAR_AI_CLASSIC; /* must clamp to EASY in New Experience */
+                    cfg.seed = 0x55aa1234u;
+                    sc = war_lan_resolve_scenario(&cfg, cfg.seed);
+
+                    if (!check(war_session_init_lan(&l1, war, war_size, sc, 0, &cfg, 1) &&
+                                   war_session_init_lan(&l2, war, war_size, sc, 1, &cfg, 1),
+                               "new experience: LAN/Online Skirmish init succeeds for P1 & P2")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_set_gameplay_new(&l1.sim, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    war_sim_set_gameplay_new(&l2.sim, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    for (int k = 0; k < l1.sim.count; k++) {
+                        const WarSimUnit *u = &l1.sim.units[k];
+
+                        if (u->active && !war_sim_is_building(u) &&
+                            war_exp_is_eligible_type(u->type) &&
+                            u->exp_autocast == 0x7u) {
+                            has_exp_combat = 1;
+                            break;
+                        }
+                    }
+                    for (int t = 0; t < 10; t++) {
+                        war_sim_tick(&l1.sim);
+                        war_sim_tick(&l2.sim);
+                    }
+                    if (!check(has_exp_combat &&
+                                   l1.sim.gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+                                   war_sim_ai_difficulty(&l1.sim, 2) == WAR_AI_EASY &&
+                                   war_sim_checksum(&l1.sim) == war_sim_checksum(&l2.sim),
+                               "new experience: LAN/Online Skirmish clamps CLASSIC AI, initializes starting units & stays lockstep-synced")) {
+                        war_session_shutdown(&l1);
+                        war_session_shutdown(&l2);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&l1);
+                    war_session_shutdown(&l2);
+                }
             }
         }
         free(war);
