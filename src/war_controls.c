@@ -448,9 +448,10 @@ static void sync_coop_group_claims(WarControls *controls, WarSession *session,
     for (i = 0; i < prev_count; i++) {
         uint16_t old_idx = prev_indices[i];
 
-        if (war_controls_unit_group(controls, old_idx) < 0 &&
+        if (war_controls_unit_group(controls, old_idx) <= 0 &&
             old_idx < (uint16_t)session->sim.count &&
-            session->sim.units[old_idx].coop_group_owner == my_claim) {
+            (session->sim.units[old_idx].coop_group_owner == my_claim ||
+             session->packets.lockstep_enabled)) {
             war_packet_enqueue_order(&session->packets, 0, 0,
                                      (uint16_t)(old_idx + 1u),
                                      WAR_ORDER_COOP_GROUP);

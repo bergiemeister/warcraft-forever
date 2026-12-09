@@ -10539,20 +10539,26 @@ int main(int argc, char **argv)
                 }
                 cs.sim.gameplay_new = 1;
                 war_gameplay_init(&cg, &cs);
-                cg.gameplay_new = 1;
-                cg.controls.gameplay_new = 1;
+                war_gameplay_set_controls(&cg, 1);
+                war_gameplay_set_gameplay_mode(&cg, 1);
                 /* Find an active mobile unit owned by player 0 */
                 {
                     int uidx = -1;
+                    int uidx2 = -1;
 
                     for (int u = 0; u < cs.sim.count; u++) {
                         if (cs.sim.units[u].active && cs.sim.units[u].owner == 0 &&
                             !war_sim_is_building(&cs.sim.units[u])) {
-                            uidx = u;
-                            break;
+                            if (uidx < 0) {
+                                uidx = u;
+                            } else {
+                                uidx2 = u;
+                                break;
+                            }
                         }
                     }
-                    if (!check(uidx >= 0, "co-op test found mobile player unit")) {
+                    if (!check(uidx >= 0 && uidx2 >= 0,
+                               "co-op test found mobile player units")) {
                         war_gameplay_leave(&cg);
                         war_session_shutdown(&cs);
                         free(war);
@@ -10561,8 +10567,7 @@ int main(int argc, char **argv)
                     csel[0] = (uint16_t)uidx;
                     war_sim_select(&cs.sim, csel, 1);
                     war_controls_handle_key_ex(&cg.controls, &cg, '1', 1, 0);
-                    /* Apply queued packet order directly via war_sim_order */
-                    war_sim_order(&cs.sim, 1, 0, 0, WAR_ORDER_COOP_GROUP);
+                    war_packet_tick(&cs.packets, &cs.sim, 0);
                     if (!check(cs.sim.units[uidx].coop_group_owner == 1 &&
                                    war_sim_coop_seat_can_control(&cs.sim, 0,
                                                                  &cs.sim.units[uidx]) &&
@@ -10602,15 +10607,34 @@ int main(int argc, char **argv)
                         war_session_shutdown(&ls);
                         remove(spath);
                     }
-                    /* Shift+1 removes selected unit from group 1 & unlocks for partner */
+                    /* Shift+1 removes selected unit from group 1 & unlocks for partner via real packet queue */
                     war_controls_handle_key_ex(&cg.controls, &cg, '1', 0, 1);
-                    war_sim_order(&cs.sim, 0, 0, (uint16_t)(uidx + 1),
-                                  WAR_ORDER_COOP_GROUP);
+                    war_packet_tick(&cs.packets, &cs.sim, 0);
                     if (!check(cg.controls.group_counts[0] == 0 &&
                                    cs.sim.units[uidx].coop_group_owner == 0 &&
                                    war_sim_coop_seat_can_control(&cs.sim, 1,
                                                                  &cs.sim.units[uidx]),
                                "Shift+1 unassigns unit from group and releases co-op lock")) {
+                        war_gameplay_leave(&cg);
+                        war_session_shutdown(&cs);
+                        free(war);
+                        return 1;
+                    }
+                    /* Reassigning group 1 with Ctrl+1 on a different unit unlocks the old unit */
+                    war_sim_select(&cs.sim, csel, 1);
+                    war_controls_handle_key_ex(&cg.controls, &cg, '1', 1, 0);
+                    war_packet_tick(&cs.packets, &cs.sim, 0);
+                    csel[0] = (uint16_t)uidx2;
+                    war_sim_select(&cs.sim, csel, 1);
+                    war_controls_handle_key_ex(&cg.controls, &cg, '1', 1, 0);
+                    war_packet_tick(&cs.packets, &cs.sim, 0);
+                    if (!check(cs.sim.units[uidx].coop_group_owner == 0 &&
+                                   war_sim_coop_seat_can_control(&cs.sim, 1,
+                                                                 &cs.sim.units[uidx]) &&
+                                   cs.sim.units[uidx2].coop_group_owner == 1 &&
+                                   !war_sim_coop_seat_can_control(&cs.sim, 1,
+                                                                  &cs.sim.units[uidx2]),
+                               "Ctrl+1 overwrite releases old unit co-op lock and locks new unit")) {
                         war_gameplay_leave(&cg);
                         war_session_shutdown(&cs);
                         free(war);
