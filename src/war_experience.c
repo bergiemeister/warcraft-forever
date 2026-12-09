@@ -56,7 +56,7 @@ static const WarExpAbilityDef ability_defs[WAR_EXP_AB_COUNT] = {
 
     /* ======================== HUNTER: SPEARMAN (SURVIVAL) ======================== */
     [WAR_EXP_AB_SPEAR_THROW] = {
-        WAR_EXP_AB_SPEAR_THROW, "Spear Throw", "SPR", '1', 0, 10, 0, S(1), 5, 0,
+        WAR_EXP_AB_SPEAR_THROW, "Spear Throw", "SPR", '1', 0, 10, 0, S(8), 5, 0,
         12, 20, S(6), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_POISON, 0, 0, 0x4b, {110, 210, 72}
     },
     [WAR_EXP_AB_MONGOOSE_BITE] = {

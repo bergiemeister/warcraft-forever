@@ -76,8 +76,7 @@ int war_sim_is_new_experience(const WarSim *sim)
 
 uint8_t war_sim_unit_range_for(const WarSim *sim, const WarSimUnit *unit)
 {
-    if (unit && war_sim_is_new_experience(sim) &&
-        unit->type == 0x09 && unit->exp_spear_thrown) {
+    if (unit && war_sim_is_new_experience(sim) && unit->type == 0x09) {
         return 1;
     }
     return unit ? war_sim_unit_range(unit->type) : 1;
@@ -130,8 +129,7 @@ uint16_t war_sim_unit_damage(const WarSim *sim, const WarSimUnit *unit)
         break;
     case 8:
     case 9:
-        if (war_sim_is_new_experience(sim) && unit->type == 9 &&
-            unit->exp_spear_thrown) {
+        if (war_sim_is_new_experience(sim) && unit->type == 9) {
             base = 11;
         } else {
             base = 4;
@@ -171,8 +169,7 @@ uint16_t war_sim_unit_damage(const WarSim *sim, const WarSimUnit *unit)
     }
     if (sim && unit->owner < 5) {
         if ((unit->type == 8 || unit->type == 9) &&
-            !(war_sim_is_new_experience(sim) && unit->type == 9 &&
-              unit->exp_spear_thrown)) {
+            !(war_sim_is_new_experience(sim) && unit->type == 9)) {
             base = (uint16_t)(base + sim->upgrades[unit->owner][0] * 2u);
         } else if (!war_sim_is_caster(unit->type) && unit->type < 0x20) {
             base = (uint16_t)(base + sim->upgrades[unit->owner][1] * 2u);
@@ -610,12 +607,6 @@ int war_sim_can_cast_exp_ability(const WarSim *sim, const WarSimUnit *unit,
     if (unit->exp_rank < def->rank_req) {
         if (out_reason) {
             *out_reason = 1; /* locked by rank */
-        }
-        return 0;
-    }
-    if (ab == WAR_EXP_AB_SPEAR_THROW && unit->exp_spear_thrown) {
-        if (out_reason) {
-            *out_reason = 5; /* spear already thrown */
         }
         return 0;
     }
@@ -4192,6 +4183,110 @@ static uint16_t exp_dot_dur_for_effect(WarExpEffectId eff)
     }
 }
 
+static int find_spear_ranged_tile(
+    const WarSim *sim, const WarSimUnit *unit, const WarSimUnit *target,
+    const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE], int *out_x,
+    int *out_y)
+{
+    int best_x = -1;
+    int best_y = -1;
+    int best_score = 0x7fffffff;
+    int min_x;
+    int max_x;
+    int min_y;
+    int max_y;
+    int rx;
+    int ry;
+
+    if (!sim || !unit || !target || !out_x || !out_y) {
+        return 0;
+    }
+    min_x = unit->tx - 3;
+    max_x = unit->tx + 3;
+    min_y = unit->ty - 3;
+    max_y = unit->ty + 3;
+    if (min_x < 0) {
+        min_x = 0;
+    }
+    if (min_y < 0) {
+        min_y = 0;
+    }
+    if (max_x >= WAR_GRID_SIDE) {
+        max_x = WAR_GRID_SIDE - 1;
+    }
+    if (max_y >= WAR_GRID_SIDE) {
+        max_y = WAR_GRID_SIDE - 1;
+    }
+    for (ry = min_y; ry <= max_y; ry++) {
+        for (rx = min_x; rx <= max_x; rx++) {
+            int dt = tile_distance_chebyshev(rx, ry, target->tx, target->ty);
+            int du = tile_distance_chebyshev(rx, ry, unit->tx, unit->ty);
+            int occ = 0;
+            int bldg_hit = 0;
+            int j;
+            int score;
+
+            if (dt < 2 || dt > 5) {
+                continue;
+            }
+            if (blocked) {
+                if (blocked[ry][rx]) {
+                    continue;
+                }
+            } else {
+                if (sim->terrain_flags &&
+                    (sim->terrain_flags[ry * WAR_MAP_SIZE + rx] & 0x03ccu) !=
+                        0) {
+                    continue;
+                }
+                for (j = 0; j < sim->count; j++) {
+                    const WarSimUnit *b = &sim->units[j];
+                    int bw;
+                    int bh;
+
+                    if (!b->active || !war_sim_is_building(b)) {
+                        continue;
+                    }
+                    war_sim_unit_footprint(b->type, &bw, &bh);
+                    if (rx >= b->tx && rx < b->tx + bw &&
+                        ry >= b->ty && ry < b->ty + bh) {
+                        bldg_hit = 1;
+                        break;
+                    }
+                }
+                if (bldg_hit) {
+                    continue;
+                }
+            }
+            for (j = 0; j < sim->count; j++) {
+                const WarSimUnit *o = &sim->units[j];
+
+                if (o == unit || !o->active || war_sim_is_building(o) ||
+                    o->type == WAR_SIM_CORPSE_TYPE) {
+                    continue;
+                }
+                if (o->tx == rx && o->ty == ry) {
+                    occ = 1;
+                    break;
+                }
+            }
+            score = du * 10 + (dt == 2 ? 0 : (dt == 3 ? 2 : 8)) +
+                    (occ ? 100 : 0);
+            if (score < best_score) {
+                best_score = score;
+                best_x = rx;
+                best_y = ry;
+            }
+        }
+    }
+    if (best_x < 0) {
+        return 0;
+    }
+    *out_x = best_x;
+    *out_y = best_y;
+    return 1;
+}
+
 static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
                             int16_t x, int16_t y, uint16_t unit_ref)
 {
@@ -4485,8 +4580,14 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         if (target->active) {
             exp_apply_effect(sim, caster, target, WAR_EXP_EFF_POISON,
                              def->dur_ticks);
+            caster->order = WAR_ORDER_ATTACK;
+            caster->target_ref = (uint16_t)(target - sim->units + 1);
+            caster->dest_x = target->tx;
+            caster->dest_y = target->ty;
+        } else {
+            caster->target_ref = 0;
+            pop_unit_queued_order(sim, caster);
         }
-        caster->exp_spear_thrown = 1;
         return 1;
     case WAR_EXP_AB_HOLY_LIGHT:
     case WAR_EXP_AB_FLASH_OF_LIGHT:
@@ -5540,7 +5641,7 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
 
         if (cand->active) {
             atk_target = cand;
-            atk_range = (int)war_sim_unit_range(unit->type);
+            atk_range = (int)war_sim_unit_range_for(sim, unit);
         }
     }
 
@@ -6741,11 +6842,25 @@ static int exp_autocast_step(WarSim *sim, WarSimUnit *unit)
             }
             if (best >= 0) {
                 const WarSimUnit *ene = &sim->units[best];
+                int d_ene = tile_distance_chebyshev(unit->tx, unit->ty,
+                                                    ene->tx, ene->ty);
 
-                if (ab == WAR_EXP_AB_CHARGE &&
-                    tile_distance_chebyshev(unit->tx, unit->ty, ene->tx,
-                                            ene->ty) < 2) {
+                if (ab == WAR_EXP_AB_CHARGE && d_ene < 2) {
                     continue;
+                }
+                if (ab == WAR_EXP_AB_SPEAR_THROW && d_ene <= 1) {
+                    int rx;
+                    int ry;
+
+                    if (find_spear_ranged_tile(sim, unit, ene, NULL, &rx,
+                                               &ry)) {
+                        unit->order = WAR_ORDER_EXP_CAST;
+                        unit->exp_cast_ab = (uint8_t)slot;
+                        unit->target_ref = (uint16_t)(best + 1);
+                        unit->dest_x = (int16_t)rx;
+                        unit->dest_y = (int16_t)ry;
+                        return 1;
+                    }
                 }
                 if (exp_cast_execute(sim, unit, slot, ene->tx, ene->ty,
                                      (uint16_t)(best + 1))) {
@@ -7071,16 +7186,80 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
             }
             tx_goal = sim->units[unit->target_ref - 1].tx;
             ty_goal = sim->units[unit->target_ref - 1].ty;
+            if (ab != WAR_EXP_AB_SPEAR_THROW ||
+                tile_distance_chebyshev(unit->tx, unit->ty, tx_goal, ty_goal) >
+                    (int)def->range) {
+                unit->dest_x = (int16_t)tx_goal;
+                unit->dest_y = (int16_t)ty_goal;
+            }
+        }
+        dist = tile_distance_chebyshev(unit->tx, unit->ty, tx_goal, ty_goal);
+        if (ab == WAR_EXP_AB_SPEAR_THROW) {
+            const WarSimUnit *tgt_u = &sim->units[unit->target_ref - 1];
+            int pxd = unit->px - tgt_u->px;
+            int pyd = unit->py - tgt_u->py;
+            int pdist = (pxd < 0 ? -pxd : pxd) > (pyd < 0 ? -pyd : pyd)
+                            ? (pxd < 0 ? -pxd : pxd)
+                            : (pyd < 0 ? -pyd : pyd);
+
+            if (pdist >= 28 && dist <= (int)def->range) {
+                face_toward(unit, tx_goal - unit->tx, ty_goal - unit->ty);
+                exp_cast_execute(sim, unit, slot, (int16_t)tx_goal,
+                                 (int16_t)ty_goal, unit->target_ref);
+                unit->exp_cast_ab = 0;
+                return;
+            }
+            if (pdist < 28) {
+                int cur_dt = tile_distance_chebyshev(unit->dest_x, unit->dest_y,
+                                                     tx_goal, ty_goal);
+                int rx = unit->dest_x;
+                int ry = unit->dest_y;
+
+                if (cur_dt < 2 || cur_dt > (int)def->range ||
+                    blocked[unit->dest_y][unit->dest_x]) {
+                    if (!find_spear_ranged_tile(sim, unit, tgt_u, blocked, &rx,
+                                                &ry)) {
+                        face_toward(unit, tx_goal - unit->tx,
+                                    ty_goal - unit->ty);
+                        exp_cast_execute(sim, unit, slot, (int16_t)tx_goal,
+                                         (int16_t)ty_goal, unit->target_ref);
+                        unit->exp_cast_ab = 0;
+                        return;
+                    }
+                    unit->dest_x = (int16_t)rx;
+                    unit->dest_y = (int16_t)ry;
+                }
+                if (move_toward_dest(sim, unit, blocked)) {
+                    face_toward(unit, tx_goal - unit->tx, ty_goal - unit->ty);
+                    exp_cast_execute(sim, unit, slot, (int16_t)tx_goal,
+                                     (int16_t)ty_goal, unit->target_ref);
+                    unit->exp_cast_ab = 0;
+                    return;
+                }
+                pxd = unit->px - tgt_u->px;
+                pyd = unit->py - tgt_u->py;
+                pdist = (pxd < 0 ? -pxd : pxd) > (pyd < 0 ? -pyd : pyd)
+                            ? (pxd < 0 ? -pxd : pxd)
+                            : (pyd < 0 ? -pyd : pyd);
+                if (pdist >= 28 &&
+                    tile_distance_chebyshev(unit->tx, unit->ty, tx_goal,
+                                            ty_goal) <= (int)def->range) {
+                    face_toward(unit, tx_goal - unit->tx, ty_goal - unit->ty);
+                    exp_cast_execute(sim, unit, slot, (int16_t)tx_goal,
+                                     (int16_t)ty_goal, unit->target_ref);
+                    unit->exp_cast_ab = 0;
+                }
+                return;
+            }
             unit->dest_x = (int16_t)tx_goal;
             unit->dest_y = (int16_t)ty_goal;
         }
-        dist = tile_distance_chebyshev(unit->tx, unit->ty, tx_goal, ty_goal);
         if (dist <= (int)def->range) {
             face_toward(unit, tx_goal - unit->tx, ty_goal - unit->ty);
             exp_cast_execute(sim, unit, slot, (int16_t)tx_goal, (int16_t)ty_goal,
                              unit->target_ref);
             unit->exp_cast_ab = 0;
-            if (ab != WAR_EXP_AB_CHARGE) {
+            if (ab != WAR_EXP_AB_CHARGE && ab != WAR_EXP_AB_SPEAR_THROW) {
                 unit->target_ref = 0;
                 pop_unit_queued_order(sim, unit);
             }
@@ -7093,7 +7272,7 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                                  (int16_t)ty_goal, unit->target_ref);
             }
             unit->exp_cast_ab = 0;
-            if (ab != WAR_EXP_AB_CHARGE) {
+            if (ab != WAR_EXP_AB_CHARGE && ab != WAR_EXP_AB_SPEAR_THROW) {
                 unit->target_ref = 0;
                 pop_unit_queued_order(sim, unit);
             }
@@ -7188,7 +7367,7 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
             } else if (targeting_wall &&
                        tile_distance_chebyshev(unit->tx, unit->ty, unit->dest_x,
                                                unit->dest_y) <=
-                           (int)war_sim_unit_range(unit->type)) {
+                           (int)war_sim_unit_range_for(sim, unit)) {
                 face_toward(unit, unit->dest_x - unit->tx,
                             unit->dest_y - unit->ty);
                 set_attack_anim(unit);
@@ -7598,11 +7777,32 @@ static int apply_unit_order(WarSim *sim, WarSimUnit *unit, uint8_t order,
             tx = tgt->tx;
             ty = tgt->ty;
         }
-        if (tile_distance_chebyshev(unit->tx, unit->ty, tx, ty) <=
-            (int)def->range) {
-            face_toward(unit, tx - unit->tx, ty - unit->ty);
-            exp_cast_execute(sim, unit, slot, tx, ty, target_ref);
-            return 0;
+        {
+            int d = tile_distance_chebyshev(unit->tx, unit->ty, tx, ty);
+
+            if (ab == WAR_EXP_AB_SPEAR_THROW && d <= 1) {
+                int rx;
+                int ry;
+
+                if (find_spear_ranged_tile(sim, unit,
+                                           &sim->units[target_ref - 1], NULL,
+                                           &rx, &ry)) {
+                    unit->order = WAR_ORDER_EXP_CAST;
+                    unit->exp_cast_ab = (uint8_t)slot;
+                    unit->target_ref = target_ref;
+                    unit->dest_x = (int16_t)rx;
+                    unit->dest_y = (int16_t)ry;
+                    unit->harvest_flags = WAR_HARVEST_NONE;
+                    unit->harvest_x = 0;
+                    unit->harvest_y = 0;
+                    return 1;
+                }
+            }
+            if (d <= (int)def->range) {
+                face_toward(unit, tx - unit->tx, ty - unit->ty);
+                exp_cast_execute(sim, unit, slot, tx, ty, target_ref);
+                return 0;
+            }
         }
         unit->order = WAR_ORDER_EXP_CAST;
         unit->exp_cast_ab = (uint8_t)slot;

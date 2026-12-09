@@ -11919,14 +11919,14 @@ int main(int argc, char **argv)
                     }
                 }
 
-                /* 10e. Archer shared CD & Spearman one-time Spear Throw -> Melee switch */
+                /* 10e. Archer shared CD & Spearman melee-by-default + autocast step-back Spear Throw -> return to melee */
                 {
                     static WarSim hs;
                     uint16_t sel[1];
 
                     war_sim_init(&hs, 44u);
                     war_sim_set_gameplay_new(&hs, WAR_GAMEPLAY_NEW_EXPERIENCE);
-                    hs.count = 3;
+                    hs.count = 4;
                     /* Archer */
                     hs.units[0].active = 1;
                     hs.units[0].owner = 0;
@@ -11934,25 +11934,41 @@ int main(int argc, char **argv)
                     hs.units[0].hp = 60;
                     hs.units[0].tx = 10;
                     hs.units[0].ty = 10;
+                    hs.units[0].px = 10 * 16;
+                    hs.units[0].py = 10 * 16;
                     war_sim_init_exp_unit(&hs, &hs.units[0], 0);
                     war_sim_award_xp(&hs, &hs.units[0], WAR_EXP_XP_RANK3);
                     hs.units[0].mana = 100;
-                    /* Spearman */
+                    /* Spearman starting adjacent in melee to Enemy 3 */
                     hs.units[1].active = 1;
                     hs.units[1].owner = 0;
                     hs.units[1].type = 0x09;
                     hs.units[1].hp = 60;
-                    hs.units[1].tx = 10;
-                    hs.units[1].ty = 12;
+                    hs.units[1].tx = 20;
+                    hs.units[1].ty = 20;
+                    hs.units[1].px = 20 * 16;
+                    hs.units[1].py = 20 * 16;
                     war_sim_init_exp_unit(&hs, &hs.units[1], 0);
                     hs.units[1].mana = 100;
-                    /* Target enemy */
+                    hs.units[1].exp_autocast = 1u; /* Auto-cast Spear Throw */
+                    /* Target enemy 2 for Archer */
                     hs.units[2].active = 1;
                     hs.units[2].owner = 1;
                     hs.units[2].type = 0x00;
                     hs.units[2].hp = 60;
                     hs.units[2].tx = 13;
                     hs.units[2].ty = 10;
+                    hs.units[2].px = 13 * 16;
+                    hs.units[2].py = 10 * 16;
+                    /* Target enemy 3 adjacent to Spearman (melee dist 1) */
+                    hs.units[3].active = 1;
+                    hs.units[3].owner = 1;
+                    hs.units[3].type = 0x00;
+                    hs.units[3].hp = 120;
+                    hs.units[3].tx = 21;
+                    hs.units[3].ty = 20;
+                    hs.units[3].px = 21 * 16;
+                    hs.units[3].py = 20 * 16;
 
                     sel[0] = 0;
                     war_sim_select(&hs, sel, 1);
@@ -11966,16 +11982,38 @@ int main(int argc, char **argv)
                         free(war);
                         return 1;
                     }
+                    int spr_melee_init =
+                        (war_sim_unit_range_for(&hs, &hs.units[1]) == 1 &&
+                         war_sim_unit_damage(&hs, &hs.units[1]) == 11);
                     sel[0] = 1;
                     war_sim_select(&hs, sel, 1);
-                    war_sim_order(&hs, (int16_t)((0 << 8) | 13), 10, 3,
-                                  WAR_ORDER_EXP_CAST);
+                    war_sim_order(&hs, 21, 20, 4, WAR_ORDER_ATTACK);
+                    int saw_retreat_cast = 0;
+                    int saw_poison = 0;
+                    for (int t = 0; t < 80; t++) {
+                        war_sim_tick(&hs);
+                        if (hs.units[1].order == WAR_ORDER_EXP_CAST &&
+                            abs(hs.units[1].tx - hs.units[3].tx) >= 1) {
+                            saw_retreat_cast = 1;
+                        }
+                        if (hs.units[3].exp_eff_ticks[WAR_EXP_EFF_POISON] > 0) {
+                            saw_poison = 1;
+                        }
+                        if (saw_poison && hs.units[1].order == WAR_ORDER_ATTACK &&
+                            abs(hs.units[1].tx - hs.units[3].tx) <= 1 &&
+                            abs(hs.units[1].ty - hs.units[3].ty) <= 1) {
+                            break;
+                        }
+                    }
+                    hs.units[1].exp_cd[0] = 0;
                     int r_spr = 0;
-                    int can_spr = war_sim_can_cast_exp_ability(&hs, &hs.units[1], 0, &r_spr);
-                    if (!check(hs.units[1].exp_spear_thrown == 1 &&
-                                   war_sim_unit_range_for(&hs, &hs.units[1]) == 1 &&
-                                   !can_spr && r_spr == 5,
-                               "new experience: Spearman Spear Throw switches permanently to Melee")) {
+                    int can_spr_again = war_sim_can_cast_exp_ability(&hs, &hs.units[1], 0, &r_spr);
+                    if (!check(spr_melee_init && saw_retreat_cast && saw_poison &&
+                                   hs.units[1].order == WAR_ORDER_ATTACK &&
+                                   abs(hs.units[1].tx - hs.units[3].tx) <= 1 &&
+                                   abs(hs.units[1].ty - hs.units[3].ty) <= 1 &&
+                                   can_spr_again,
+                               "new experience: Spearman is melee, auto-steps back to throw Spear & returns to melee (repeatable)")) {
                         free(war);
                         return 1;
                     }

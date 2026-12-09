@@ -264,7 +264,7 @@ static void draw_exp_ability_button(SDL_Renderer *renderer,
     int need_spec = (ab_slot > 0 && war_exp_class_has_spec_choice(cls) &&
                      unit->exp_spec == 0);
     int locked_rank = (def && unit->exp_rank < def->rank_req);
-    int spear_done = (ab == WAR_EXP_AB_SPEAR_THROW && unit->exp_spear_thrown);
+    int spear_done = 0;
     int aoe_busy = (def && def->aoe_limit_id &&
                     war_sim_has_active_aoe(&session->sim, unit->owner,
                                            def->aoe_limit_id));
@@ -760,9 +760,7 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                          selected_unit->exp_spec == 0);
                     int locked_rank =
                         (def && selected_unit->exp_rank < def->rank_req);
-                    int spear_done =
-                        (ab == WAR_EXP_AB_SPEAR_THROW &&
-                         selected_unit->exp_spear_thrown);
+                    int spear_done = 0;
                     int aoe_busy =
                         (def && def->aoe_limit_id &&
                          war_sim_has_active_aoe(&session->sim,
