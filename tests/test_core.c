@@ -11743,7 +11743,7 @@ int main(int argc, char **argv)
                 }
                 remove(cfg_p);
 
-                /* 10b. Eligibility, exclusions (Peasant/Peon/Catapult), and Kill-XP 4 tiers */
+                /* 10b. Eligibility, exclusions (Peasant/Peon/Catapult), and Kill-XP 3 tiers */
                 if (!check(war_exp_is_eligible_type(0x00) &&
                                war_exp_is_eligible_type(0x01) &&
                                war_exp_is_eligible_type(0x06) &&
@@ -11759,17 +11759,22 @@ int main(int argc, char **argv)
                                !war_exp_is_eligible_type(0x03) &&
                                !war_exp_is_eligible_type(0x04) &&
                                !war_exp_is_eligible_type(0x05) &&
-                               war_exp_kill_xp_for_type(0x02) == WAR_EXP_KILL_MINIMAL &&
-                               war_exp_kill_xp_for_type(0x1a) == WAR_EXP_KILL_MINIMAL &&
-                               war_exp_kill_xp_for_type(0x00) == WAR_EXP_KILL_BASIC &&
-                               war_exp_kill_xp_for_type(0x06) == WAR_EXP_KILL_ADVANCED &&
-                               war_exp_kill_xp_for_type(0x0f) == WAR_EXP_KILL_HERO,
-                           "new experience: unit eligibility, worker/catapult exclusions & 4 kill-XP tiers")) {
+                               WAR_EXP_XP_RANK2 == 100 &&
+                               WAR_EXP_XP_RANK3 == 1000 &&
+                               WAR_EXP_KILL_LOW == 10 &&
+                               WAR_EXP_KILL_MEDIUM == 25 &&
+                               WAR_EXP_KILL_HIGH == 50 &&
+                               war_exp_kill_xp_for_type(0x02) == WAR_EXP_KILL_LOW &&
+                               war_exp_kill_xp_for_type(0x1a) == WAR_EXP_KILL_LOW &&
+                               war_exp_kill_xp_for_type(0x00) == WAR_EXP_KILL_MEDIUM &&
+                               war_exp_kill_xp_for_type(0x06) == WAR_EXP_KILL_MEDIUM &&
+                               war_exp_kill_xp_for_type(0x22) == 0,
+                           "new experience: unit eligibility, worker/catapult exclusions & 3 kill-XP tiers (10/25/50, ranks 100/1000)")) {
                     free(war);
                     return 1;
                 }
 
-                /* 10c. Warrior Rage, passive Rank-1 XP, Kill-XP ranks, Spec & 200g Reset */
+                /* 10c. Warrior Rage, kill-only XP (no passive XP), ranks 100/1000, Spec & 200g Reset */
                 {
                     static WarSim es;
                     uint16_t sel[1] = {0};
@@ -11797,7 +11802,7 @@ int main(int argc, char **argv)
                     es.units[1].ty = 10;
                     es.units[1].px = 11 * 16;
                     es.units[1].py = 10 * 16;
-                    /* Unit 2: Enemy Knight (Tier 3 = 50 XP) */
+                    /* Unit 2: Enemy Knight (Tier 2 = 25 XP) */
                     es.units[2].active = 1;
                     es.units[2].owner = 1;
                     es.units[2].type = 0x06;
@@ -11807,32 +11812,36 @@ int main(int argc, char **argv)
                     es.units[2].px = 10 * 16;
                     es.units[2].py = 11 * 16;
 
-                    /* Passive Rank-1 XP timer triggers after WAR_EXP_PASSIVE_INTERVAL_TICKS */
-                    for (int t = 0; t < WAR_EXP_PASSIVE_INTERVAL_TICKS + 1; t++) {
+                    /* No passive XP gain over time */
+                    for (int t = 0; t < 250; t++) {
                         war_sim_tick(&es);
                     }
-                    if (!check(es.units[0].exp_xp == WAR_EXP_PASSIVE_XP_GAIN &&
+                    if (!check(es.units[0].exp_xp == 0 &&
                                    es.units[0].exp_rank == WAR_EXP_RANK_LOW,
-                               "new experience: Rank-1 passive XP timer triggers")) {
+                               "new experience: units gain no passive XP over time")) {
                         free(war);
                         return 1;
                     }
-                    /* Warrior kills Peon -> gains Rage + Kill-XP */
+                    /* Warrior kills Peon -> gains Rage + Kill-XP (10) */
                     war_sim_select(&es, sel, 1);
                     war_sim_order(&es, 11, 10, 2, WAR_ORDER_ATTACK);
                     for (int t = 0; t < 5; t++) {
                         war_sim_tick(&es);
                     }
                     if (!check(!es.units[1].active && es.units[0].mana > 0 &&
-                                   es.units[0].exp_xp >=
-                                       WAR_EXP_PASSIVE_XP_GAIN +
-                                           WAR_EXP_KILL_MINIMAL,
+                                   es.units[0].exp_xp == WAR_EXP_KILL_LOW,
                                "new experience: Warrior builds Rage on hit and gains Kill-XP")) {
                         free(war);
                         return 1;
                     }
-                    /* Award more XP to reach Rank 3, pick Fury spec, cast Enrage, then Reset for 200g */
+                    /* Award more XP: 250 reaches Rank 2 (100..999), 1000 reaches Rank 3 */
                     war_sim_award_xp(&es, &es.units[0], 250);
+                    if (!check(es.units[0].exp_rank == WAR_EXP_RANK_NORMAL,
+                               "new experience: 260 XP stays Rank 2 (Rank 3 requires 1000 XP)")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_award_xp(&es, &es.units[0], WAR_EXP_XP_RANK3);
                     war_sim_order(&es, 2, 0, 0, WAR_ORDER_EXP_SPEC); /* Fury = 2 */
                     es.units[0].mana = 40;
                     war_sim_order(&es, (int16_t)((1 << 8) | 10), 10, 0,
@@ -11926,7 +11935,7 @@ int main(int argc, char **argv)
                     hs.units[0].tx = 10;
                     hs.units[0].ty = 10;
                     war_sim_init_exp_unit(&hs, &hs.units[0], 0);
-                    war_sim_award_xp(&hs, &hs.units[0], 250);
+                    war_sim_award_xp(&hs, &hs.units[0], WAR_EXP_XP_RANK3);
                     hs.units[0].mana = 100;
                     /* Spearman */
                     hs.units[1].active = 1;
@@ -11984,31 +11993,31 @@ int main(int argc, char **argv)
                     cs.units[0].active = 1; cs.units[0].owner = 0; cs.units[0].type = 0x0a;
                     cs.units[0].hp = 40; cs.units[0].tx = 10; cs.units[0].ty = 10;
                     war_sim_init_exp_unit(&cs, &cs.units[0], 0);
-                    war_sim_award_xp(&cs, &cs.units[0], 250);
+                    war_sim_award_xp(&cs, &cs.units[0], WAR_EXP_XP_RANK3);
                     cs.units[0].exp_spec = 1; cs.units[0].mana = 120;
                     /* Mage 1 (Frost) */
                     cs.units[1].active = 1; cs.units[1].owner = 0; cs.units[1].type = 0x0a;
                     cs.units[1].hp = 40; cs.units[1].tx = 11; cs.units[1].ty = 10;
                     war_sim_init_exp_unit(&cs, &cs.units[1], 0);
-                    war_sim_award_xp(&cs, &cs.units[1], 250);
+                    war_sim_award_xp(&cs, &cs.units[1], WAR_EXP_XP_RANK3);
                     cs.units[1].exp_spec = 1; cs.units[1].mana = 120;
                     /* Mage 2 (Arcane) */
                     cs.units[2].active = 1; cs.units[2].owner = 0; cs.units[2].type = 0x0a;
                     cs.units[2].hp = 40; cs.units[2].tx = 10; cs.units[2].ty = 11;
                     war_sim_init_exp_unit(&cs, &cs.units[2], 0);
-                    war_sim_award_xp(&cs, &cs.units[2], 250);
+                    war_sim_award_xp(&cs, &cs.units[2], WAR_EXP_XP_RANK3);
                     cs.units[2].exp_spec = 3; cs.units[2].mana = 120;
                     /* Warlock 3 (Destruction) */
                     cs.units[3].active = 1; cs.units[3].owner = 0; cs.units[3].type = 0x0b;
                     cs.units[3].hp = 40; cs.units[3].tx = 10; cs.units[3].ty = 12;
                     war_sim_init_exp_unit(&cs, &cs.units[3], 0);
-                    war_sim_award_xp(&cs, &cs.units[3], 250);
+                    war_sim_award_xp(&cs, &cs.units[3], WAR_EXP_XP_RANK3);
                     cs.units[3].exp_spec = 3; cs.units[3].mana = 120;
                     /* Warlock 4 (Necromancer) */
                     cs.units[4].active = 1; cs.units[4].owner = 0; cs.units[4].type = 0x0b;
                     cs.units[4].hp = 40; cs.units[4].tx = 11; cs.units[4].ty = 12;
                     war_sim_init_exp_unit(&cs, &cs.units[4], 0);
-                    war_sim_award_xp(&cs, &cs.units[4], 250);
+                    war_sim_award_xp(&cs, &cs.units[4], WAR_EXP_XP_RANK3);
                     cs.units[4].exp_spec = 1; cs.units[4].mana = 120;
                     /* Enemy 5 & adjacent Enemy 6 (touching!) */
                     cs.units[5].active = 1; cs.units[5].owner = 1; cs.units[5].type = 0x00;

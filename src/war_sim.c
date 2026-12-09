@@ -3922,6 +3922,8 @@ static void apply_damage_from_unit(WarSim *sim, WarSimUnit *attacker,
         target->active = 0;
         target->selected = 0;
         if (new_exp && attacker && attacker->active &&
+            !war_sim_is_building(target) &&
+            target->type != WAR_SIM_CORPSE_TYPE &&
             !war_sim_are_allies(sim, attacker->owner, target->owner)) {
             war_sim_award_xp(sim, attacker,
                              war_exp_kill_xp_for_type(target->type));
@@ -6397,16 +6399,6 @@ static int exp_update_unit_tick(WarSim *sim, WarSimUnit *unit,
     cls = war_exp_class_for_type(unit->type);
     if (cls == WAR_EXP_CLASS_NONE) {
         return 0;
-    }
-
-    /* Passive Rank-1 XP timer */
-    if (!unit->exp_is_skeleton && unit->type != 0x1a &&
-        unit->exp_rank == WAR_EXP_RANK_LOW) {
-        unit->exp_passive_xp_ticks++;
-        if (unit->exp_passive_xp_ticks >= WAR_EXP_PASSIVE_INTERVAL_TICKS) {
-            unit->exp_passive_xp_ticks = 0;
-            war_sim_award_xp(sim, unit, WAR_EXP_PASSIVE_XP_GAIN);
-        }
     }
 
     if (unit->exp_combat_ticks > 0) {

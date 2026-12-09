@@ -22,15 +22,12 @@
 #define WAR_EXP_RANK_COUNT 3
 
 #define WAR_EXP_XP_RANK2 100
-#define WAR_EXP_XP_RANK3 250
-#define WAR_EXP_PASSIVE_INTERVAL_TICKS 165 /* ~5 sec on Rank 1 */
-#define WAR_EXP_PASSIVE_XP_GAIN 5
+#define WAR_EXP_XP_RANK3 1000
 
-/* Kill-XP tiers (4 tiers) */
-#define WAR_EXP_KILL_MINIMAL 10   /* Tier 1: Workers, Skeletons, Summons */
-#define WAR_EXP_KILL_BASIC 25     /* Tier 2: Basic structure units */
-#define WAR_EXP_KILL_ADVANCED 50  /* Tier 3: Advanced structure units */
-#define WAR_EXP_KILL_HERO 120     /* Tier 4: Hero units (reserved/ready) */
+/* Kill-XP tiers (3 tiers; units gain XP exclusively by killing enemy units) */
+#define WAR_EXP_KILL_LOW 10       /* Tier 1: Workers, Skeletons, Summons/Critters */
+#define WAR_EXP_KILL_MEDIUM 25    /* Tier 2: All standard units */
+#define WAR_EXP_KILL_HIGH 50      /* Tier 3: Special units (currently empty / reserved) */
 
 /* Specialization reset cost */
 #define WAR_EXP_RESET_GOLD_COST 200

@@ -446,48 +446,24 @@ uint8_t war_exp_unit_max_resource(uint8_t unit_type)
 
 uint16_t war_exp_kill_xp_for_type(uint8_t victim_type)
 {
+    if (victim_type >= 0x20) {
+        return 0; /* Buildings & corpses grant no XP */
+    }
     switch (victim_type) {
-    /* Tier 1: Workers & Summoned/Raised units */
+    /* Tier 1 (10 XP): Workers, Skeletons & minor/summoned units */
     case 0x02: /* Peasant */
     case 0x03: /* Peon */
     case 0x14: /* Spider */
     case 0x15: /* Scorpions */
-    case 0x18: /* Water Elem */
-    case 0x19: /* Daemon */
+    case 0x18: /* Water Elemental */
+    case 0x19: /* Daemon (minor) */
     case 0x1a: /* Skeleton */
     case 0x1c: /* Spider */
-        return WAR_EXP_KILL_MINIMAL;
-    /* Tier 2: Basic structure units */
-    case 0x00: /* Footman */
-    case 0x01: /* Grunt */
-    case 0x08: /* Archer */
-    case 0x09: /* Spearman */
-    case 0x1b: /* Brigand */
-        return WAR_EXP_KILL_BASIC;
-    /* Tier 3: Advanced structure units */
-    case 0x04: /* Catapult */
-    case 0x05: /* Catapult */
-    case 0x06: /* Knight */
-    case 0x07: /* Raider */
-    case 0x0a: /* Conjurer */
-    case 0x0b: /* Warlock */
-    case 0x0c: /* Cleric */
-    case 0x0d: /* Necrolyte */
-    case 0x13: /* Ogre */
-    case 0x16: /* Slime */
-    case 0x17: /* Fire Elem */
-    case 0x1d: /* Ogre */
-    case 0x1e: /* Slime */
-    case 0x1f: /* Daemon */
-        return WAR_EXP_KILL_ADVANCED;
-    /* Tier 4: Hero units (prepared for future heroes) */
-    case 0x0e: /* Medivh */
-    case 0x0f: /* Lothar */
-    case 0x11: /* Griselda */
-    case 0x12: /* Garona */
-        return WAR_EXP_KILL_HERO;
+        return WAR_EXP_KILL_LOW;
+    /* Tier 3 (50 XP): Special units (currently empty / reserved for future) */
+    /* Tier 2 (25 XP): All standard units */
     default:
-        return WAR_EXP_KILL_MINIMAL;
+        return WAR_EXP_KILL_MEDIUM;
     }
 }
 
