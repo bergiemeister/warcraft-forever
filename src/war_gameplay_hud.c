@@ -590,8 +590,8 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                     return 1;
                 }
             }
-            help = war_command_button_help_text_for(
-                btn, session->player_race ? 1 : 0);
+            help = war_command_button_help_text_ex(
+                btn, session->player_race ? 1 : 0, gameplay->gameplay_new);
 
             if (btn->kind == WAR_COMMAND_BUILD &&
                 (btn->arg == 0x28 || btn->arg == 0x29) &&
@@ -1390,7 +1390,8 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             war_exp_is_eligible_type(unit->type)) {
             WarExpClass cls = war_exp_class_for_type(unit->type);
             char badge[24];
-            uint8_t max_res = war_exp_unit_max_resource(unit->type);
+            uint8_t max_res =
+                war_sim_unit_max_resource_for(&session->sim, unit);
             int is_rage = war_exp_unit_uses_rage(unit->type);
             int res_w = max_res > 0 ? 72 * (int)unit->mana / (int)max_res : 0;
             int xp_w = 0;
@@ -1701,7 +1702,8 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                       3 * HUD_SCALE, r, g, b);
             if (gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
                 war_exp_is_eligible_type(slot_unit->type)) {
-                uint8_t mres = war_exp_unit_max_resource(slot_unit->type);
+                uint8_t mres =
+                    war_sim_unit_max_resource_for(&session->sim, slot_unit);
                 int is_rg = war_exp_unit_uses_rage(slot_unit->type);
                 int mw = mres > 0
                              ? 27 * HUD_SCALE * (int)slot_unit->mana / (int)mres
@@ -1754,7 +1756,7 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                  war_exp_unit_uses_rage(slot_unit->type));
             uint8_t mres =
                 (gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE)
-                    ? war_exp_unit_max_resource(slot_unit->type)
+                    ? war_sim_unit_max_resource_for(&session->sim, slot_unit)
                     : 255u;
             int iw = cw - 4;
             int ih = ch - (is_caster ? 8 : 7);

@@ -7094,14 +7094,14 @@ int main(int argc, char **argv)
                     }
                 }
                 if (!check(war_loc_init(argv[1], "de") &&
-                               war_loc_entry_count() == 673 &&
+                               war_loc_entry_count() == 685 &&
                                strcmp(war_loc_get("ui.online.title", ""),
                                       "ONLINE-MEHRSPIELER") == 0 &&
                                strcmp(war_loc_get("ui.mp.online", ""),
                                       "@1O@2nline") == 0 &&
                                strcmp(war_loc_get("ui.mp.lan", ""),
                                       "@1L@2AN") == 0,
-                           "online localization entries (673) load in de.json")) {
+                           "online localization entries (685) load in de.json")) {
                     war_loc_shutdown();
                     war_gameplay_leave(&pt_gp);
                     war_session_shutdown(&pt_sess);
@@ -12179,6 +12179,45 @@ int main(int argc, char **argv)
                     if (!check(war_sim_checksum(&p1) == war_sim_checksum(&p2) &&
                                    p1.units[1].exp_eff_ticks[WAR_EXP_EFF_CHILL] > 0,
                                "new experience: deterministic 2-peer lockstep checksum parity")) {
+                        free(war);
+                        return 1;
+                    }
+                }
+
+                /* 10i. WoW-style Church/Temple/Tower research upgrades (rows 3..8) */
+                {
+                    static WarSim us;
+                    uint16_t sel[1] = {0};
+
+                    war_sim_init(&us, 101u);
+                    war_sim_set_gameplay_new(&us, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    us.count = 2;
+                    /* Unit 0: Mage */
+                    us.units[0].active = 1; us.units[0].owner = 0; us.units[0].type = 0x0a;
+                    us.units[0].hp = 40; us.units[0].tx = 10; us.units[0].ty = 10;
+                    war_sim_init_exp_unit(&us, &us.units[0], 0);
+                    /* Unit 1: Enemy Footman */
+                    us.units[1].active = 1; us.units[1].owner = 1; us.units[1].type = 0x00;
+                    us.units[1].hp = 60; us.units[1].tx = 12; us.units[1].ty = 10;
+
+                    us.upgrades[0][3] = 1; /* +25% max Mana: 120 -> 150 */
+                    us.upgrades[0][4] = 1; /* +25% spell power */
+                    us.upgrades[0][5] = 1; /* -20% cooldowns */
+                    us.upgrades[0][7] = 1; /* +35% XP gain */
+                    us.upgrades[0][8] = 1; /* +15% max HP */
+
+                    us.units[0].mana = 150;
+                    war_sim_award_xp(&us, &us.units[0], 100);
+                    sel[0] = 0;
+                    war_sim_select(&us, sel, 1);
+                    war_sim_order(&us, (int16_t)((0 << 8) | 12), 10, 2,
+                                  WAR_ORDER_EXP_CAST);
+                    if (!check(war_sim_unit_max_resource_for(&us, &us.units[0]) == 150 &&
+                                   war_sim_unit_max_hp_for(&us, &us.units[0]) == 46 &&
+                                   us.units[0].exp_xp == 135 &&
+                                   us.units[1].hp == 32 &&
+                                   us.units[0].exp_cd[0] < 3 * WAR_EXP_TICKS_PER_SEC,
+                               "new experience: Church/Temple/Tower WoW-style upgrades (mana, HP, XP, power, haste)")) {
                         free(war);
                         return 1;
                     }

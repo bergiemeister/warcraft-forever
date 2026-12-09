@@ -418,7 +418,8 @@ static void draw_selection(SDL_Renderer *renderer,
                 new_exp ? 1 : (war_sim_is_caster(unit->type) ? 1 : 0);
             int is_rage = new_exp && war_exp_unit_uses_rage(unit->type);
             uint8_t max_res =
-                new_exp ? war_exp_unit_max_resource(unit->type) : 255u;
+                new_exp ? war_sim_unit_max_resource_for(&session->sim, unit)
+                        : 255u;
             int bw = outline.w;
             int bh = 2 * scale;
             int total_h = bh + 2 + (is_caster ? (bh + 1) : 0);

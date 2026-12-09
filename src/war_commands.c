@@ -541,46 +541,6 @@ static const WarCommandCard exp_spec_submenu = {
      BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
 };
 
-static const WarCommandCard human_church_exp = {
-    6,
-    {BTN(0x0c, 'T', WAR_COMMAND_TRAIN, 0x0c),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0x21, 'Y', WAR_COMMAND_RALLY, 0),
-     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
-};
-
-static const WarCommandCard orc_temple_exp = {
-    6,
-    {BTN(0x0d, 'T', WAR_COMMAND_TRAIN, 0x0d),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0x22, 'Y', WAR_COMMAND_RALLY, 0),
-     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
-};
-
-static const WarCommandCard human_tower_exp = {
-    6,
-    {BTN(0x02, 'T', WAR_COMMAND_TRAIN, 0x0a),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0x21, 'Y', WAR_COMMAND_RALLY, 0),
-     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
-};
-
-static const WarCommandCard orc_tower_exp = {
-    6,
-    {BTN(0x03, 'T', WAR_COMMAND_TRAIN, 0x0b),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0, 0, WAR_COMMAND_NONE, 0),
-     BTN(0x22, 'Y', WAR_COMMAND_RALLY, 0),
-     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
-};
-
 static const WarCommandCard no_commands = {0, {BTN(0, 0, 0, 0)}};
 
 const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
@@ -652,24 +612,12 @@ const WarCommandCard *war_command_card_ex(uint8_t type, uint8_t owner,
         case 0x23:
             return gameplay_new ? &orc_barracks_new : &orc_barracks;
         case 0x24:
-            if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
-                return &human_church_exp;
-            }
             return gameplay_new ? &human_church_new : &human_church;
         case 0x25:
-            if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
-                return &orc_temple_exp;
-            }
             return gameplay_new ? &orc_temple_new : &orc_temple;
         case 0x26:
-            if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
-                return &human_tower_exp;
-            }
             return gameplay_new ? &human_tower_new : &human_tower;
         case 0x27:
-            if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
-                return &orc_tower_exp;
-            }
             return gameplay_new ? &orc_tower_new : &orc_tower;
         case 0x28:
         case 0x30:
@@ -809,6 +757,53 @@ const char *war_command_label_text(uint8_t kind)
         default:
             return "";
     }
+}
+
+const char *war_command_button_help_text_ex(const WarCommandButton *button,
+                                            int orc, int gameplay_new)
+{
+    if (!button) {
+        return "";
+    }
+    if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+        button->kind == WAR_COMMAND_RESEARCH &&
+        button->arg >= 3 && button->arg <= 8) {
+        switch (button->arg) {
+        case 3:
+            return orc ? war_loc_get("cmd.help.nexp.intellect_orc",
+                                     "research fel @1m@2astery (+25% mana)")
+                       : war_loc_get("cmd.help.nexp.intellect_hum",
+                                     "research arcane @1m@2ana (+25% mana)");
+        case 4:
+            return orc ? war_loc_get("cmd.help.nexp.spellpwr_orc",
+                                     "research fel @1p@2ower (+25% power)")
+                       : war_loc_get("cmd.help.nexp.spellpwr_hum",
+                                     "research spell powe@1r@2 (+25% power)");
+        case 5:
+            return orc ? war_loc_get("cmd.help.nexp.haste_orc",
+                                     "research demonic h@1a@2ste (-20% cd)")
+                       : war_loc_get("cmd.help.nexp.haste_hum",
+                                     "research @1a@2rcane haste (-20% cd)");
+        case 6:
+            return orc ? war_loc_get("cmd.help.nexp.meditation_orc",
+                                     "research da@1r@2k spirit (+regen/rage)")
+                       : war_loc_get("cmd.help.nexp.meditation_hum",
+                                     "research @1h@2oly spirit (+regen/rage)");
+        case 7:
+            return orc ? war_loc_get("cmd.help.nexp.wisdom_orc",
+                                     "research bloo@1d@2 wisdom (+35% xp)")
+                       : war_loc_get("cmd.help.nexp.wisdom_hum",
+                                     "research @1f@2ocus wisdom (+35% xp)");
+        case 8:
+            return orc ? war_loc_get("cmd.help.nexp.kings_orc",
+                                     "research f@1u@2ry command (+15% hp)")
+                       : war_loc_get("cmd.help.nexp.kings_hum",
+                                     "research k@1i@2ngs blessing (+15% hp)");
+        default:
+            break;
+        }
+    }
+    return war_command_button_help_text_for(button, orc);
 }
 
 const char *war_command_button_help_text_for(const WarCommandButton *button,

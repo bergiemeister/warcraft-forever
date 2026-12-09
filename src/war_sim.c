@@ -233,6 +233,9 @@ static uint8_t unit_attack_cooldown_ticks_for(const WarSim *sim,
         if (unit->exp_eff_ticks[WAR_EXP_EFF_ENRAGE] > 0 && cd > 20u) {
             cd = (uint8_t)(cd * 3u / 4u);
         }
+        if (unit->owner < 5 && sim->upgrades[unit->owner][5] > 0 && cd > 12u) {
+            cd = (uint8_t)(cd * (100u - WAR_EXP_UPG_HASTE_CD_PCT) / 100u);
+        }
         if (unit->exp_eff_ticks[WAR_EXP_EFF_CHILL] > 0) {
             cd = (uint8_t)(cd + cd / 3u);
         }
@@ -528,6 +531,10 @@ void war_sim_award_xp(WarSim *sim, WarSimUnit *unit, uint16_t xp)
     }
     if (xp == 0) {
         return;
+    }
+    if (unit->owner < 5 && sim->upgrades[unit->owner][7] > 0) {
+        xp = (uint16_t)((xp * (100u + WAR_EXP_UPG_WISDOM_XP_PCT) + 50u) /
+                        100u);
     }
     total = (uint32_t)unit->exp_xp + (uint32_t)xp;
     if (total > WAR_EXP_XP_RANK3) {
@@ -1065,19 +1072,48 @@ uint32_t war_sim_player_lumber(const WarSim *sim, uint8_t owner)
     return sim->lumber[owner];
 }
 
+uint8_t war_sim_unit_max_resource_for(const WarSim *sim,
+                                      const WarSimUnit *unit)
+{
+    uint32_t mx;
+
+    if (!unit) {
+        return 0;
+    }
+    mx = war_exp_unit_max_resource(unit->type);
+    if (war_sim_is_new_experience(sim) && !war_exp_unit_uses_rage(unit->type) &&
+        unit->owner < 5 && sim->upgrades[unit->owner][3] > 0) {
+        mx = (mx * (100u + WAR_EXP_UPG_INTELLECT_PCT) + 50u) / 100u;
+        if (mx > 250u) {
+            mx = 250u;
+        }
+    }
+    return (uint8_t)mx;
+}
+
 uint16_t war_sim_unit_max_hp_for(const WarSim *sim, const WarSimUnit *unit)
 {
-    uint16_t base;
+    uint32_t base;
 
     if (!unit) {
         return 0;
     }
     base = war_sim_unit_max_hp(unit->type);
-    if (war_sim_is_new_experience(sim) &&
-        unit->exp_eff_ticks[WAR_EXP_EFF_FORTITUDE] > 0) {
-        base = (uint16_t)((base * 135u + 50u) / 100u);
+    if (war_sim_is_new_experience(sim)) {
+        uint32_t pct = 100u;
+
+        if (unit->exp_eff_ticks[WAR_EXP_EFF_FORTITUDE] > 0) {
+            pct += 35u;
+        }
+        if (!war_sim_is_building(unit) && war_exp_is_eligible_type(unit->type) &&
+            unit->owner < 5 && sim->upgrades[unit->owner][8] > 0) {
+            pct += WAR_EXP_UPG_KINGS_HP_PCT;
+        }
+        if (pct != 100u) {
+            base = (base * pct + 50u) / 100u;
+        }
     }
-    return base;
+    return (uint16_t)base;
 }
 
 uint16_t war_sim_unit_max_hp(uint8_t type)
@@ -3810,6 +3846,11 @@ static void apply_damage_from_unit(WarSim *sim, WarSimUnit *attacker,
         if (new_exp && target->exp_eff_ticks[WAR_EXP_EFF_DEVOTION] > 0) {
             arm = (uint8_t)(arm + 4u);
         }
+        if (new_exp && target->owner < 5 && !war_sim_is_building(target) &&
+            war_exp_is_eligible_type(target->type) &&
+            sim->upgrades[target->owner][8] > 0) {
+            arm = (uint8_t)(arm + 1u);
+        }
         if (dmg > arm + 1u) {
             dmg = (uint16_t)(dmg - arm);
         } else {
@@ -3842,12 +3883,24 @@ static void apply_damage_from_unit(WarSim *sim, WarSimUnit *attacker,
         }
         /* Rage generation on hit & damaged */
         if (war_exp_unit_uses_rage(target->type) && dmg > 0) {
-            uint16_t nr = (uint16_t)target->mana + WAR_EXP_RAGE_ON_DAMAGED;
+            uint16_t rg = WAR_EXP_RAGE_ON_DAMAGED;
+            uint16_t nr;
+
+            if (target->owner < 5 && sim->upgrades[target->owner][6] > 0) {
+                rg = (uint16_t)((rg * 125u + 50u) / 100u);
+            }
+            nr = (uint16_t)target->mana + rg;
             target->mana = (uint8_t)(nr > WAR_EXP_RAGE_MAX ? WAR_EXP_RAGE_MAX : nr);
         }
         if (attacker && attacker->active && !is_ability &&
             war_exp_unit_uses_rage(attacker->type)) {
-            uint16_t nr = (uint16_t)attacker->mana + WAR_EXP_RAGE_ON_HIT;
+            uint16_t rg = WAR_EXP_RAGE_ON_HIT;
+            uint16_t nr;
+
+            if (attacker->owner < 5 && sim->upgrades[attacker->owner][6] > 0) {
+                rg = (uint16_t)((rg * 125u + 50u) / 100u);
+            }
+            nr = (uint16_t)attacker->mana + rg;
             attacker->mana = (uint8_t)(nr > WAR_EXP_RAGE_MAX ? WAR_EXP_RAGE_MAX : nr);
         }
     }
@@ -4162,6 +4215,14 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
     }
     cost = war_exp_effective_mana_cost(def, caster->exp_arcane_stacks);
     pwr = war_exp_effective_power(def, caster->exp_arcane_stacks);
+    if (caster->owner < 5 && sim->upgrades[caster->owner][4] > 0 &&
+        ab != WAR_EXP_AB_RAISE_DEAD_EXP && ab != WAR_EXP_AB_DIVINE_SHIELD &&
+        ab != WAR_EXP_AB_SHIELD_BLOCK && ab != WAR_EXP_AB_ENRAGE &&
+        ab != WAR_EXP_AB_BATTLE_SHOUT && ab != WAR_EXP_AB_DEVOTION_AURA &&
+        ab != WAR_EXP_AB_PW_FORTITUDE) {
+        pwr = (uint16_t)((pwr * (100u + WAR_EXP_UPG_SPELL_POWER_PCT) + 50u) /
+                         100u);
+    }
     if (caster->mana < cost) {
         return 0;
     }
@@ -4234,9 +4295,18 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
 
     /* Deduct resource and trigger cooldown */
     caster->mana = (uint8_t)(caster->mana - cost);
-    caster->exp_cd[slot] = def->cd_ticks;
-    if (def->shared_cd_group == 1) {
-        caster->exp_shared_cd = WAR_EXP_ARCHER_SHARED_CD_TICKS;
+    {
+        uint16_t cd_t = def->cd_ticks;
+        uint16_t scd_t = WAR_EXP_ARCHER_SHARED_CD_TICKS;
+
+        if (caster->owner < 5 && sim->upgrades[caster->owner][5] > 0) {
+            cd_t = (uint16_t)(cd_t * (100u - WAR_EXP_UPG_HASTE_CD_PCT) / 100u);
+            scd_t = (uint16_t)(scd_t * (100u - WAR_EXP_UPG_HASTE_CD_PCT) / 100u);
+        }
+        caster->exp_cd[slot] = cd_t;
+        if (def->shared_cd_group == 1) {
+            caster->exp_shared_cd = scd_t;
+        }
     }
     caster->invis_ticks = 0;
     caster->reveal_ticks = 60u;
@@ -6372,7 +6442,7 @@ static int exp_update_unit_tick(WarSim *sim, WarSimUnit *unit,
             unit->exp_rage_decay_ticks = 0;
         }
     } else {
-        uint8_t max_m = war_exp_unit_max_resource(unit->type);
+        uint8_t max_m = war_sim_unit_max_resource_for(sim, unit);
 
         if (unit->mana < max_m) {
             uint16_t period = exp_near_friendly_temple(sim, unit)
@@ -6381,6 +6451,14 @@ static int exp_update_unit_tick(WarSim *sim, WarSimUnit *unit,
                                          ? WAR_EXP_MANA_REGEN_COMBAT_TICKS
                                          : WAR_EXP_MANA_REGEN_OOC_TICKS);
 
+            if (unit->owner < 5 && sim->upgrades[unit->owner][6] > 0 &&
+                period > 2u) {
+                period = (uint16_t)(period * 100u /
+                                    (100u + WAR_EXP_UPG_MEDITATION_PCT));
+                if (period < 2u) {
+                    period = 2u;
+                }
+            }
             if (cls == WAR_EXP_CLASS_PRIEST &&
                 unit->exp_eff_ticks[WAR_EXP_EFF_SPIRIT_TAP] > 0 &&
                 period > 2u) {
@@ -6458,6 +6536,13 @@ static int exp_update_unit_tick(WarSim *sim, WarSimUnit *unit,
 
                     if (tick_dmg < 1u) {
                         tick_dmg = 1u;
+                    }
+                    if (src && src->active && src->owner < 5 &&
+                        sim->upgrades[src->owner][4] > 0) {
+                        tick_dmg = (uint16_t)((tick_dmg *
+                                               (100u + WAR_EXP_UPG_SPELL_POWER_PCT) +
+                                               50u) /
+                                              100u);
                     }
                     unit->exp_eff_dot_rem[e] = WAR_EXP_TICKS_PER_SEC;
                     apply_damage_from_unit(sim, src, unit, tick_dmg, sowner, 1, 1);
@@ -6881,6 +6966,44 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
 
                 if (sim->upgrades[unit->owner][unit->research_row] < cap) {
                     sim->upgrades[unit->owner][unit->research_row]++;
+                    if (war_sim_is_new_experience(sim) &&
+                        (unit->research_row == 3 || unit->research_row == 8)) {
+                        int ui;
+
+                        for (ui = 0; ui < sim->count; ui++) {
+                            WarSimUnit *fu = &sim->units[ui];
+
+                            if (!fu->active || fu->owner != unit->owner ||
+                                war_sim_is_building(fu) ||
+                                !war_exp_is_eligible_type(fu->type)) {
+                                continue;
+                            }
+                            if (unit->research_row == 8) {
+                                uint16_t mmax =
+                                    war_sim_unit_max_hp_for(sim, fu);
+                                uint16_t bonus = (uint16_t)(
+                                    (war_sim_unit_max_hp(fu->type) *
+                                         WAR_EXP_UPG_KINGS_HP_PCT +
+                                     50u) /
+                                    100u);
+                                uint32_t nhp = (uint32_t)fu->hp + bonus;
+
+                                fu->hp = (uint16_t)(nhp > mmax ? mmax : nhp);
+                            } else if (unit->research_row == 3 &&
+                                       !war_exp_unit_uses_rage(fu->type)) {
+                                uint8_t mres =
+                                    war_sim_unit_max_resource_for(sim, fu);
+                                uint16_t bonus = (uint16_t)(
+                                    (war_exp_unit_max_resource(fu->type) *
+                                         WAR_EXP_UPG_INTELLECT_PCT +
+                                     50u) /
+                                    100u);
+                                uint16_t nm = (uint16_t)fu->mana + bonus;
+
+                                fu->mana = (uint8_t)(nm > mres ? mres : nm);
+                            }
+                        }
+                    }
                 }
             }
             emit_sound(sim, WAR_SND_RESEARCH_COMPLETE, unit->type, unit->owner,

@@ -62,6 +62,14 @@
 #define WAR_EXP_PRIEST_SPIRIT_TAP_TICKS (10 * WAR_EXP_TICKS_PER_SEC)
 #define WAR_EXP_WITHER_BONUS_DMG_PCT 30     /* +30% damage from others */
 
+/* WoW-style Church/Temple/Tower research upgrades (rows 3..8) */
+#define WAR_EXP_UPG_INTELLECT_PCT 25      /* Row 3: +25% max Mana */
+#define WAR_EXP_UPG_SPELL_POWER_PCT 25    /* Row 4: +25% ability power/heal */
+#define WAR_EXP_UPG_HASTE_CD_PCT 20       /* Row 5: -20% ability cooldowns */
+#define WAR_EXP_UPG_MEDITATION_PCT 35     /* Row 6: +35% regen & +25% rage */
+#define WAR_EXP_UPG_WISDOM_XP_PCT 35      /* Row 7: +35% XP gain */
+#define WAR_EXP_UPG_KINGS_HP_PCT 15       /* Row 8: +15% max HP & +1 armor */
+
 typedef enum {
     WAR_EXP_CLASS_NONE = 0,
     WAR_EXP_CLASS_WARRIOR,

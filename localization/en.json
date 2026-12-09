@@ -6731,6 +6731,114 @@
       "hotkey": "",
       "placeholders": [],
       "notes": "Error shown when trying to reset spec without 200 gold"
+    },
+    "cmd.help.nexp.intellect_hum": {
+      "category": "command_help",
+      "en": "research arcane @1m@2ana (+25% mana)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "M",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Tower row 3 upgrade (Human)"
+    },
+    "cmd.help.nexp.intellect_orc": {
+      "category": "command_help",
+      "en": "research fel @1m@2astery (+25% mana)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "M",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Tower row 3 upgrade (Orc)"
+    },
+    "cmd.help.nexp.spellpwr_hum": {
+      "category": "command_help",
+      "en": "research spell powe@1r@2 (+25% power)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "R",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Tower row 4 upgrade (Human)"
+    },
+    "cmd.help.nexp.spellpwr_orc": {
+      "category": "command_help",
+      "en": "research fel @1p@2ower (+25% power)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "P",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Tower row 4 upgrade (Orc)"
+    },
+    "cmd.help.nexp.haste_hum": {
+      "category": "command_help",
+      "en": "research @1a@2rcane haste (-20% cd)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "A",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Tower row 5 upgrade (Human)"
+    },
+    "cmd.help.nexp.haste_orc": {
+      "category": "command_help",
+      "en": "research demonic h@1a@2ste (-20% cd)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "A",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Tower row 5 upgrade (Orc)"
+    },
+    "cmd.help.nexp.meditation_hum": {
+      "category": "command_help",
+      "en": "research @1h@2oly spirit (+regen/rage)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "H",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Church row 6 upgrade (Human)"
+    },
+    "cmd.help.nexp.meditation_orc": {
+      "category": "command_help",
+      "en": "research da@1r@2k spirit (+regen/rage)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "R",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Temple row 6 upgrade (Orc)"
+    },
+    "cmd.help.nexp.wisdom_hum": {
+      "category": "command_help",
+      "en": "research @1f@2ocus wisdom (+35% xp)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "F",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Church row 7 upgrade (Human)"
+    },
+    "cmd.help.nexp.wisdom_orc": {
+      "category": "command_help",
+      "en": "research bloo@1d@2 wisdom (+35% xp)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "D",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Temple row 7 upgrade (Orc)"
+    },
+    "cmd.help.nexp.kings_hum": {
+      "category": "command_help",
+      "en": "research k@1i@2ngs blessing (+15% hp)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "I",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Church row 8 upgrade (Human)"
+    },
+    "cmd.help.nexp.kings_orc": {
+      "category": "command_help",
+      "en": "research f@1u@2ry command (+15% hp)",
+      "translation": "",
+      "max_chars": 42,
+      "hotkey": "U",
+      "placeholders": ["@1..@2"],
+      "notes": "New Experience Temple row 8 upgrade (Orc)"
     }
   }
 }
