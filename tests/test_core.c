@@ -12492,6 +12492,74 @@ int main(int argc, char **argv)
                         return 1;
                     }
                 }
+
+                /* 10n. New Experience AI: disallows CLASSIC AI, picks balanced Specs, heals/buffs & casts AoE on clusters */
+                {
+                    static WarSim ais;
+
+                    war_sim_init(&ais, 123u);
+                    war_sim_set_difficulty(&ais, WAR_AI_CLASSIC);
+                    war_sim_set_gameplay_new(&ais, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    int classic_blocked_1 =
+                        (ais.ai_difficulty == WAR_AI_EASY &&
+                         war_sim_ai_difficulty(&ais, 1) == WAR_AI_EASY);
+                    war_sim_set_difficulty(&ais, WAR_AI_CLASSIC);
+                    war_sim_set_owner_difficulty(&ais, 1, WAR_AI_CLASSIC);
+                    int classic_blocked_2 =
+                        (ais.ai_difficulty == WAR_AI_EASY &&
+                         war_sim_ai_difficulty(&ais, 1) == WAR_AI_EASY);
+                    war_sim_set_difficulty(&ais, WAR_AI_HARD);
+
+                    ais.ai_enabled = 1;
+                    ais.ai_player_mask = 0x02u; /* owner 1 */
+                    ais.count = 6;
+                    /* AI Mage 0 (Rank 3, picks Frost = 1) */
+                    ais.units[0].active = 1; ais.units[0].owner = 1; ais.units[0].type = 0x0a;
+                    ais.units[0].hp = 40; ais.units[0].tx = 10; ais.units[0].ty = 10;
+                    ais.units[0].px = 10 * 16; ais.units[0].py = 10 * 16;
+                    war_sim_init_exp_unit(&ais, &ais.units[0], 0);
+                    war_sim_award_xp(&ais, &ais.units[0], WAR_EXP_XP_RANK3);
+                    ais.units[0].mana = 120;
+                    /* AI Priest 1 (Rank 2, picks Holy = 1) */
+                    ais.units[1].active = 1; ais.units[1].owner = 1; ais.units[1].type = 0x0c;
+                    ais.units[1].hp = 40; ais.units[1].tx = 20; ais.units[1].ty = 20;
+                    ais.units[1].px = 20 * 16; ais.units[1].py = 20 * 16;
+                    war_sim_init_exp_unit(&ais, &ais.units[1], 0);
+                    war_sim_award_xp(&ais, &ais.units[1], WAR_EXP_XP_RANK2);
+                    ais.units[1].mana = 120;
+                    /* Injured AI Warrior 2 near Priest 1 */
+                    ais.units[2].active = 1; ais.units[2].owner = 1; ais.units[2].type = 0x00;
+                    ais.units[2].hp = 15; ais.units[2].tx = 21; ais.units[2].ty = 20;
+                    ais.units[2].px = 21 * 16; ais.units[2].py = 20 * 16;
+                    war_sim_init_exp_unit(&ais, &ais.units[2], 0);
+                    /* AI Mage 3 (picks Fire = 2 since Frost already picked) */
+                    ais.units[3].active = 1; ais.units[3].owner = 1; ais.units[3].type = 0x0a;
+                    ais.units[3].hp = 40; ais.units[3].tx = 22; ais.units[3].ty = 20;
+                    ais.units[3].px = 22 * 16; ais.units[3].py = 20 * 16;
+                    war_sim_init_exp_unit(&ais, &ais.units[3], 0);
+                    /* Cluster of 2 Player 0 Footmen at (14,10) & (14,11) in range of Mage 0 */
+                    ais.units[4].active = 1; ais.units[4].owner = 0; ais.units[4].type = 0x00;
+                    ais.units[4].hp = 60; ais.units[4].tx = 14; ais.units[4].ty = 10;
+                    ais.units[4].px = 14 * 16; ais.units[4].py = 10 * 16;
+                    ais.units[5].active = 1; ais.units[5].owner = 0; ais.units[5].type = 0x00;
+                    ais.units[5].hp = 60; ais.units[5].tx = 14; ais.units[5].ty = 11;
+                    ais.units[5].px = 14 * 16; ais.units[5].py = 11 * 16;
+
+                    for (int t = 0; t < 20; t++) {
+                        war_sim_tick(&ais);
+                    }
+                    if (!check(classic_blocked_1 && classic_blocked_2 &&
+                                   ais.units[0].exp_spec == 1 &&
+                                   ais.units[3].exp_spec == 2 &&
+                                   ais.units[1].exp_spec == 1 &&
+                                   ais.units[2].exp_spec == 1 &&
+                                   ais.units[2].hp > 15 &&
+                                   war_sim_has_active_aoe(&ais, 1, 1),
+                               "new experience: AI disallows CLASSIC, picks synergistic Specs, heals allies & casts Blizzard on enemy cluster")) {
+                        free(war);
+                        return 1;
+                    }
+                }
             }
         }
         free(war);

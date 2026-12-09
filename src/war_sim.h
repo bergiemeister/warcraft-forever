@@ -435,6 +435,9 @@ int war_sim_unit_build(WarSim *sim, WarSimUnit *worker, uint8_t building_type,
                        int16_t x, int16_t y);
 int war_sim_unit_cast(WarSim *sim, WarSimUnit *caster, uint8_t spell_id,
                       int16_t x, int16_t y, uint16_t unit_ref);
+int war_sim_unit_exp_pick_spec(WarSim *sim, WarSimUnit *unit, uint8_t spec);
+int war_sim_unit_exp_cast(WarSim *sim, WarSimUnit *caster, int slot,
+                          int16_t x, int16_t y, uint16_t unit_ref);
 int war_sim_road_line_tiles(int x0, int y0, int x1, int y1,
                             int16_t out_x[128], int16_t out_y[128]);
 void war_sim_tick(WarSim *sim);

@@ -1,5 +1,7 @@
 #include "war_ai.h"
 
+#include "war_experience.h"
+
 #include <stddef.h>
 #include <string.h>
 
@@ -1261,11 +1263,272 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u, int cached_mine)
     }
 }
 
+static void ai_exp_pick_spec(WarSim *sim, WarSimUnit *u, uint8_t udiff)
+{
+    WarExpClass cls;
+    int spec_cnt[4] = {0, 0, 0, 0};
+    uint8_t pick = 1u;
+    int i;
+
+    if (!sim || !war_sim_is_new_experience(sim) || !u || !u->active ||
+        u->exp_is_skeleton || u->type == 0x1a || u->exp_spec != 0) {
+        return;
+    }
+    cls = war_exp_class_for_type(u->type);
+    if (!war_exp_class_has_spec_choice(cls)) {
+        return;
+    }
+    if (udiff == WAR_AI_EASY && u->exp_xp < 50u &&
+        u->exp_rank < WAR_EXP_RANK_NORMAL) {
+        return;
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *o = &sim->units[i];
+
+        if (o->active && o->owner == u->owner && !war_sim_is_building(o) &&
+            war_exp_class_for_type(o->type) == cls &&
+            o->exp_spec >= 1u && o->exp_spec <= 3u) {
+            spec_cnt[o->exp_spec]++;
+        }
+    }
+    switch (cls) {
+    case WAR_EXP_CLASS_WARRIOR:
+        /* Tank (1=Prot) -> Shout buffer (3=Arms) -> Cleave DPS (2=Fury) */
+        if (spec_cnt[1] <= spec_cnt[3] && spec_cnt[1] <= spec_cnt[2]) {
+            pick = 1u;
+        } else if (spec_cnt[3] <= spec_cnt[2]) {
+            pick = 3u;
+        } else {
+            pick = 2u;
+        }
+        break;
+    case WAR_EXP_CLASS_PALADIN:
+        /* Healer (1=Holy) -> Aura tank (2=Prot) -> Stunner (3=Ret) */
+        if (spec_cnt[1] <= spec_cnt[2] && spec_cnt[1] <= spec_cnt[3]) {
+            pick = 1u;
+        } else if (spec_cnt[2] <= spec_cnt[3]) {
+            pick = 2u;
+        } else {
+            pick = 3u;
+        }
+        break;
+    case WAR_EXP_CLASS_PRIEST:
+        /* Healer (1=Holy) -> Shield/Fort (2=Disc) -> Shadow DPS (3=Shadow) */
+        if (spec_cnt[1] <= spec_cnt[2] && spec_cnt[1] <= spec_cnt[3]) {
+            pick = 1u;
+        } else if (spec_cnt[2] <= spec_cnt[3]) {
+            pick = 2u;
+        } else {
+            pick = 3u;
+        }
+        break;
+    case WAR_EXP_CLASS_MAGE:
+        /* 1 Frost (Blizzard), 1 Fire (Flamestrike), extra -> Arcane (no AoE cap conflict) */
+        if (spec_cnt[1] == 0) {
+            pick = 1u;
+        } else if (spec_cnt[2] == 0) {
+            pick = 2u;
+        } else {
+            pick = 3u;
+        }
+        break;
+    case WAR_EXP_CLASS_WARLOCK:
+        /* Affliction (2=Wither) -> Destruction (3=Ignite/RoF) -> Necro (1=Raise Dead) */
+        if (spec_cnt[2] <= spec_cnt[3] && spec_cnt[2] <= spec_cnt[1]) {
+            pick = 2u;
+        } else if (spec_cnt[3] <= spec_cnt[1]) {
+            pick = 3u;
+        } else {
+            pick = 1u;
+        }
+        break;
+    default:
+        return;
+    }
+    war_sim_unit_exp_pick_spec(sim, u, pick);
+}
+
+static int ai_exp_cast_step(WarSim *sim, WarSimUnit *u, uint8_t udiff)
+{
+    int slot;
+
+    if (!sim || !war_sim_is_new_experience(sim) || !u || !u->active ||
+        war_sim_is_building(u) || !war_exp_is_eligible_type(u->type)) {
+        return 0;
+    }
+    if (u->order != WAR_ORDER_IDLE && u->order != WAR_ORDER_MOVE) {
+        return 0;
+    }
+    if (udiff == WAR_AI_EASY && (sim->tick % 32u) != 0) {
+        return 0;
+    }
+
+    for (slot = 2; slot >= 0; slot--) {
+        WarExpAbilityId ab;
+        const WarExpAbilityDef *def;
+        int reason = 0;
+        int j;
+
+        if (!war_sim_can_cast_exp_ability(sim, u, slot, &reason)) {
+            continue;
+        }
+        ab = war_exp_ability_for_unit(u->type, u->exp_spec, u->exp_is_skeleton,
+                                      slot);
+        def = war_exp_ability_def(ab);
+        if (!def) {
+            continue;
+        }
+        /* Proactive Healing / Buffing for allies (supports walking waves too) */
+        if (def->target_mode == WAR_EXP_TGT_FRIENDLY ||
+            ab == WAR_EXP_AB_HOLY_SHOCK) {
+            int best = -1;
+            int best_score = 0;
+            int reach = (int)def->range + (u->order == WAR_ORDER_IDLE ? 2 : 0);
+
+            for (j = 0; j < sim->count; j++) {
+                const WarSimUnit *f = &sim->units[j];
+                uint16_t mmax;
+                int d;
+                int sc = 0;
+
+                if (!f->active || war_sim_is_building(f) ||
+                    f->type == WAR_SIM_CORPSE_TYPE ||
+                    !war_sim_are_allies(sim, u->owner, f->owner)) {
+                    continue;
+                }
+                d = chebyshev_dist(u->tx, u->ty, f->tx, f->ty);
+                if (d > reach) {
+                    continue;
+                }
+                mmax = war_sim_unit_max_hp_for(sim, f);
+                if (ab == WAR_EXP_AB_PW_FORTITUDE) {
+                    if (f->exp_eff_ticks[WAR_EXP_EFF_FORTITUDE] == 0 &&
+                        !f->exp_is_skeleton &&
+                        war_exp_is_eligible_type(f->type)) {
+                        sc = 15 + (f->hp < mmax ? 15 : 0);
+                    }
+                } else if (ab == WAR_EXP_AB_PW_SHIELD) {
+                    if (f->exp_eff_ticks[WAR_EXP_EFF_SHIELD] == 0 &&
+                        (f->hp < mmax || f->order == WAR_ORDER_ATTACK)) {
+                        sc = 20 + (int)(mmax - f->hp);
+                    }
+                } else if (ab == WAR_EXP_AB_PRAYER_OF_HEALING) {
+                    if ((uint32_t)f->hp * 100u < (uint32_t)mmax * 85u) {
+                        int k;
+                        int cnt = 0;
+
+                        for (k = 0; k < sim->count; k++) {
+                            const WarSimUnit *f2 = &sim->units[k];
+
+                            if (f2->active && !war_sim_is_building(f2) &&
+                                f2->type != WAR_SIM_CORPSE_TYPE &&
+                                war_sim_are_allies(sim, u->owner, f2->owner) &&
+                                (uint32_t)f2->hp * 100u <
+                                    (uint32_t)war_sim_unit_max_hp_for(sim, f2) *
+                                        85u &&
+                                chebyshev_dist(f->tx, f->ty, f2->tx, f2->ty) <=
+                                    (int)def->aoe_radius) {
+                                cnt++;
+                            }
+                        }
+                        if (cnt >= 2 ||
+                            (uint32_t)f->hp * 100u <= (uint32_t)mmax * 60u) {
+                            sc = cnt * 24 + (int)(mmax - f->hp);
+                        }
+                    }
+                } else if ((uint32_t)f->hp * 100u < (uint32_t)mmax * 85u) {
+                    if (ab == WAR_EXP_AB_HOLY_SHOCK &&
+                        (uint32_t)f->hp * 100u > (uint32_t)mmax * 65u) {
+                        continue;
+                    }
+                    sc = (int)(mmax - f->hp);
+                }
+                if (sc > best_score) {
+                    best_score = sc;
+                    best = j;
+                }
+            }
+            if (best >= 0) {
+                return war_sim_unit_exp_cast(sim, u, slot, sim->units[best].tx,
+                                             sim->units[best].ty,
+                                             (uint16_t)(best + 1));
+            }
+        }
+        /* Raise Dead on nearby corpses */
+        if (ab == WAR_EXP_AB_RAISE_DEAD_EXP) {
+            for (j = 0; j < sim->count; j++) {
+                const WarSimUnit *c = &sim->units[j];
+
+                if (c->active && c->type == WAR_SIM_CORPSE_TYPE &&
+                    chebyshev_dist(u->tx, u->ty, c->tx, c->ty) <=
+                        (int)def->range) {
+                    return war_sim_unit_exp_cast(sim, u, slot, c->tx, c->ty, 0);
+                }
+            }
+        }
+        /* Ground AoE (Blizzard / Flamestrike / Rain of Fire) on enemy clusters */
+        if (def->target_mode == WAR_EXP_TGT_GROUND_AOE &&
+            ab != WAR_EXP_AB_RAISE_DEAD_EXP) {
+            int best = -1;
+            int best_hits = (udiff >= WAR_AI_MEDIUM) ? 1 : 0;
+
+            for (j = 0; j < sim->count; j++) {
+                const WarSimUnit *e = &sim->units[j];
+                int hits = 0;
+                int k;
+
+                if (!e->active || war_sim_is_building(e) || e->owner >= 4 ||
+                    e->invis_ticks > 0 || e->type == WAR_SIM_CORPSE_TYPE ||
+                    war_sim_are_allies(sim, u->owner, e->owner) ||
+                    chebyshev_dist(u->tx, u->ty, e->tx, e->ty) >
+                        (int)def->range) {
+                    continue;
+                }
+                for (k = 0; k < sim->count; k++) {
+                    const WarSimUnit *e2 = &sim->units[k];
+
+                    if (e2->active && !war_sim_is_building(e2) &&
+                        e2->owner < 4 && e2->type != WAR_SIM_CORPSE_TYPE &&
+                        !war_sim_are_allies(sim, u->owner, e2->owner) &&
+                        chebyshev_dist(e->tx, e->ty, e2->tx, e2->ty) <=
+                            (int)def->aoe_radius) {
+                        hits++;
+                    }
+                }
+                if (hits > best_hits ||
+                    (hits >= 1 && e->hp >= 40 && best < 0 &&
+                     udiff == WAR_AI_EASY)) {
+                    best_hits = hits;
+                    best = j;
+                }
+            }
+            if (best >= 0) {
+                return war_sim_unit_exp_cast(sim, u, slot, sim->units[best].tx,
+                                             sim->units[best].ty, 0);
+            }
+        }
+        /* Team buffs (Battle Shout / Devotion Aura) when enemy nearby */
+        if (ab == WAR_EXP_AB_BATTLE_SHOUT || ab == WAR_EXP_AB_DEVOTION_AURA) {
+            if (def->effect_id >= 0 && u->exp_eff_ticks[def->effect_id] == 0) {
+                int enemy_near = ai_find_best_target(sim, u, 6);
+
+                if (enemy_near >= 0) {
+                    return war_sim_unit_exp_cast(sim, u, slot, u->tx, u->ty, 0);
+                }
+            }
+        }
+    }
+    return 0;
+}
+
 static int ai_spellcaster_step(WarSim *sim, WarSimUnit *u)
 {
     uint8_t udiff = war_sim_ai_difficulty(sim, u->owner);
     int i;
 
+    if (war_sim_is_new_experience(sim)) {
+        return ai_exp_cast_step(sim, u, udiff);
+    }
     if (u->order != WAR_ORDER_IDLE || !war_sim_is_caster(u->type)) {
         return 0;
     }
@@ -1524,6 +1787,10 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
     int has_town_hall = 0;
     int has_barracks = 0;
     int has_lumber_mill = 0;
+    int has_blacksmith = 0;
+    int has_church = 0;
+    int has_tower = 0;
+    int has_stable = 0;
     int lumber_mill_count = 0;
     int has_farm_building = 0;
     int has_mill_building = 0;
@@ -1566,6 +1833,10 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
             }
         } else if (u->type == 0x22 || u->type == 0x23) {
             has_barracks = 1;
+        } else if (u->type == 0x24 || u->type == 0x25) {
+            has_church = 1;
+        } else if (u->type == 0x26 || u->type == 0x27) {
+            has_tower = 1;
         } else if (u->type == 0x2a || u->type == 0x2b) {
             if (u->under_construction) {
                 has_mill_building = 1;
@@ -1573,6 +1844,10 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
                 has_lumber_mill = 1;
             }
             lumber_mill_count++;
+        } else if (u->type == 0x2c || u->type == 0x2d) {
+            has_stable = 1;
+        } else if (u->type == 0x2e || u->type == 0x2f) {
+            has_blacksmith = 1;
         }
     }
 
@@ -1679,6 +1954,35 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
 
     if (reserve_for_worker) {
         return;
+    }
+
+    if (war_sim_is_new_experience(sim) && odiff >= WAR_AI_MEDIUM &&
+        has_town_hall && has_barracks && workers >= 4 &&
+        war_sim_player_gold(sim, owner) >= 950u) {
+        if (!has_lumber_mill && !has_mill_building &&
+            ai_try_build(sim, owner, is_orc ? 0x2bu : 0x2au)) {
+            return;
+        }
+        if (has_lumber_mill && !has_blacksmith &&
+            sim->lumber[owner] >= 400u &&
+            ai_try_build(sim, owner, is_orc ? 0x2fu : 0x2eu)) {
+            return;
+        }
+        if (has_lumber_mill && !has_church &&
+            sim->lumber[owner] >= 500u &&
+            ai_try_build(sim, owner, is_orc ? 0x25u : 0x24u)) {
+            return;
+        }
+        if (odiff == WAR_AI_HARD && has_blacksmith && !has_tower &&
+            sim->lumber[owner] >= 300u &&
+            ai_try_build(sim, owner, is_orc ? 0x27u : 0x26u)) {
+            return;
+        }
+        if (has_lumber_mill && !has_stable &&
+            sim->lumber[owner] >= 400u &&
+            ai_try_build(sim, owner, is_orc ? 0x2du : 0x2cu)) {
+            return;
+        }
     }
 
     for (i = 0; i < sim->count; i++) {
@@ -1830,6 +2134,9 @@ void war_ai_tick(WarSim *sim)
                 continue;
             }
             stationary = !owner_active_ai[u->owner];
+            if (war_sim_is_new_experience(sim) && !ai_is_worker(u)) {
+                ai_exp_pick_spec(sim, u, war_sim_ai_difficulty(sim, u->owner));
+            }
             if (ai_is_worker(u)) {
                 if (u->order == WAR_ORDER_IDLE) {
                     if (cached_mine[u->owner] == -2) {
@@ -1846,7 +2153,11 @@ void war_ai_tick(WarSim *sim)
                     ai_combat_step(sim, u, stationary);
                 }
             } else {
-                ai_combat_step(sim, u, stationary);
+                if (!war_sim_is_new_experience(sim) ||
+                    !ai_exp_cast_step(sim, u,
+                                      war_sim_ai_difficulty(sim, u->owner))) {
+                    ai_combat_step(sim, u, stationary);
+                }
             }
         }
     }

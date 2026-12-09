@@ -860,6 +860,48 @@ static int cycle_gameplay_mode(int mode)
     return WAR_GAMEPLAY_NEW;
 }
 
+static int clamp_difficulty_for_mode(int diff, int gameplay_mode)
+{
+    if (diff < WAR_AI_CLASSIC || diff > WAR_AI_HARD) {
+        diff = WAR_AI_CLASSIC;
+    }
+    if (gameplay_mode == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+        diff == WAR_AI_CLASSIC) {
+        return WAR_AI_EASY;
+    }
+    return diff;
+}
+
+static int cycle_difficulty_for_mode(int diff, int dir, int gameplay_mode)
+{
+    int min_d = (gameplay_mode == WAR_GAMEPLAY_NEW_EXPERIENCE) ? WAR_AI_EASY
+                                                               : WAR_AI_CLASSIC;
+    int span = WAR_AI_HARD - min_d + 1;
+    int d = clamp_difficulty_for_mode(diff, gameplay_mode);
+
+    return min_d + ((d - min_d + (dir < 0 ? span - 1 : 1)) % span);
+}
+
+static void sync_new_exp_difficulty_limits(int gameplay_mode)
+{
+    int i;
+
+    option_difficulty =
+        clamp_difficulty_for_mode(option_difficulty, gameplay_mode);
+    coop_difficulty = (uint8_t)clamp_difficulty_for_mode((int)coop_difficulty,
+                                                         gameplay_mode);
+    custom_temp_difficulty = (uint8_t)clamp_difficulty_for_mode(
+        (int)custom_temp_difficulty, gameplay_mode);
+    custom_config.difficulty = (uint8_t)clamp_difficulty_for_mode(
+        (int)custom_config.difficulty, gameplay_mode);
+    lan_config.difficulty = (uint8_t)clamp_difficulty_for_mode(
+        (int)lan_config.difficulty, gameplay_mode);
+    for (i = 0; i < 4; i++) {
+        lan_config.slot_diff[i] = (uint8_t)clamp_difficulty_for_mode(
+            (int)lan_config.slot_diff[i], gameplay_mode);
+    }
+}
+
 static int gameplay_mode_locked(void)
 {
     return gameplay.session != NULL;
@@ -884,7 +926,8 @@ static void save_host_settings(void)
          option_gameplay_new <= WAR_GAMEPLAY_NEW_EXPERIENCE)
             ? option_gameplay_new
             : WAR_GAMEPLAY_NEW;
-    settings.difficulty = option_difficulty;
+    settings.difficulty =
+        clamp_difficulty_for_mode(option_difficulty, settings.gameplay_new);
     settings.pop_limit = option_pop_limit;
     for (i = 0; i < 4; i++) {
         settings.volumes[i] = option_volumes[i];
@@ -926,7 +969,8 @@ static void load_host_settings(void)
     option_key_scroll_speed = snap_scroll_speed(settings.key_scroll_speed);
     option_controls_new = settings.controls_new;
     option_gameplay_new = settings.gameplay_new;
-    option_difficulty = settings.difficulty;
+    option_difficulty =
+        clamp_difficulty_for_mode(settings.difficulty, option_gameplay_new);
     option_pop_limit = settings.pop_limit;
     for (i = 0; i < 4; i++) {
         option_volumes[i] = settings.volumes[i];
@@ -4110,6 +4154,8 @@ static void build_custom_race_dialog(void)
         custom_race_ready = 0;
         return;
     }
+    custom_temp_difficulty = (uint8_t)clamp_difficulty_for_mode(
+        (int)custom_temp_difficulty, option_gameplay_new);
     option_reset_dialog(&custom_race_dialog, data, 1024);
     option_add_text(&custom_race_dialog, data, &used, 160, 10,
                     war_loc_get("ui.custom.race_title", "Set Player Races"));
@@ -4696,6 +4742,8 @@ static void build_coop_lobby_dialog(WarDialog *dialog, int *ready)
         }
         return;
     }
+    coop_difficulty = (uint8_t)clamp_difficulty_for_mode((int)coop_difficulty,
+                                                         option_gameplay_new);
     option_reset_dialog(dialog, data, 1536);
     dialog->x = 0;
     dialog->y = 0;
@@ -5177,6 +5225,7 @@ static void build_lan_lobby_dialog(WarDialog *dialog, int *ready)
         }
         return;
     }
+    sync_new_exp_difficulty_limits(option_gameplay_new);
     lan_config.difficulty = (uint8_t)option_difficulty;
     option_reset_dialog(dialog, data, 2048);
     dialog->x = 0;
@@ -12308,6 +12357,7 @@ int main(int argc, char **argv)
                 if (!mp_gameplay_options_locked() && !gameplay_mode_locked()) {
                     option_gameplay_new =
                         cycle_gameplay_mode(option_gameplay_new);
+                    sync_new_exp_difficulty_limits(option_gameplay_new);
                     save_host_settings();
                     rebuild_gameplay_options_dialog();
                     fprintf(stderr, "gameplay mode option: %s\n",
@@ -12319,7 +12369,12 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_OPTIONS_GAMEPLAY &&
                        code == OPTION_DIFFICULTY_CODE) {
                 if (!mp_gameplay_options_locked() && !difficulty_option_locked()) {
-                    option_difficulty = (option_difficulty + 1) % 4;
+                    int mode = gameplay_mode_locked() && gameplay.session != NULL
+                                   ? (int)gameplay.session->sim.gameplay_new
+                                   : option_gameplay_new;
+
+                    option_difficulty =
+                        cycle_difficulty_for_mode(option_difficulty, 1, mode);
                     if (session_active) {
                         war_sim_set_difficulty(&session.sim,
                                                (uint8_t)option_difficulty);
@@ -13022,6 +13077,7 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
                        code == CUSTOM_GAME_MODE_CODE) {
                 option_gameplay_new = cycle_gameplay_mode(option_gameplay_new);
+                sync_new_exp_difficulty_limits(option_gameplay_new);
                 save_host_settings();
                 build_custom_game_dialog();
                 fprintf(stderr, "custom gameplay mode: %s\n",
@@ -13062,13 +13118,13 @@ int main(int argc, char **argv)
                 build_custom_race_dialog();
             } else if (ui_state == UI_STATE_CUSTOM_RACE &&
                        code == CUSTOM_RACE_DIFF_PREV) {
-                custom_temp_difficulty =
-                    (uint8_t)((custom_temp_difficulty + 3u) % 4u);
+                custom_temp_difficulty = (uint8_t)cycle_difficulty_for_mode(
+                    (int)custom_temp_difficulty, -1, option_gameplay_new);
                 build_custom_race_dialog();
             } else if (ui_state == UI_STATE_CUSTOM_RACE &&
                        code == CUSTOM_RACE_DIFF_NEXT) {
-                custom_temp_difficulty =
-                    (uint8_t)((custom_temp_difficulty + 1u) % 4u);
+                custom_temp_difficulty = (uint8_t)cycle_difficulty_for_mode(
+                    (int)custom_temp_difficulty, 1, option_gameplay_new);
                 build_custom_race_dialog();
             } else if (ui_state == UI_STATE_CUSTOM_RACE &&
                        code == CUSTOM_OK_CODE) {
@@ -13277,7 +13333,8 @@ int main(int argc, char **argv)
                 build_coop_lobby_dialog(&lobby, &lobby_ready);
             } else if (ui_state == UI_STATE_LOBBY &&
                        code == COOP_CODE_DIFF_PREV) {
-                coop_difficulty = (uint8_t)((coop_difficulty + 3u) % 4u);
+                coop_difficulty = (uint8_t)cycle_difficulty_for_mode(
+                    (int)coop_difficulty, -1, option_gameplay_new);
                 option_difficulty = (int)coop_difficulty;
                 save_host_settings();
                 coop_lobby_state.p1_ready = 0;
@@ -13297,7 +13354,8 @@ int main(int argc, char **argv)
                 build_coop_lobby_dialog(&lobby, &lobby_ready);
             } else if (ui_state == UI_STATE_LOBBY &&
                        code == COOP_CODE_DIFF_NEXT) {
-                coop_difficulty = (uint8_t)((coop_difficulty + 1u) % 4u);
+                coop_difficulty = (uint8_t)cycle_difficulty_for_mode(
+                    (int)coop_difficulty, 1, option_gameplay_new);
                 option_difficulty = (int)coop_difficulty;
                 save_host_settings();
                 coop_lobby_state.p1_ready = 0;
@@ -13630,8 +13688,8 @@ int main(int argc, char **argv)
                        code == LAN_CODE_P2_DIFF) {
                 if (lan_role == COOP_ROLE_HOST && !lan_peer_connected &&
                     lan_config.active[1] && lan_config.is_ai[1]) {
-                    lan_config.slot_diff[1] =
-                        (uint8_t)((lan_config.slot_diff[1] + 1u) & 3u);
+                    lan_config.slot_diff[1] = (uint8_t)cycle_difficulty_for_mode(
+                        (int)lan_config.slot_diff[1], 1, option_gameplay_new);
                     lan_lobby_state.p1_ready = 0;
                     mp_send_sys_chat(
                         &net, net_ready, &lan_lobby_state, LAN_NET_PKT_CHAT,
@@ -13731,8 +13789,8 @@ int main(int argc, char **argv)
                 build_lan_lobby_dialog(&lan_lobby_dialog, &lan_lobby_ready);
             } else if (ui_state == UI_STATE_LAN_GAME &&
                        code == LAN_CODE_AI1_DIFF) {
-                lan_config.slot_diff[2] =
-                    (uint8_t)((lan_config.slot_diff[2] + 1u) & 3u);
+                lan_config.slot_diff[2] = (uint8_t)cycle_difficulty_for_mode(
+                    (int)lan_config.slot_diff[2], 1, option_gameplay_new);
                 lan_lobby_state.p1_ready = 0;
                 lan_lobby_state.p2_ready = 0;
                 lan_cancel_countdown(&net, net_ready, 1);
@@ -13748,8 +13806,8 @@ int main(int argc, char **argv)
                 build_lan_lobby_dialog(&lan_lobby_dialog, &lan_lobby_ready);
             } else if (ui_state == UI_STATE_LAN_GAME &&
                        code == LAN_CODE_AI2_DIFF) {
-                lan_config.slot_diff[3] =
-                    (uint8_t)((lan_config.slot_diff[3] + 1u) & 3u);
+                lan_config.slot_diff[3] = (uint8_t)cycle_difficulty_for_mode(
+                    (int)lan_config.slot_diff[3], 1, option_gameplay_new);
                 lan_lobby_state.p1_ready = 0;
                 lan_lobby_state.p2_ready = 0;
                 lan_cancel_countdown(&net, net_ready, 1);
