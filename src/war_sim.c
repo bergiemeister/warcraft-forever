@@ -5161,7 +5161,9 @@ static void build_unit_blocked(const WarSim *sim, const WarSimUnit *self,
         is_stationary =
             other->order == WAR_ORDER_IDLE || other->order == WAR_ORDER_STOP ||
             other->order == WAR_ORDER_ATTACK ||
+            other->order == WAR_ORDER_EXP_CAST ||
             other->order == WAR_ORDER_REPAIR ||
+            other->stuck_ticks >= 3u ||
             (other->order == WAR_ORDER_HARVEST &&
              other->work_ticks < WAR_SIM_HARVEST_TICKS);
         if (stationary_only && !is_stationary) {
@@ -5650,9 +5652,13 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
             sim, unit, blocked, &goal_x, &goal_y, &mine_ex, &mine_ey,
             &mine_rank);
     }
+    int stat_blk_ready = 0;
+    int use_unit_blk = 0;
+
     if (!mine_queue_ok) {
         if (atk_target) {
             build_unit_blocked(sim, unit, blocked, stat_blocked, 1);
+            stat_blk_ready = 1;
             if (!nearest_attack_goal(stat_blocked, atk_target, cur_tx, cur_ty,
                                      atk_range, &goal_x, &goal_y)) {
                 if (!nearest_attack_goal(blocked, atk_target, cur_tx, cur_ty,
@@ -5664,6 +5670,7 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         } else if (unit->order == WAR_ORDER_RETURN ||
                    unit->order == WAR_ORDER_REPAIR) {
             build_unit_blocked(sim, unit, blocked, stat_blocked, 1);
+            stat_blk_ready = 1;
             nearest_free_goal(stat_blocked, base_goal_x, base_goal_y,
                               &goal_x, &goal_y);
             if (stat_blocked[goal_y][goal_x]) {
@@ -5676,53 +5683,82 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         }
     }
 
-    if (cur_tx == goal_x && cur_ty == goal_y) {
-        has_path = 1;
-        reached = 1;
-        next_x = goal_x;
-        next_y = goal_y;
-    } else if (tile_distance_chebyshev(cur_tx, cur_ty, goal_x, goal_y) == 1 &&
-               !move_blk[goal_y][goal_x] &&
-               (cur_tx == goal_x || cur_ty == goal_y ||
-                (!move_blk[cur_ty][goal_x] && !move_blk[goal_y][cur_tx]))) {
-        has_path = 1;
-        reached = 1;
-        next_x = goal_x;
-        next_y = goal_y;
-    } else if (unit->path_ttl > 0 && unit->path_cur_x == cur_tx &&
-               unit->path_cur_y == cur_ty && unit->path_goal_x == goal_x &&
-               unit->path_goal_y == goal_y && unit->path_next_x >= 0 &&
-               unit->path_next_y >= 0 && unit->path_next_x < WAR_GRID_SIDE &&
-               unit->path_next_y < WAR_GRID_SIDE &&
-               !move_blk[unit->path_next_y][unit->path_next_x] &&
-               unit->stuck_ticks < 3u) {
-        has_path = 1;
-        next_x = unit->path_next_x;
-        next_y = unit->path_next_y;
-        unit->path_ttl--;
-    } else {
-        int path_roads = sim->terrain_flags
-                             ? (is_gold_worker(unit) ? 2 : 1)
-                             : 0;
-
-        build_unit_penalty(sim, unit, unit_penalty, 1);
-        has_path = next_path_step_cost_ex(
-            move_blk, unit_penalty, sim->terrain_flags,
-            path_roads,
-            cur_tx, cur_ty, goal_x, goal_y, &next_x, &next_y, &reached);
-        if (!has_path) {
-            has_path = next_path_step_cost_ex(
-                move_blk, NULL, sim->terrain_flags,
-                path_roads,
-                cur_tx, cur_ty, goal_x, goal_y, &next_x, &next_y, &reached);
+    if (sim && sim->gameplay_new &&
+        (atk_target != NULL || unit->stuck_ticks >= 2u)) {
+        if (!stat_blk_ready) {
+            build_unit_blocked(sim, unit, blocked, stat_blocked, 1);
+            stat_blk_ready = 1;
         }
-        unit->path_cur_x = (int16_t)cur_tx;
-        unit->path_cur_y = (int16_t)cur_ty;
-        unit->path_goal_x = (int16_t)goal_x;
-        unit->path_goal_y = (int16_t)goal_y;
-        unit->path_next_x = (int16_t)next_x;
-        unit->path_next_y = (int16_t)next_y;
-        unit->path_ttl = has_path ? (unit->stuck_ticks >= 3u ? 6u : 12u) : 6u;
+        stat_blocked[cur_ty][cur_tx] = 0;
+        if (!stat_blocked[goal_y][goal_x]) {
+            use_unit_blk = 1;
+        }
+    }
+
+    {
+        const unsigned char (*step_blk)[WAR_GRID_SIDE] =
+            use_unit_blk ? stat_blocked : move_blk;
+
+        if (cur_tx == goal_x && cur_ty == goal_y) {
+            has_path = 1;
+            reached = 1;
+            next_x = goal_x;
+            next_y = goal_y;
+        } else if (tile_distance_chebyshev(cur_tx, cur_ty, goal_x, goal_y) == 1 &&
+                   !step_blk[goal_y][goal_x] &&
+                   (cur_tx == goal_x || cur_ty == goal_y ||
+                    (!step_blk[cur_ty][goal_x] &&
+                     !step_blk[goal_y][cur_tx]))) {
+            has_path = 1;
+            reached = 1;
+            next_x = goal_x;
+            next_y = goal_y;
+        } else if (unit->path_ttl > 0 && unit->path_cur_x == cur_tx &&
+                   unit->path_cur_y == cur_ty && unit->path_goal_x == goal_x &&
+                   unit->path_goal_y == goal_y && unit->path_next_x >= 0 &&
+                   unit->path_next_y >= 0 && unit->path_next_x < WAR_GRID_SIDE &&
+                   unit->path_next_y < WAR_GRID_SIDE &&
+                   !step_blk[unit->path_next_y][unit->path_next_x] &&
+                   unit->stuck_ticks < 3u) {
+            has_path = 1;
+            next_x = unit->path_next_x;
+            next_y = unit->path_next_y;
+            unit->path_ttl--;
+        } else {
+            int path_roads = sim->terrain_flags
+                                 ? (is_gold_worker(unit) ? 2 : 1)
+                                 : 0;
+
+            build_unit_penalty(sim, unit, unit_penalty, 1);
+            if (use_unit_blk) {
+                has_path = next_path_step_cost_ex(
+                    stat_blocked, unit_penalty, sim->terrain_flags,
+                    path_roads, cur_tx, cur_ty, goal_x, goal_y,
+                    &next_x, &next_y, &reached);
+            }
+            if (!has_path) {
+                has_path = next_path_step_cost_ex(
+                    move_blk, unit_penalty, sim->terrain_flags,
+                    path_roads,
+                    cur_tx, cur_ty, goal_x, goal_y, &next_x, &next_y,
+                    &reached);
+            }
+            if (!has_path) {
+                has_path = next_path_step_cost_ex(
+                    move_blk, NULL, sim->terrain_flags,
+                    path_roads,
+                    cur_tx, cur_ty, goal_x, goal_y, &next_x, &next_y,
+                    &reached);
+            }
+            unit->path_cur_x = (int16_t)cur_tx;
+            unit->path_cur_y = (int16_t)cur_ty;
+            unit->path_goal_x = (int16_t)goal_x;
+            unit->path_goal_y = (int16_t)goal_y;
+            unit->path_next_x = (int16_t)next_x;
+            unit->path_next_y = (int16_t)next_y;
+            unit->path_ttl =
+                has_path ? (unit->stuck_ticks >= 3u ? 6u : 12u) : 6u;
+        }
     }
 
     goal_px = (int32_t)goal_x * WAR_TILE_SIZE;
@@ -5877,6 +5913,7 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
             blocked_step = 1;
         }
         if (blocked_step && (cand_px != unit->px || cand_py != unit->py)) {
+            unit->path_ttl = 0;
             int32_t vx = cand_px - unit->px;
             int32_t vy = cand_py - unit->py;
             int32_t sx = (vx > 0) ? 1 : (vx < 0 ? -1 : 0);

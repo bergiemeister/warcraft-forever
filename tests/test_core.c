@@ -12375,6 +12375,52 @@ int main(int argc, char **argv)
                     }
                     war_session_shutdown(&ks);
                 }
+
+                /* 10l. Modern (NEW) & New Experience: attacking unit walks around fighting blocker instead of getting stuck */
+                for (int mode = WAR_GAMEPLAY_NEW; mode <= WAR_GAMEPLAY_NEW_EXPERIENCE; mode++) {
+                    static WarSim ps;
+                    uint16_t sel[1];
+
+                    war_sim_init(&ps, 77u);
+                    war_sim_set_gameplay_new(&ps, mode);
+                    ps.count = 3;
+                    /* Ally 0: already fighting Enemy 2 at (21, 20) */
+                    ps.units[0].active = 1; ps.units[0].owner = 0; ps.units[0].type = 0x00;
+                    ps.units[0].hp = 60; ps.units[0].tx = 21; ps.units[0].ty = 20;
+                    ps.units[0].px = 21 * 16; ps.units[0].py = 20 * 16;
+                    /* Ally 1: behind Ally 0 at (20, 20) */
+                    ps.units[1].active = 1; ps.units[1].owner = 0; ps.units[1].type = 0x00;
+                    ps.units[1].hp = 60; ps.units[1].tx = 20; ps.units[1].ty = 20;
+                    ps.units[1].px = 20 * 16; ps.units[1].py = 20 * 16;
+                    /* Enemy 2 at (22, 20) */
+                    ps.units[2].active = 1; ps.units[2].owner = 1; ps.units[2].type = 0x00;
+                    ps.units[2].hp = 200; ps.units[2].tx = 22; ps.units[2].ty = 20;
+                    ps.units[2].px = 22 * 16; ps.units[2].py = 20 * 16;
+                    if (mode == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+                        war_sim_init_exp_unit(&ps, &ps.units[0], 0);
+                        war_sim_init_exp_unit(&ps, &ps.units[1], 0);
+                        ps.units[0].exp_autocast = 0;
+                        ps.units[1].exp_autocast = 0;
+                    }
+                    sel[0] = 0;
+                    war_sim_select(&ps, sel, 1);
+                    war_sim_order(&ps, 22, 20, 3, WAR_ORDER_ATTACK);
+                    sel[0] = 1;
+                    war_sim_select(&ps, sel, 1);
+                    war_sim_order(&ps, 22, 20, 3, WAR_ORDER_ATTACK);
+                    for (int t = 0; t < 60; t++) {
+                        war_sim_tick(&ps);
+                    }
+                    int b_dx = abs((int)ps.units[1].tx - (int)ps.units[2].tx);
+                    int b_dy = abs((int)ps.units[1].ty - (int)ps.units[2].ty);
+                    int not_stacked = !(ps.units[1].tx == ps.units[0].tx &&
+                                        ps.units[1].ty == ps.units[0].ty);
+                    if (!check(b_dx <= 1 && b_dy <= 1 && not_stacked,
+                               "combat pathfinding: attacking unit walks around fighting blocker (NEW & New Experience)")) {
+                        free(war);
+                        return 1;
+                    }
+                }
             }
         }
         free(war);
