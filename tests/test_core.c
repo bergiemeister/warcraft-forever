@@ -11857,8 +11857,9 @@ int main(int argc, char **argv)
                     war_sim_order(&es, 0, 0, 0, WAR_ORDER_EXP_RESET);
                     if (!check(es.gold[0] == 100 && es.units[0].exp_spec == 0 &&
                                    es.units[0].exp_xp == 0 &&
-                                   es.units[0].exp_rank == WAR_EXP_RANK_LOW,
-                               "new experience: 200g reset clears spec and all XP")) {
+                                   es.units[0].exp_rank == WAR_EXP_RANK_LOW &&
+                                   es.units[0].exp_autocast == 0x7u,
+                               "new experience: 200g reset clears spec and all XP while keeping autocast default ON")) {
                         free(war);
                         return 1;
                     }
@@ -12111,9 +12112,11 @@ int main(int argc, char **argv)
                     if (!check(cs.units[7].active && cs.units[7].type == 0x1a &&
                                    cs.units[7].exp_is_skeleton == 1 &&
                                    cs.units[7].exp_rank == WAR_EXP_RANK_LOW &&
+                                   cs.units[7].exp_autocast == 0x1u &&
+                                   cs.units[0].exp_autocast == 0x7u &&
                                    war_exp_ability_for_unit(0x1a, 0, 1, 0) == WAR_EXP_AB_CHARGE &&
                                    war_exp_ability_for_unit(0x1a, 0, 1, 1) == WAR_EXP_AB_NONE,
-                               "new experience: raised Skeleton is Rank-1 Warrior with only Charge")) {
+                               "new experience: raised Skeleton is Rank-1 Warrior with Charge & autocast default ON")) {
                         free(war);
                         return 1;
                     }

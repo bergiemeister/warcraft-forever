@@ -483,7 +483,7 @@ void war_sim_init_exp_unit(const WarSim *sim, WarSimUnit *unit,
         unit->exp_xp = 0;
         unit->exp_rank = WAR_EXP_RANK_LOW;
         unit->exp_spec = 0;
-        unit->exp_autocast = 0;
+        unit->exp_autocast = 0x1u;
         if (war_sim_is_new_experience(sim)) {
             unit->mana = WAR_EXP_RAGE_START;
         }
@@ -496,7 +496,7 @@ void war_sim_init_exp_unit(const WarSim *sim, WarSimUnit *unit,
     unit->exp_is_skeleton = 0;
     unit->exp_xp = 0;
     unit->exp_rank = WAR_EXP_RANK_LOW;
-    unit->exp_autocast = 0;
+    unit->exp_autocast = 0x7u;
     unit->exp_spear_thrown = 0;
     unit->exp_arcane_stacks = 0;
     unit->exp_arcane_decay_ticks = 0;
@@ -6723,6 +6723,10 @@ static int exp_autocast_step(WarSim *sim, WarSimUnit *unit)
             int need = 0;
             int j;
 
+            if (def->target_mode == WAR_EXP_TGT_SELF && def->effect_id >= 0 &&
+                unit->exp_eff_ticks[def->effect_id] > 0) {
+                continue;
+            }
             for (j = 0; j < sim->count; j++) {
                 const WarSimUnit *cand = &sim->units[j];
 
@@ -8416,7 +8420,7 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
                     u->exp_xp = 0;
                     u->exp_rank = WAR_EXP_RANK_LOW;
                     u->exp_passive_xp_ticks = 0;
-                    u->exp_autocast = 0;
+                    u->exp_autocast = 0x7u;
                     u->exp_spear_thrown = 0;
                     u->exp_arcane_stacks = 0;
                     u->exp_arcane_decay_ticks = 0;
