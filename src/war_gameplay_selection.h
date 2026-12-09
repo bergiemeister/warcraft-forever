@@ -24,5 +24,7 @@ void war_gameplay_issue_order_forced(WarGameplay *gameplay, int x, int y,
                                      uint8_t order);
 void war_gameplay_issue_order_forced_ex(WarGameplay *gameplay, int x, int y,
                                         uint8_t order, int queued);
+int war_gameplay_exp_trigger_ability(WarGameplay *gameplay, int ab_slot,
+                                     int slot);
 
 #endif

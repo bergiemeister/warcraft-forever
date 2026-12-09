@@ -12232,22 +12232,18 @@ int main(int argc, char **argv)
                     }
                 }
 
-                /* 10j. New Experience 6-slot cards drop Move/Attack & map valid 0x16b icons */
+                /* 10j. New Experience 6-slot cards (Move/Stop/Attack/Explore/Form/Specs) & 2-col Specs submenu (0x3c) + 0x16b icons */
                 {
                     const WarCommandCard *hc = war_command_card_ex(
                         0x00, 0, 0, 0, WAR_GAMEPLAY_NEW_EXPERIENCE);
-                    const WarCommandCard *gc = war_command_card_ex(
-                        0x3b, 0, 0, 0, WAR_GAMEPLAY_NEW_EXPERIENCE);
-                    int has_move_atk = 0;
+                    const WarCommandCard *sc = war_command_card_ex(
+                        0x3c, 0, 0, 0, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    const WarCommandCard *sp = war_command_card_ex(
+                        0x3a, 0, 0, 0, WAR_GAMEPLAY_NEW_EXPERIENCE);
                     int all_icons_ok = 1;
+                    int all_hotkeys_123 = 1;
                     char stip[96];
 
-                    for (int s = 0; s < hc->count; s++) {
-                        if (hc->buttons[s].kind == WAR_COMMAND_MOVE ||
-                            hc->buttons[s].kind == WAR_COMMAND_ATTACK) {
-                            has_move_atk = 1;
-                        }
-                    }
                     for (int a = 1; a < WAR_EXP_AB_COUNT; a++) {
                         const WarExpAbilityDef *d = war_exp_ability_def((WarExpAbilityId)a);
 
@@ -12255,24 +12251,84 @@ int main(int argc, char **argv)
                             all_icons_ok = 0;
                             break;
                         }
+                        if (d->hotkey != '1' && d->hotkey != '2' && d->hotkey != '3') {
+                            all_hotkeys_123 = 0;
+                            break;
+                        }
                     }
                     war_exp_format_spec_tooltip(WAR_EXP_CLASS_WARRIOR, 2, '2',
                                                 stip, sizeof(stip));
-                    if (!check(hc->count == 6 && !has_move_atk &&
-                                   hc->buttons[0].kind == WAR_COMMAND_EXP_SPEC &&
-                                   hc->buttons[1].kind == WAR_COMMAND_EXPLORE &&
-                                   hc->buttons[2].kind == WAR_COMMAND_NONE &&
-                                   hc->buttons[3].kind == WAR_COMMAND_EXP_ABILITY &&
-                                   gc->buttons[0].kind == WAR_COMMAND_EXP_SPEC &&
-                                   gc->buttons[2].kind == WAR_COMMAND_FORM_MENU &&
-                                   all_icons_ok &&
+                    if (!check(hc->count == 6 &&
+                                   hc->buttons[0].kind == WAR_COMMAND_MOVE &&
+                                   hc->buttons[1].kind == WAR_COMMAND_STOP &&
+                                   hc->buttons[2].kind == WAR_COMMAND_ATTACK &&
+                                   hc->buttons[3].kind == WAR_COMMAND_EXPLORE &&
+                                   hc->buttons[4].kind == WAR_COMMAND_FORM_MENU &&
+                                   hc->buttons[5].kind == WAR_COMMAND_EXP_SKILLS_MENU &&
+                                   sc->count == 6 &&
+                                   sc->buttons[0].kind == WAR_COMMAND_EXP_ABILITY &&
+                                   sc->buttons[0].arg == 0 &&
+                                   sc->buttons[1].kind == WAR_COMMAND_EXP_AUTOCAST &&
+                                   sc->buttons[1].arg == 0 &&
+                                   sc->buttons[2].kind == WAR_COMMAND_EXP_ABILITY &&
+                                   sc->buttons[2].arg == 1 &&
+                                   sc->buttons[3].kind == WAR_COMMAND_EXP_AUTOCAST &&
+                                   sc->buttons[3].arg == 1 &&
+                                   sc->buttons[4].kind == WAR_COMMAND_EXP_ABILITY &&
+                                   sc->buttons[4].arg == 2 &&
+                                   sc->buttons[5].kind == WAR_COMMAND_EXP_AUTOCAST &&
+                                   sc->buttons[5].arg == 2 &&
+                                   sp->buttons[0].kind == WAR_COMMAND_EXP_SPEC_PICK &&
+                                   all_icons_ok && all_hotkeys_123 &&
                                    war_exp_spec_icon(WAR_EXP_CLASS_MAGE, 2, 0) <= 0x5c &&
                                    strstr(stip, "FURY") != NULL &&
                                    strstr(stip, "Enrage") != NULL,
-                               "new experience: cards omit Move/Attack/Stop, put Spec in slot 0 & map valid 0x16b icons")) {
+                               "new experience: Move/Stop/Attack/Explore/Form/Specs main card, 2-col Abilities+AutoCast submenu, 1/2/3 hotkeys & 0x16b icons")) {
                         free(war);
                         return 1;
                     }
+                }
+
+                /* 10k. Keys 1/2/3 trigger New Exp abilities directly while Ctrl+1..3 keeps control groups */
+                {
+                    static WarSession ks;
+                    static WarGameplay kg;
+                    uint16_t sel[1] = {0};
+
+                    if (!check(war_session_init(&ks, war, war_size, 0x77u, 0, 0),
+                               "new experience: session init for 1/2/3 ability hotkey test")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_set_gameplay_new(&ks.sim, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    war_gameplay_init(&kg, &ks);
+                    war_gameplay_set_controls(&kg, 1);
+                    war_gameplay_set_gameplay_mode(&kg, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    /* Replace unit 0 with a Mage (Arcane Explosion is instant self-AoE on slot 1 / key '2') */
+                    ks.sim.units[0].active = 1;
+                    ks.sim.units[0].owner = 0;
+                    ks.sim.units[0].type = 0x0a;
+                    ks.sim.units[0].hp = 40;
+                    war_sim_init_exp_unit(&ks.sim, &ks.sim.units[0], 0);
+                    war_sim_award_xp(&ks.sim, &ks.sim.units[0], WAR_EXP_XP_RANK3);
+                    ks.sim.units[0].exp_spec = 3; /* Arcane */
+                    ks.sim.units[0].mana = 100;
+                    war_sim_select(&ks.sim, sel, 1);
+
+                    /* Ctrl+1 still assigns control group 1 */
+                    int g_ok = war_controls_handle_key_ex(&kg.controls, &kg, '1', 1, 0);
+                    /* Plain '2' triggers Arcane Explosion (slot 1) without opening submenu */
+                    int k2_ok = war_controls_handle_key_ex(&kg.controls, &kg, '2', 0, 0);
+                    war_session_frame(&ks);
+                    if (!check(g_ok && kg.controls.group_counts[0] == 1 &&
+                                   k2_ok && ks.sim.units[0].mana == 78 &&
+                                   ks.sim.units[0].exp_cd[1] > 0,
+                               "new experience: 1/2/3 triggers ability while Ctrl+1..3 retains control groups")) {
+                        war_session_shutdown(&ks);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&ks);
                 }
             }
         }

@@ -740,6 +740,10 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
                 return 1;
             }
         }
+        if (gameplay->command_menu && x < WAR_GAMEPLAY_VIEW_X) {
+            gameplay->command_menu = 0;
+            return 1;
+        }
         if (!controls->rules->right_click_orders) {
             return 1;
         }
@@ -1011,6 +1015,15 @@ int war_controls_handle_key_ex(WarControls *controls, WarGameplay *gameplay,
         }
         return 0;
     }
+    if (!ctrl_held && !shift_held &&
+        gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+        (key == '1' || key == '2' || key == '3') &&
+        gameplay->command_menu != 0x39 && gameplay->command_menu != 0x3a &&
+        gameplay->session->sim.selected_count > 0) {
+        if (war_gameplay_exp_trigger_ability(gameplay, key - '1', -1)) {
+            return 1;
+        }
+    }
     if (controls->gameplay_new && controls->rules &&
         controls->rules->allow_control_groups &&
         !(gameplay->command_menu == 0x39 && !ctrl_held && !shift_held &&
@@ -1130,35 +1143,21 @@ int war_controls_handle_key_ex(WarControls *controls, WarGameplay *gameplay,
             return 1;
         }
     }
-    if (!ctrl_held && (key == 'e' || key == 'E') &&
+    if (!ctrl_held && (key == 'q' || key == 'Q') &&
         !war_controls_target_active(controls) &&
         gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
-        gameplay->command_menu == 0 &&
         gameplay->session->sim.selected_count > 0) {
         const WarSimUnit *u0 =
             &gameplay->session->sim.units[gameplay->session->sim.selected[0]];
 
         if (war_gameplay_is_controllable(gameplay->session, u0) &&
             !war_sim_is_building(u0) && war_exp_is_eligible_type(u0->type)) {
-            war_packet_enqueue_order(&gameplay->session->packets, 0, 0, 0,
-                                     WAR_ORDER_EXPLORE);
-            war_controls_cancel(controls, gameplay);
-            return 1;
-        }
-    }
-    if (!ctrl_held && (key == 's' || key == 'S') &&
-        !war_controls_target_active(controls) &&
-        gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
-        gameplay->command_menu == 0 &&
-        gameplay->session->sim.selected_count > 0) {
-        const WarSimUnit *u0 =
-            &gameplay->session->sim.units[gameplay->session->sim.selected[0]];
-
-        if (war_gameplay_is_controllable(gameplay->session, u0) &&
-            !war_sim_is_building(u0) && war_exp_is_eligible_type(u0->type)) {
-            war_packet_enqueue_order(&gameplay->session->packets, 0, 0, 0,
-                                     WAR_ORDER_STOP);
-            war_controls_cancel(controls, gameplay);
+            if (gameplay->command_menu == 0x3c) {
+                gameplay->command_menu = 0;
+            } else {
+                gameplay->command_menu = 0x3c;
+                war_controls_cancel(controls, gameplay);
+            }
             return 1;
         }
     }

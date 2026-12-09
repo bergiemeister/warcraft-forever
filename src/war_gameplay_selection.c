@@ -108,6 +108,9 @@ const WarCommandCard *war_gameplay_active_card(const WarGameplay *gameplay)
           gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
           war_exp_is_eligible_type(unit->type) && !unit->exp_is_skeleton &&
           unit->type != 0x1a) ||
+         (gameplay->command_menu == 0x3c &&
+          gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+          war_exp_is_eligible_type(unit->type)) ||
          unit->type == 2 || unit->type == 3)) {
         card = war_command_card(gameplay->command_menu, unit->owner, 0,
                                 session->player_race);
@@ -696,6 +699,79 @@ void war_gameplay_issue_order_forced(WarGameplay *gameplay, int x, int y,
     issue_order(gameplay, x, y, order, 0);
 }
 
+int war_gameplay_exp_trigger_ability(WarGameplay *gameplay, int ab_slot, int slot)
+{
+    WarSession *session;
+    const WarSimUnit *unit;
+    int reason = 0;
+    WarExpAbilityId ab;
+    const WarExpAbilityDef *def;
+
+    if (!gameplay || !gameplay->session ||
+        gameplay->gameplay_new != WAR_GAMEPLAY_NEW_EXPERIENCE ||
+        gameplay->session->sim.selected_count <= 0 ||
+        ab_slot < 0 || ab_slot >= 3) {
+        return 0;
+    }
+    session = gameplay->session;
+    unit = &session->sim.units[session->sim.selected[0]];
+    if (!unit->active || war_sim_is_building(unit) ||
+        !war_gameplay_is_controllable(session, unit) ||
+        !war_exp_is_eligible_type(unit->type)) {
+        return 0;
+    }
+    if (ab_slot > 0 && (unit->exp_is_skeleton || unit->type == 0x1a)) {
+        return 0;
+    }
+    ab = war_exp_ability_for_unit(unit->type, unit->exp_spec,
+                                  unit->exp_is_skeleton, ab_slot);
+    def = war_exp_ability_def(ab);
+    if (!war_sim_can_cast_exp_ability(&session->sim, unit, ab_slot, &reason)) {
+        const char *msg = "ability unavailable";
+        char mbuf[64];
+
+        if (reason == 2) {
+            msg = "choose spec first ([G])";
+        } else if (reason == 1) {
+            msg = def && def->rank_req == WAR_EXP_RANK_EXPERT
+                      ? "requires rank 3 (expert)"
+                      : "requires rank 2 (normal)";
+        } else if (reason == 3) {
+            msg = "ability on cooldown";
+        } else if (reason == 4) {
+            msg = "aoe limit: 1 active caster";
+        } else if (reason == 5) {
+            msg = "spear already thrown";
+        } else if (reason == 6 && def) {
+            snprintf(mbuf, sizeof(mbuf),
+                     def->is_rage ? "not enough rage (%u)"
+                                  : "not enough mana (%u)",
+                     (unsigned)war_exp_effective_mana_cost(
+                         def, unit->exp_arcane_stacks));
+            msg = mbuf;
+        }
+        war_gameplay_set_status_notice(gameplay, msg, slot);
+        if (session->war) {
+            war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
+        }
+        return 1;
+    }
+    if (def && (def->target_mode == WAR_EXP_TGT_SELF ||
+                def->target_mode == WAR_EXP_TGT_INSTANT_AOE)) {
+        war_packet_enqueue_order(
+            &session->packets,
+            (int16_t)(((uint16_t)(ab_slot & 3) << 8) |
+                      ((uint16_t)unit->tx & 0xffu)),
+            (int16_t)(unit->ty & 0xff), 0, WAR_ORDER_EXP_CAST);
+        war_controls_cancel(&gameplay->controls, gameplay);
+        return 1;
+    }
+    war_gameplay_set_status_notice(gameplay, NULL, -1);
+    war_controls_begin(&gameplay->controls, gameplay, WAR_COMMAND_EXP_ABILITY,
+                       (uint8_t)ab_slot);
+    return 1;
+}
+
 int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
 {
     const WarCommandCard *card;
@@ -914,6 +990,19 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         war_controls_cancel(&gameplay->controls, gameplay);
         return 1;
     }
+    if (button->kind == WAR_COMMAND_EXP_SKILLS_MENU) {
+        gameplay->command_menu = 0x3c;
+        war_controls_cancel(&gameplay->controls, gameplay);
+        return 1;
+    }
+    if (button->kind == WAR_COMMAND_EXP_AUTOCAST) {
+        war_packet_enqueue_order(&session->packets, (int16_t)button->arg, -1,
+                                 0, WAR_ORDER_EXP_AUTOCAST);
+        if (session->war) {
+            war_audio_play_sfx(session->war, session->war_size, 0x1e7u);
+        }
+        return 1;
+    }
     if (button->kind == WAR_COMMAND_EXP_SPEC_PICK) {
         if (war_packet_enqueue_order(&session->packets, (int16_t)button->arg,
                                      0, 0, WAR_ORDER_EXP_SPEC)) {
@@ -949,57 +1038,8 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
         return 1;
     }
     if (button->kind == WAR_COMMAND_EXP_ABILITY) {
-        int ab_slot = (int)button->arg;
-        int reason = 0;
-        WarExpAbilityId ab = war_exp_ability_for_unit(
-            unit->type, unit->exp_spec, unit->exp_is_skeleton, ab_slot);
-        const WarExpAbilityDef *def = war_exp_ability_def(ab);
-
-        if (!war_sim_can_cast_exp_ability(&session->sim, unit, ab_slot,
-                                          &reason)) {
-            const char *msg = "ability unavailable";
-            char mbuf[64];
-
-            if (reason == 2) {
-                msg = "choose spec first ([G])";
-            } else if (reason == 1) {
-                msg = def && def->rank_req == WAR_EXP_RANK_EXPERT
-                          ? "requires rank 3 (expert)"
-                          : "requires rank 2 (normal)";
-            } else if (reason == 3) {
-                msg = "ability on cooldown";
-            } else if (reason == 4) {
-                msg = "aoe limit: 1 active caster";
-            } else if (reason == 5) {
-                msg = "spear already thrown";
-            } else if (reason == 6 && def) {
-                snprintf(mbuf, sizeof(mbuf),
-                         def->is_rage ? "not enough rage (%u)"
-                                      : "not enough mana (%u)",
-                         (unsigned)war_exp_effective_mana_cost(
-                             def, unit->exp_arcane_stacks));
-                msg = mbuf;
-            }
-            war_gameplay_set_status_notice(gameplay, msg, slot);
-            if (session->war) {
-                war_audio_play_sfx(session->war, session->war_size, 0x1ddu);
-            }
-            return 1;
-        }
-        if (def && (def->target_mode == WAR_EXP_TGT_SELF ||
-                    def->target_mode == WAR_EXP_TGT_INSTANT_AOE)) {
-            war_packet_enqueue_order(
-                &session->packets,
-                (int16_t)(((uint16_t)(ab_slot & 3) << 8) |
-                          ((uint16_t)unit->tx & 0xffu)),
-                (int16_t)(unit->ty & 0xff), 0, WAR_ORDER_EXP_CAST);
-            war_controls_cancel(&gameplay->controls, gameplay);
-            return 1;
-        }
-        war_gameplay_set_status_notice(gameplay, NULL, -1);
-        war_controls_begin(&gameplay->controls, gameplay, button->kind,
-                           button->arg);
-        return 1;
+        return war_gameplay_exp_trigger_ability(gameplay, (int)button->arg,
+                                                slot);
     }
     if (button->kind == WAR_COMMAND_SPELL) {
         uint8_t cost = war_sim_spell_mana_cost(button->arg);
