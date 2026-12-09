@@ -513,9 +513,9 @@ static const WarCommandCard orc_tower_new = {
 
 static const WarCommandCard human_exp_unit = {
     6,
-    {BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+    {BTN(0x23, 'G', WAR_COMMAND_EXP_SPEC, 0),
      BTN(0x56, 'E', WAR_COMMAND_EXPLORE, 0),
-     BTN(0x23, 'G', WAR_COMMAND_EXP_SPEC, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
      BTN(0x34, 'Q', WAR_COMMAND_EXP_ABILITY, 0),
      BTN(0x58, 'W', WAR_COMMAND_EXP_ABILITY, 1),
      BTN(0x30, 'R', WAR_COMMAND_EXP_ABILITY, 2)}
@@ -523,9 +523,9 @@ static const WarCommandCard human_exp_unit = {
 
 static const WarCommandCard orc_exp_unit = {
     6,
-    {BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+    {BTN(0x23, 'G', WAR_COMMAND_EXP_SPEC, 0),
      BTN(0x5a, 'E', WAR_COMMAND_EXPLORE, 0),
-     BTN(0x23, 'G', WAR_COMMAND_EXP_SPEC, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
      BTN(0x33, 'Q', WAR_COMMAND_EXP_ABILITY, 0),
      BTN(0x5c, 'W', WAR_COMMAND_EXP_ABILITY, 1),
      BTN(0x2d, 'R', WAR_COMMAND_EXP_ABILITY, 2)}
@@ -533,7 +533,7 @@ static const WarCommandCard orc_exp_unit = {
 
 static const WarCommandCard human_exp_group = {
     6,
-    {BTN(0x4f, 'S', WAR_COMMAND_STOP, 0),
+    {BTN(0x23, 'G', WAR_COMMAND_EXP_SPEC, 0),
      BTN(0x56, 'E', WAR_COMMAND_EXPLORE, 0),
      BTN(0x21, 'F', WAR_COMMAND_FORM_MENU, 0x39),
      BTN(0x34, 'Q', WAR_COMMAND_EXP_ABILITY, 0),
@@ -543,7 +543,7 @@ static const WarCommandCard human_exp_group = {
 
 static const WarCommandCard orc_exp_group = {
     6,
-    {BTN(0x52, 'S', WAR_COMMAND_STOP, 0),
+    {BTN(0x23, 'G', WAR_COMMAND_EXP_SPEC, 0),
      BTN(0x5a, 'E', WAR_COMMAND_EXPLORE, 0),
      BTN(0x22, 'F', WAR_COMMAND_FORM_MENU, 0x39),
      BTN(0x33, 'Q', WAR_COMMAND_EXP_ABILITY, 0),

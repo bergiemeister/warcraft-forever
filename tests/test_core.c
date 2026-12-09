@@ -12250,16 +12250,17 @@ int main(int argc, char **argv)
                     war_exp_format_spec_tooltip(WAR_EXP_CLASS_WARRIOR, 2, '2',
                                                 stip, sizeof(stip));
                     if (!check(hc->count == 6 && !has_move_atk &&
-                                   hc->buttons[0].kind == WAR_COMMAND_STOP &&
+                                   hc->buttons[0].kind == WAR_COMMAND_EXP_SPEC &&
                                    hc->buttons[1].kind == WAR_COMMAND_EXPLORE &&
-                                   hc->buttons[2].kind == WAR_COMMAND_EXP_SPEC &&
+                                   hc->buttons[2].kind == WAR_COMMAND_NONE &&
                                    hc->buttons[3].kind == WAR_COMMAND_EXP_ABILITY &&
+                                   gc->buttons[0].kind == WAR_COMMAND_EXP_SPEC &&
                                    gc->buttons[2].kind == WAR_COMMAND_FORM_MENU &&
                                    all_icons_ok &&
                                    war_exp_spec_icon(WAR_EXP_CLASS_MAGE, 2, 0) <= 0x5c &&
                                    strstr(stip, "FURY") != NULL &&
                                    strstr(stip, "Enrage") != NULL,
-                               "new experience: cards omit Move/Attack, keep Stop/Explore/Spec/Form & map valid 0x16b icons")) {
+                               "new experience: cards omit Move/Attack/Stop, put Spec in slot 0 & map valid 0x16b icons")) {
                         free(war);
                         return 1;
                     }

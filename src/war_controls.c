@@ -1146,6 +1146,22 @@ int war_controls_handle_key_ex(WarControls *controls, WarGameplay *gameplay,
             return 1;
         }
     }
+    if (!ctrl_held && (key == 's' || key == 'S') &&
+        !war_controls_target_active(controls) &&
+        gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+        gameplay->command_menu == 0 &&
+        gameplay->session->sim.selected_count > 0) {
+        const WarSimUnit *u0 =
+            &gameplay->session->sim.units[gameplay->session->sim.selected[0]];
+
+        if (war_gameplay_is_controllable(gameplay->session, u0) &&
+            !war_sim_is_building(u0) && war_exp_is_eligible_type(u0->type)) {
+            war_packet_enqueue_order(&gameplay->session->packets, 0, 0, 0,
+                                     WAR_ORDER_STOP);
+            war_controls_cancel(controls, gameplay);
+            return 1;
+        }
+    }
     if (gameplay->session->sim.selected_count <= 0) {
         return 0;
     }
