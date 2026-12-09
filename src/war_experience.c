@@ -8,184 +8,184 @@
 static const WarExpAbilityDef ability_defs[WAR_EXP_AB_COUNT] = {
     [WAR_EXP_AB_NONE] = {
         WAR_EXP_AB_NONE, "", "", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        WAR_EXP_TGT_SELF, -1, 0, 0, {120, 120, 120}
+        WAR_EXP_TGT_SELF, -1, 0, 0, 0x28, {120, 120, 120}
     },
     /* ======================== WARRIOR ======================== */
     [WAR_EXP_AB_CHARGE] = {
         WAR_EXP_AB_CHARGE, "Charge", "CHG", 'Q', 0, 0, 1, S(10), 5, 0,
-        8, 0, S(1), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_STUN, 0, 0, {220, 72, 48}
+        8, 0, S(1), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_STUN, 0, 0, 0x4d, {220, 72, 48}
     },
     [WAR_EXP_AB_SHIELD_BLOCK] = {
         WAR_EXP_AB_SHIELD_BLOCK, "Shield Block", "BLK", 'W', 1, 15, 1, S(10), 0, 0,
-        50, 0, S(5), WAR_EXP_TGT_SELF, WAR_EXP_EFF_SHIELD, 0, 0, {96, 168, 224}
+        50, 0, S(5), WAR_EXP_TGT_SELF, WAR_EXP_EFF_SHIELD, 0, 0, 0x50, {96, 168, 224}
     },
     [WAR_EXP_AB_THUNDER_CLAP] = {
         WAR_EXP_AB_THUNDER_CLAP, "Thunder Clap", "THN", 'R', 2, 20, 1, S(12), 0, 3,
-        18, 0, S(4), WAR_EXP_TGT_INSTANT_AOE, WAR_EXP_EFF_CHILL, 0, 0, {140, 190, 255}
+        18, 0, S(4), WAR_EXP_TGT_INSTANT_AOE, WAR_EXP_EFF_CHILL, 0, 0, 0x34, {140, 190, 255}
     },
     [WAR_EXP_AB_ENRAGE] = {
         WAR_EXP_AB_ENRAGE, "Enrage", "ENR", 'W', 1, 20, 1, S(14), 0, 0,
-        40, 0, S(6), WAR_EXP_TGT_SELF, WAR_EXP_EFF_ENRAGE, 0, 0, {240, 64, 48}
+        40, 0, S(6), WAR_EXP_TGT_SELF, WAR_EXP_EFF_ENRAGE, 0, 0, 0x42, {240, 64, 48}
     },
     [WAR_EXP_AB_WHIRLWIND] = {
         WAR_EXP_AB_WHIRLWIND, "Whirlwind", "WHR", 'R', 2, 30, 1, S(10), 0, 2,
-        26, 0, 0, WAR_EXP_TGT_INSTANT_AOE, -1, 0, 0, {235, 140, 56}
+        26, 0, 0, WAR_EXP_TGT_INSTANT_AOE, -1, 0, 0, 0x40, {235, 140, 56}
     },
     [WAR_EXP_AB_REND] = {
         WAR_EXP_AB_REND, "Rend", "RND", 'W', 1, 15, 1, S(8), 1, 0,
-        10, 24, S(6), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_BLEED, 0, 0, {195, 36, 48}
+        10, 24, S(6), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_BLEED, 0, 0, 0x3f, {195, 36, 48}
     },
     [WAR_EXP_AB_BATTLE_SHOUT] = {
         WAR_EXP_AB_BATTLE_SHOUT, "Battle Shout", "SHT", 'R', 2, 20, 1, S(18), 0, 4,
-        25, 0, S(12), WAR_EXP_TGT_SELF, WAR_EXP_EFF_SHOUT, 0, 0, {235, 196, 72}
+        25, 0, S(12), WAR_EXP_TGT_SELF, WAR_EXP_EFF_SHOUT, 0, 0, 0x43, {235, 196, 72}
     },
 
     /* ======================== HUNTER: ARCHER (MARKSMAN) ======================== */
     [WAR_EXP_AB_SERPENT_STING] = {
         WAR_EXP_AB_SERPENT_STING, "Serpent Sting", "SRP", 'Q', 0, 15, 0, S(6), 5, 0,
-        8, 20, S(6), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_POISON, 0, 1, {72, 205, 84}
+        8, 20, S(6), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_POISON, 0, 1, 0x5c, {72, 205, 84}
     },
     [WAR_EXP_AB_AIMED_SHOT] = {
         WAR_EXP_AB_AIMED_SHOT, "Aimed Shot", "AIM", 'W', 1, 25, 0, S(6), 6, 0,
-        34, 0, 0, WAR_EXP_TGT_ENEMY, -1, 0, 1, {225, 180, 64}
+        34, 0, 0, WAR_EXP_TGT_ENEMY, -1, 0, 1, 0x48, {225, 180, 64}
     },
     [WAR_EXP_AB_MULTI_SHOT] = {
         WAR_EXP_AB_MULTI_SHOT, "Multi-Shot", "MLT", 'R', 2, 30, 0, S(6), 5, 2,
-        18, 0, 0, WAR_EXP_TGT_ENEMY, -1, 0, 1, {175, 225, 96}
+        18, 0, 0, WAR_EXP_TGT_ENEMY, -1, 0, 1, 0x47, {175, 225, 96}
     },
 
     /* ======================== HUNTER: SPEARMAN (SURVIVAL) ======================== */
     [WAR_EXP_AB_SPEAR_THROW] = {
         WAR_EXP_AB_SPEAR_THROW, "Spear Throw", "SPR", 'Q', 0, 10, 0, S(1), 5, 0,
-        12, 20, S(6), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_POISON, 0, 0, {110, 210, 72}
+        12, 20, S(6), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_POISON, 0, 0, 0x4b, {110, 210, 72}
     },
     [WAR_EXP_AB_MONGOOSE_BITE] = {
         WAR_EXP_AB_MONGOOSE_BITE, "Mongoose Bite", "MNG", 'W', 1, 15, 0, S(6), 1, 0,
-        22, 0, 0, WAR_EXP_TGT_ENEMY, -1, 0, 0, {210, 140, 64}
+        22, 0, 0, WAR_EXP_TGT_ENEMY, -1, 0, 0, 0x4a, {210, 140, 64}
     },
     [WAR_EXP_AB_LACERATE] = {
         WAR_EXP_AB_LACERATE, "Lacerate", "LAC", 'R', 2, 20, 0, S(10), 1, 0,
-        12, 28, S(8), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_BLEED, 0, 0, {205, 48, 56}
+        12, 28, S(8), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_BLEED, 0, 0, 0x43, {205, 48, 56}
     },
 
     /* ======================== PALADIN ======================== */
     [WAR_EXP_AB_HOLY_LIGHT] = {
         WAR_EXP_AB_HOLY_LIGHT, "Holy Light", "HL", 'Q', 0, 25, 0, S(6), 4, 0,
-        40, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, {245, 216, 104}
+        40, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x55, {245, 216, 104}
     },
     [WAR_EXP_AB_FLASH_OF_LIGHT] = {
         WAR_EXP_AB_FLASH_OF_LIGHT, "Flash Light", "FL", 'W', 1, 15, 0, S(3), 4, 0,
-        24, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, {255, 236, 148}
+        24, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x55, {255, 236, 148}
     },
     [WAR_EXP_AB_HOLY_SHOCK] = {
         WAR_EXP_AB_HOLY_SHOCK, "Holy Shock", "HS", 'R', 2, 25, 0, S(8), 4, 0,
-        35, 0, 0, WAR_EXP_TGT_ANY_UNIT, -1, 0, 0, {255, 196, 64}
+        35, 0, 0, WAR_EXP_TGT_ANY_UNIT, -1, 0, 0, 0x3b, {255, 196, 64}
     },
     [WAR_EXP_AB_DEVOTION_AURA] = {
         WAR_EXP_AB_DEVOTION_AURA, "Devotion Aura", "DEV", 'W', 1, 20, 0, S(16), 0, 4,
-        4, 0, S(12), WAR_EXP_TGT_SELF, WAR_EXP_EFF_DEVOTION, 0, 0, {140, 200, 255}
+        4, 0, S(12), WAR_EXP_TGT_SELF, WAR_EXP_EFF_DEVOTION, 0, 0, 0x50, {140, 200, 255}
     },
     [WAR_EXP_AB_DIVINE_SHIELD] = {
         WAR_EXP_AB_DIVINE_SHIELD, "Divine Shield", "DVS", 'R', 2, 35, 0, S(24), 0, 0,
-        100, 0, S(5), WAR_EXP_TGT_SELF, WAR_EXP_EFF_SHIELD, 0, 0, {255, 240, 128}
+        100, 0, S(5), WAR_EXP_TGT_SELF, WAR_EXP_EFF_SHIELD, 0, 0, 0x57, {255, 240, 128}
     },
     [WAR_EXP_AB_TURN_UNDEAD] = {
         WAR_EXP_AB_TURN_UNDEAD, "Turn Undead", "TRN", 'W', 1, 20, 0, S(10), 4, 0,
-        15, 0, S(4), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_FEAR, 0, 0, {224, 188, 255}
+        15, 0, S(4), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_FEAR, 0, 0, 0x59, {224, 188, 255}
     },
     [WAR_EXP_AB_HAMMER_OF_JUSTICE] = {
         WAR_EXP_AB_HAMMER_OF_JUSTICE, "Hammer Justice", "HMJ", 'R', 2, 25, 0, S(12), 3, 0,
-        18, 0, S(3), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_STUN, 0, 0, {255, 205, 48}
+        18, 0, S(3), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_STUN, 0, 0, 0x23, {255, 205, 48}
     },
 
     /* ======================== PRIEST ======================== */
     [WAR_EXP_AB_LESSER_HEAL] = {
         WAR_EXP_AB_LESSER_HEAL, "Lesser Heal", "LHL", 'Q', 0, 15, 0, S(3), 4, 0,
-        22, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, {120, 232, 148}
+        22, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x55, {120, 232, 148}
     },
     [WAR_EXP_AB_HEAL] = {
         WAR_EXP_AB_HEAL, "Heal", "HEL", 'W', 1, 28, 0, S(5), 4, 0,
-        48, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, {84, 240, 128}
+        48, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x55, {84, 240, 128}
     },
     [WAR_EXP_AB_PRAYER_OF_HEALING] = {
         WAR_EXP_AB_PRAYER_OF_HEALING, "Prayer Healing", "PRY", 'R', 2, 45, 0, S(10), 4, 3,
-        30, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, {180, 255, 196}
+        30, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x3b, {180, 255, 196}
     },
     [WAR_EXP_AB_PW_SHIELD] = {
         WAR_EXP_AB_PW_SHIELD, "PW: Shield", "PWS", 'W', 1, 25, 0, S(8), 4, 0,
-        45, 0, S(8), WAR_EXP_TGT_FRIENDLY, WAR_EXP_EFF_SHIELD, 0, 0, {235, 235, 160}
+        45, 0, S(8), WAR_EXP_TGT_FRIENDLY, WAR_EXP_EFF_SHIELD, 0, 0, 0x5b, {235, 235, 160}
     },
     [WAR_EXP_AB_PW_FORTITUDE] = {
         WAR_EXP_AB_PW_FORTITUDE, "PW: Fortitude", "PWF", 'R', 2, 30, 0, S(14), 4, 0,
-        35, 0, S(18), WAR_EXP_TGT_FRIENDLY, WAR_EXP_EFF_FORTITUDE, 0, 0, {220, 220, 245}
+        35, 0, S(18), WAR_EXP_TGT_FRIENDLY, WAR_EXP_EFF_FORTITUDE, 0, 0, 0x50, {220, 220, 245}
     },
     [WAR_EXP_AB_SW_PAIN] = {
         WAR_EXP_AB_SW_PAIN, "SW: Pain", "SWP", 'W', 1, 20, 0, S(5), 5, 0,
-        8, 32, S(8), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_SW_PAIN, 0, 0, {172, 72, 224}
+        8, 32, S(8), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_SW_PAIN, 0, 0, 0x3d, {172, 72, 224}
     },
     [WAR_EXP_AB_MIND_BLAST] = {
         WAR_EXP_AB_MIND_BLAST, "Mind Blast", "MND", 'R', 2, 28, 0, S(7), 5, 0,
-        38, 0, 0, WAR_EXP_TGT_ENEMY, -1, 0, 0, {140, 48, 205}
+        38, 0, 0, WAR_EXP_TGT_ENEMY, -1, 0, 0, 0x3e, {140, 48, 205}
     },
 
     /* ======================== MAGE ======================== */
     [WAR_EXP_AB_FROSTBOLT] = {
         WAR_EXP_AB_FROSTBOLT, "Frostbolt", "FRB", 'Q', 0, 18, 0, S(3), 5, 0,
-        22, 0, S(3), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_CHILL, 0, 0, {88, 196, 255}
+        22, 0, S(3), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_CHILL, 0, 0, 0x34, {88, 196, 255}
     },
     [WAR_EXP_AB_FROST_NOVA] = {
         WAR_EXP_AB_FROST_NOVA, "Frost Nova", "FNV", 'W', 1, 25, 0, S(10), 0, 3,
-        15, 0, S(3), WAR_EXP_TGT_INSTANT_AOE, WAR_EXP_EFF_CHILL, 0, 0, {136, 228, 255}
+        15, 0, S(3), WAR_EXP_TGT_INSTANT_AOE, WAR_EXP_EFF_CHILL, 0, 0, 0x30, {136, 228, 255}
     },
     [WAR_EXP_AB_BLIZZARD] = {
         WAR_EXP_AB_BLIZZARD, "Blizzard", "BLZ", 'R', 2, 50, 0, S(14), 6, 3,
-        0, 50, S(5), WAR_EXP_TGT_GROUND_AOE, WAR_EXP_EFF_CHILL, 1, 0, {64, 160, 255}
+        0, 50, S(5), WAR_EXP_TGT_GROUND_AOE, WAR_EXP_EFF_CHILL, 1, 0, 0x34, {64, 160, 255}
     },
     [WAR_EXP_AB_FIREBALL] = {
         WAR_EXP_AB_FIREBALL, "Fireball", "FIR", 'W', 1, 25, 0, S(6), 5, 0,
-        26, 16, S(4), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_BURN, 0, 0, {255, 110, 40}
+        26, 16, S(4), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_BURN, 0, 0, 0x58, {255, 110, 40}
     },
     [WAR_EXP_AB_FLAMESTRIKE] = {
         WAR_EXP_AB_FLAMESTRIKE, "Flamestrike", "FLM", 'R', 2, 55, 0, S(14), 6, 3,
-        22, 32, S(4), WAR_EXP_TGT_GROUND_AOE, WAR_EXP_EFF_BURN, 2, 0, {255, 84, 32}
+        22, 32, S(4), WAR_EXP_TGT_GROUND_AOE, WAR_EXP_EFF_BURN, 2, 0, 0x58, {255, 84, 32}
     },
     [WAR_EXP_AB_ARCANE_EXPLOSION] = {
         WAR_EXP_AB_ARCANE_EXPLOSION, "Arcane Expl.", "AEX", 'W', 1, 22, 0, S(4), 0, 3,
-        24, 0, 0, WAR_EXP_TGT_INSTANT_AOE, -1, 0, 0, {208, 136, 255}
+        24, 0, 0, WAR_EXP_TGT_INSTANT_AOE, -1, 0, 0, 0x3c, {208, 136, 255}
     },
     [WAR_EXP_AB_ARCANE_BLAST] = {
         WAR_EXP_AB_ARCANE_BLAST, "Arcane Blast", "ABL", 'R', 2, 18, 0, S(3), 5, 0,
-        24, 0, S(6), WAR_EXP_TGT_ENEMY, -1, 0, 0, {180, 96, 255}
+        24, 0, S(6), WAR_EXP_TGT_ENEMY, -1, 0, 0, 0x57, {180, 96, 255}
     },
 
     /* ======================== WARLOCK / NECROMANCER ======================== */
     [WAR_EXP_AB_SHADOW_BOLT] = {
         WAR_EXP_AB_SHADOW_BOLT, "Shadow Bolt", "SHB", 'Q', 0, 18, 0, S(3), 5, 0,
-        24, 0, 0, WAR_EXP_TGT_ENEMY, -1, 0, 0, {156, 72, 220}
+        24, 0, 0, WAR_EXP_TGT_ENEMY, -1, 0, 0, 0x3e, {156, 72, 220}
     },
     [WAR_EXP_AB_CORRUPTION] = {
         WAR_EXP_AB_CORRUPTION, "Corruption", "COR", 'W', 1, 20, 0, S(6), 5, 0,
-        0, 32, S(8), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_CORRUPTION, 0, 0, {128, 48, 180}
+        0, 32, S(8), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_CORRUPTION, 0, 0, 0x5c, {128, 48, 180}
     },
     [WAR_EXP_AB_RAISE_DEAD_EXP] = {
         WAR_EXP_AB_RAISE_DEAD_EXP, "Raise Dead", "RAI", 'R', 2, 40, 0, S(12), 5, 3,
-        2, 0, 0, WAR_EXP_TGT_GROUND_AOE, -1, 0, 0, {172, 200, 160}
+        2, 0, 0, WAR_EXP_TGT_GROUND_AOE, -1, 0, 0, 0x59, {172, 200, 160}
     },
     [WAR_EXP_AB_DRAIN_LIFE] = {
         WAR_EXP_AB_DRAIN_LIFE, "Drain Life", "DRN", 'W', 1, 25, 0, S(8), 4, 0,
-        0, 24, S(4), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_DRAIN_LIFE, 0, 0, {84, 196, 84}
+        0, 24, S(4), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_DRAIN_LIFE, 0, 0, 0x3d, {84, 196, 84}
     },
     [WAR_EXP_AB_WITHER] = {
         WAR_EXP_AB_WITHER, "Wither", "WTH", 'R', 2, 28, 0, S(10), 5, 0,
-        20, 0, S(7), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_WITHER, 0, 0, {196, 64, 168}
+        20, 0, S(7), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_WITHER, 0, 0, 0x5b, {196, 64, 168}
     },
     [WAR_EXP_AB_IGNITE] = {
         WAR_EXP_AB_IGNITE, "Ignite", "IGN", 'W', 1, 25, 0, S(10), 5, 2,
-        14, 20, S(5), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_BURN, 0, 0, {255, 136, 32}
+        14, 20, S(5), WAR_EXP_TGT_ENEMY, WAR_EXP_EFF_BURN, 0, 0, 0x58, {255, 136, 32}
     },
     [WAR_EXP_AB_RAIN_OF_FIRE_EXP] = {
         WAR_EXP_AB_RAIN_OF_FIRE_EXP, "Rain of Fire", "ROF", 'R', 2, 55, 0, S(14), 6, 3,
-        0, 60, S(5), WAR_EXP_TGT_GROUND_AOE, WAR_EXP_EFF_BURN, 3, 0, {245, 72, 24}
+        0, 60, S(5), WAR_EXP_TGT_GROUND_AOE, WAR_EXP_EFF_BURN, 3, 0, 0x33, {245, 72, 24}
     }
 };
 
@@ -282,6 +282,97 @@ const char *war_exp_spec_name(WarExpClass cls, uint8_t spec)
     default:
         return "";
     }
+}
+
+uint8_t war_exp_spec_icon(WarExpClass cls, uint8_t spec, int orc)
+{
+    if (cls == WAR_EXP_CLASS_HUNTER_MARKSMAN) {
+        return 0x48;
+    }
+    if (cls == WAR_EXP_CLASS_HUNTER_SURVIVAL) {
+        return 0x4b;
+    }
+    switch (cls) {
+    case WAR_EXP_CLASS_WARRIOR:
+        if (spec == 1) {
+            return orc ? 0x53 : 0x50; /* Protection: Shield */
+        }
+        if (spec == 2) {
+            return orc ? 0x42 : 0x3f; /* Fury: Weapon */
+        }
+        return orc ? 0x43 : 0x40;     /* Arms: Sword/Axe */
+    case WAR_EXP_CLASS_PALADIN:
+        if (spec == 1) {
+            return 0x55; /* Holy: Heal */
+        }
+        if (spec == 2) {
+            return orc ? 0x53 : 0x50; /* Protection: Shield */
+        }
+        return 0x3b;     /* Retribution: Hammer/Mace */
+    case WAR_EXP_CLASS_PRIEST:
+        if (spec == 1) {
+            return 0x55; /* Holy: Heal */
+        }
+        if (spec == 2) {
+            return 0x5b; /* Discipline: Shield/Armor */
+        }
+        return 0x3d;     /* Shadow: Skull */
+    case WAR_EXP_CLASS_MAGE:
+        if (spec == 1) {
+            return 0x34; /* Frost: Water/Ice */
+        }
+        if (spec == 2) {
+            return 0x58; /* Fire: Rain of Fire */
+        }
+        return 0x3c;     /* Arcane: Arcane Staff */
+    case WAR_EXP_CLASS_WARLOCK:
+        if (spec == 1) {
+            return 0x59; /* Necromancer: Raise Dead */
+        }
+        if (spec == 2) {
+            return 0x5c; /* Affliction: Poison/Curse */
+        }
+        return 0x58;     /* Destruction: Fire */
+    default:
+        return 0x23;
+    }
+}
+
+void war_exp_format_spec_tooltip(WarExpClass cls, uint8_t spec, uint8_t hotkey,
+                                 char *out, size_t size)
+{
+    uint8_t dummy_type = 0;
+    const WarExpAbilityDef *d1;
+    const WarExpAbilityDef *d2;
+
+    if (!out || size == 0) {
+        return;
+    }
+    switch (cls) {
+    case WAR_EXP_CLASS_WARRIOR:
+        dummy_type = 0x00;
+        break;
+    case WAR_EXP_CLASS_PALADIN:
+        dummy_type = 0x06;
+        break;
+    case WAR_EXP_CLASS_PRIEST:
+        dummy_type = 0x0c;
+        break;
+    case WAR_EXP_CLASS_MAGE:
+        dummy_type = 0x0a;
+        break;
+    case WAR_EXP_CLASS_WARLOCK:
+        dummy_type = 0x0b;
+        break;
+    default:
+        snprintf(out, size, "SPEC: %s", war_exp_spec_name(cls, spec));
+        return;
+    }
+    d1 = war_exp_ability_def(war_exp_ability_for_unit(dummy_type, spec, 0, 1));
+    d2 = war_exp_ability_def(war_exp_ability_for_unit(dummy_type, spec, 0, 2));
+    snprintf(out, size, "%s [%c]: %s (R2), %s (R3)",
+             war_exp_spec_name(cls, spec), hotkey ? (char)hotkey : '?',
+             d1 ? d1->name : "-", d2 ? d2->name : "-");
 }
 
 const char *war_exp_rank_name(uint8_t rank)

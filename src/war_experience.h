@@ -181,7 +181,8 @@ typedef struct {
     int8_t effect_id;     /* WarExpEffectId or -1 */
     uint8_t aoe_limit_id; /* 1=Blizzard, 2=Flamestrike, 3=RainOfFire */
     uint8_t shared_cd_group; /* 1 = Archer shots */
-    uint8_t icon_rgb[3];  /* Placeholder icon color */
+    uint8_t icon_frame;   /* DATA.WAR 0x16b GRP frame index */
+    uint8_t icon_rgb[3];  /* Fallback tint color */
 } WarExpAbilityDef;
 
 int war_exp_is_eligible_type(uint8_t unit_type);
@@ -189,6 +190,9 @@ WarExpClass war_exp_class_for_type(uint8_t unit_type);
 const char *war_exp_class_name(WarExpClass cls);
 int war_exp_class_has_spec_choice(WarExpClass cls);
 const char *war_exp_spec_name(WarExpClass cls, uint8_t spec);
+uint8_t war_exp_spec_icon(WarExpClass cls, uint8_t spec, int orc);
+void war_exp_format_spec_tooltip(WarExpClass cls, uint8_t spec, uint8_t hotkey,
+                                 char *out, size_t size);
 const char *war_exp_rank_name(uint8_t rank);
 const char *war_exp_rank_short(uint8_t rank);
 uint8_t war_exp_rank_for_xp(uint16_t xp);

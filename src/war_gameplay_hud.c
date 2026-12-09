@@ -270,7 +270,7 @@ static void draw_exp_ability_button(SDL_Renderer *renderer,
                                            def->aoe_limit_id));
     uint16_t cd_ticks = unit->exp_cd[ab_slot];
     int auto_on = (unit->exp_autocast & (1u << ab_slot)) != 0;
-    SDL_Rect ac_box = {ix + bw - 14, iy + 1, 13, 12};
+    SDL_Rect ac_box = {ix + bw - 13, iy + 1, 12, 11};
 
     if (def && def->shared_cd_group == 1 && unit->exp_shared_cd > cd_ticks) {
         cd_ticks = unit->exp_shared_cd;
@@ -284,27 +284,46 @@ static void draw_exp_ability_button(SDL_Renderer *renderer,
     }
     if (!def) {
         fill_rect(renderer, ix, iy, bw, bh, 24, 20, 18);
+        if (session->command_icons.frame_count > 0x23) {
+            war_grp_draw(renderer, &session->command_icons, 0x23, ix, iy,
+                         session->palette, 0, HUD_SCALE);
+        }
+        {
+            SDL_Rect ov = {ix, iy, bw, bh};
+
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 8, 8, 12, 155);
+            SDL_RenderFillRect(renderer, &ov);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        }
         war_draw_score_text_ui(renderer, need_spec ? "SPEC" : "LOCK",
-                               ix + 10, iy + 14, 1, session->palette, 0);
+                               ix + 10, iy + 14, 1, session->palette, 1);
         return;
     }
-    /* Colored school icon fill */
+    /* Real DATA.WAR 0x16b icon as placeholder */
+    if (def->icon_frame < session->command_icons.frame_count) {
+        war_grp_draw(renderer, &session->command_icons, def->icon_frame,
+                     ix, iy, session->palette, 0, HUD_SCALE);
+    } else {
+        fill_rect(renderer, ix, iy, bw, bh, def->icon_rgb[0] / 3,
+                  def->icon_rgb[1] / 3, def->icon_rgb[2] / 3);
+    }
+    /* Hotkey badge (top-left) & Resource cost pill (bottom-left) */
     {
-        uint8_t br = def->icon_rgb[0] / 3;
-        uint8_t bg = def->icon_rgb[1] / 3;
-        uint8_t bb = def->icon_rgb[2] / 3;
-        SDL_Rect emblem = {ix + 4, iy + 4, bw - 8, bh - 8};
+        char hbuf[4];
         char cbuf[12];
-        int cw;
+        SDL_Rect hbg = {ix + 1, iy + 1, 10, 10};
+        SDL_Rect cbg = {ix + 1, iy + bh - 10, 26, 9};
 
-        fill_rect(renderer, ix, iy, bw, bh, br, bg, bb);
-        SDL_SetRenderDrawColor(renderer, def->icon_rgb[0], def->icon_rgb[1],
-                               def->icon_rgb[2], 255);
-        SDL_RenderDrawRect(renderer, &emblem);
-        cw = war_font_score_text_width(def->short_code, 1);
-        war_draw_score_text_ui(renderer, def->short_code,
-                               ix + (bw - cw) / 2, iy + 11, 1,
-                               session->palette, !locked_rank && !need_spec);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 10, 10, 12, 185);
+        SDL_RenderFillRect(renderer, &hbg);
+        SDL_RenderFillRect(renderer, &cbg);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        snprintf(hbuf, sizeof(hbuf), "%c",
+                 def->hotkey ? (char)def->hotkey : '?');
+        war_draw_score_text_ui(renderer, hbuf, ix + 3, iy + 2, 1,
+                               session->palette, 1);
         if (ab == WAR_EXP_AB_CHARGE) {
             snprintf(cbuf, sizeof(cbuf), "+%dR", WAR_EXP_RAGE_CHARGE_GAIN);
         } else {
@@ -313,7 +332,7 @@ static void draw_exp_ability_button(SDL_Renderer *renderer,
                      (unsigned)war_exp_effective_mana_cost(
                          def, unit->exp_arcane_stacks));
         }
-        war_draw_score_text_ui_percent(renderer, cbuf, ix + 3, iy + bh - 11,
+        war_draw_score_text_ui_percent(renderer, cbuf, ix + 3, iy + bh - 9,
                                        100, session->palette, 0);
     }
     /* Lock / Cooldown overlay */
@@ -323,7 +342,7 @@ static void draw_exp_ability_button(SDL_Renderer *renderer,
         int ow;
 
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer, 8, 8, 12, 165);
+        SDL_SetRenderDrawColor(renderer, 8, 8, 12, 160);
         SDL_RenderFillRect(renderer, &ov);
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
         if (need_spec) {
@@ -340,14 +359,14 @@ static void draw_exp_ability_button(SDL_Renderer *renderer,
             snprintf(obuf, sizeof(obuf), "%dS", sec);
         }
         ow = war_font_score_text_width(obuf, 1);
-        war_draw_score_text_ui(renderer, obuf, ix + (bw - ow) / 2, iy + 22, 1,
+        war_draw_score_text_ui(renderer, obuf, ix + (bw - ow) / 2, iy + 15, 1,
                                session->palette, 1);
     }
     /* Auto-Cast corner toggle [A] */
     fill_rect(renderer, ac_box.x, ac_box.y, ac_box.w, ac_box.h,
-              auto_on ? 28 : 22, auto_on ? 96 : 22, auto_on ? 36 : 26);
-    SDL_SetRenderDrawColor(renderer, auto_on ? 120 : 110,
-                           auto_on ? 245 : 110, auto_on ? 120 : 110, 255);
+              auto_on ? 24 : 18, auto_on ? 104 : 18, auto_on ? 32 : 22);
+    SDL_SetRenderDrawColor(renderer, auto_on ? 120 : 108,
+                           auto_on ? 245 : 108, auto_on ? 120 : 108, 255);
     SDL_RenderDrawRect(renderer, &ac_box);
     war_draw_score_text_ui(renderer, "A", ac_box.x + 3, ac_box.y + 2, 1,
                            session->palette, auto_on ? 1 : 0);
@@ -366,8 +385,10 @@ static void draw_exp_spec_menu_button(SDL_Renderer *renderer,
     int bw = 28 * s;
     int bh = 19 * s;
     WarExpClass cls = war_exp_class_for_type(unit->type);
+    int orc = session->player_race ? 1 : 0;
+    uint8_t icon = 0x23;
     const char *lbl = "";
-    char short_buf[12];
+    char short_buf[16];
     int tw;
 
     if (session->button_normal.data && session->button_pressed.data) {
@@ -377,20 +398,70 @@ static void draw_exp_spec_menu_button(SDL_Renderer *renderer,
         war_bitmap_draw(renderer, background, rect.x, rect.y, session->palette,
                         HUD_SCALE);
     }
-    if (button->kind == WAR_COMMAND_EXP_RESET) {
-        fill_rect(renderer, ix, iy, bw, bh, 56, 20, 18);
-        war_draw_score_text_ui(renderer, "RST", ix + 13, iy + 8, 1,
-                               session->palette, 1);
-        war_draw_score_text_ui(renderer, "200G", ix + 10, iy + 22, 1,
-                               session->palette, 0);
+    if (button->kind == WAR_COMMAND_EXP_SPEC) {
+        int need_sp =
+            (war_exp_class_has_spec_choice(cls) && unit->exp_spec == 0);
+
+        icon = unit->exp_spec > 0 ? war_exp_spec_icon(cls, unit->exp_spec, orc)
+                                  : 0x23;
+        if (icon < session->command_icons.frame_count) {
+            war_grp_draw(renderer, &session->command_icons, icon, ix, iy,
+                         session->palette, 0, HUD_SCALE);
+        }
+        {
+            SDL_Rect strip = {ix, iy + bh - 11, bw, 11};
+
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 12, 10, 8, 195);
+            SDL_RenderFillRect(renderer, &strip);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+            if (need_sp) {
+                SDL_SetRenderDrawColor(renderer, 255, 224, 72, 255);
+                SDL_RenderDrawRect(renderer, &strip);
+            }
+        }
+        snprintf(short_buf, sizeof(short_buf), "%s",
+                 need_sp ? "SPEC!" : "SPEC");
+        tw = war_font_score_text_width(short_buf, 1);
+        war_draw_score_text_ui(renderer, short_buf, ix + (bw - tw) / 2,
+                               iy + bh - 9, 1, session->palette, need_sp ? 1 : 0);
         return;
+    }
+    if (button->kind == WAR_COMMAND_EXP_RESET) {
+        if (session->command_icons.frame_count > 0x23) {
+            war_grp_draw(renderer, &session->command_icons, 0x23, ix, iy,
+                         session->palette, 0, HUD_SCALE);
+        }
+        {
+            SDL_Rect strip = {ix, iy + bh - 11, bw, 11};
+
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 44, 14, 14, 210);
+            SDL_RenderFillRect(renderer, &strip);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        }
+        war_draw_score_text_ui(renderer, "RST200", ix + 5, iy + bh - 9, 1,
+                               session->palette, 1);
+        return;
+    }
+    icon = war_exp_spec_icon(cls, button->arg, orc);
+    if (icon < session->command_icons.frame_count) {
+        war_grp_draw(renderer, &session->command_icons, icon, ix, iy,
+                     session->palette, 0, HUD_SCALE);
     }
     lbl = war_exp_spec_name(cls, button->arg);
     snprintf(short_buf, sizeof(short_buf), "%.5s", lbl);
-    fill_rect(renderer, ix, iy, bw, bh, 26, 36, 56);
+    {
+        SDL_Rect strip = {ix, iy + bh - 11, bw, 11};
+
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 12, 14, 22, 200);
+        SDL_RenderFillRect(renderer, &strip);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    }
     tw = war_font_score_text_width(short_buf, 1);
-    war_draw_score_text_ui(renderer, short_buf, ix + (bw - tw) / 2, iy + 14, 1,
-                           session->palette, 1);
+    war_draw_score_text_ui(renderer, short_buf, ix + (bw - tw) / 2,
+                           iy + bh - 9, 1, session->palette, 1);
 }
 
 static void draw_command_button(SDL_Renderer *renderer,
@@ -412,7 +483,8 @@ static void draw_command_button(SDL_Renderer *renderer,
                                     slot, active);
             return;
         }
-        if (button->kind == WAR_COMMAND_EXP_SPEC_PICK ||
+        if (button->kind == WAR_COMMAND_EXP_SPEC ||
+            button->kind == WAR_COMMAND_EXP_SPEC_PICK ||
             button->kind == WAR_COMMAND_EXP_RESET) {
             draw_exp_spec_menu_button(renderer, session, u, button, slot,
                                       active);
@@ -576,13 +648,27 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
                     snprintf(out, size, "CHOOSE SPEC FIRST ([G])");
                     return 1;
                 }
+                if (btn->kind == WAR_COMMAND_EXP_SPEC) {
+                    WarExpClass cls =
+                        war_exp_class_for_type(selected_unit->type);
+
+                    if (war_exp_class_has_spec_choice(cls) &&
+                        selected_unit->exp_spec == 0) {
+                        snprintf(out, size, "CHOOSE SPECIALIZATION [@1G@2]");
+                    } else {
+                        snprintf(out, size,
+                                 "SPEC: %s / RESET 200G [@1G@2]",
+                                 war_exp_spec_name(cls,
+                                                   selected_unit->exp_spec));
+                    }
+                    return 1;
+                }
                 if (btn->kind == WAR_COMMAND_EXP_SPEC_PICK) {
                     WarExpClass cls =
                         war_exp_class_for_type(selected_unit->type);
 
-                    snprintf(out, size, "SPEC: %s [%c]",
-                             war_exp_spec_name(cls, btn->arg),
-                             btn->key ? (char)btn->key : '?');
+                    war_exp_format_spec_tooltip(cls, btn->arg, btn->key, out,
+                                                size);
                     return 1;
                 }
                 if (btn->kind == WAR_COMMAND_EXP_RESET) {
@@ -660,18 +746,6 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
         } else {
             snprintf(out, size, "SPEC / RESET 200 GOLD ([G])");
         }
-        return 1;
-    }
-    if (war_gameplay_hud_exp_explore_hit(gameplay, gameplay->mouse_x,
-                                         gameplay->mouse_y)) {
-        snprintf(out, size, "%s",
-                 war_loc_get("cmd.help.explore", "@1e@2xplore map"));
-        return 1;
-    }
-    if (war_gameplay_hud_exp_form_hit(gameplay, gameplay->mouse_x,
-                                      gameplay->mouse_y)) {
-        snprintf(out, size, "%s",
-                 war_loc_get("cmd.help.form_menu", "@1f@2ormations"));
         return 1;
     }
     if (war_gameplay_hud_global_prod_hit(gameplay, gameplay->mouse_x,
@@ -1390,6 +1464,8 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             war_exp_is_eligible_type(unit->type)) {
             WarExpClass cls = war_exp_class_for_type(unit->type);
             char badge[24];
+            char rank_buf[24];
+            char hp_txt[16];
             uint8_t max_res =
                 war_sim_unit_max_resource_for(&session->sim, unit);
             int is_rage = war_exp_unit_uses_rage(unit->type);
@@ -1397,51 +1473,30 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             int xp_w = 0;
             char res_txt[16];
             char xp_txt[16];
-            int controllable = war_gameplay_is_controllable(session, unit);
 
             if (!has_unit_info || !unit_info.show_player_badge) {
                 if (unit->exp_is_skeleton || unit->type == 0x1a) {
-                    snprintf(badge, sizeof(badge), "WAR R1");
+                    snprintf(badge, sizeof(badge), "WARRIOR");
+                    snprintf(rank_buf, sizeof(rank_buf), "RANK 1 LOW");
                 } else if (unit->exp_spec > 0) {
-                    snprintf(badge, sizeof(badge), "%.4s %s",
-                             war_exp_spec_name(cls, unit->exp_spec),
-                             war_exp_rank_short(unit->exp_rank));
+                    snprintf(badge, sizeof(badge), "%s",
+                             war_exp_spec_name(cls, unit->exp_spec));
+                    snprintf(rank_buf, sizeof(rank_buf), "%s",
+                             war_exp_rank_name(unit->exp_rank));
                 } else {
-                    snprintf(badge, sizeof(badge), "%.4s %s",
-                             war_exp_class_name(cls),
-                             war_exp_rank_short(unit->exp_rank));
+                    snprintf(badge, sizeof(badge), "%s",
+                             war_exp_class_name(cls));
+                    snprintf(rank_buf, sizeof(rank_buf), "%s",
+                             war_exp_rank_name(unit->exp_rank));
                 }
                 draw_score_text_fit(renderer, badge,
                                     STATUS_X + 0x25 * HUD_SCALE,
-                                    STATUS_Y + 3 * HUD_SCALE, 58, 115,
+                                    STATUS_Y + 6, 58, 110,
                                     session->palette, 1);
-                if (controllable && !unit->exp_is_skeleton &&
-                    unit->type != 0x1a &&
-                    (war_exp_class_has_spec_choice(cls) || unit->exp_xp > 0 ||
-                     unit->exp_spear_thrown != 0)) {
-                    SDL_Rect sbtn = {STATUS_X + 74, STATUS_Y + 16, 60, 14};
-                    int shover =
-                        (gameplay->mouse_x >= sbtn.x &&
-                         gameplay->mouse_x < sbtn.x + sbtn.w &&
-                         gameplay->mouse_y >= sbtn.y &&
-                         gameplay->mouse_y < sbtn.y + sbtn.h);
-                    int need_sp =
-                        (war_exp_class_has_spec_choice(cls) &&
-                         unit->exp_spec == 0);
-                    const char *slbl = need_sp ? "SPEC!" : "RST";
-
-                    fill_rect(renderer, sbtn.x, sbtn.y, sbtn.w, sbtn.h,
-                              shover ? 64 : (need_sp ? 54 : 32),
-                              shover ? 48 : (need_sp ? 42 : 26),
-                              shover ? 20 : 18);
-                    SDL_SetRenderDrawColor(
-                        renderer, need_sp ? 255 : 196, need_sp ? 224 : 164,
-                        need_sp ? 72 : 84, 255);
-                    SDL_RenderDrawRect(renderer, &sbtn);
-                    draw_score_text_fit(renderer, slbl, sbtn.x + 14,
-                                        sbtn.y + 3, 44, 110, session->palette,
-                                        need_sp || shover);
-                }
+                draw_score_text_fit(renderer, rank_buf,
+                                    STATUS_X + 0x25 * HUD_SCALE,
+                                    STATUS_Y + 17, 58, 100,
+                                    session->palette, 0);
             }
             max_hp = war_sim_unit_max_hp_for(&session->sim, unit);
             hp = unit->hp > max_hp ? max_hp : unit->hp;
@@ -1452,25 +1507,28 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             }
             health_color(value, &r, &g, &b);
             fill_rect(renderer, STATUS_X + 0x25 * HUD_SCALE,
-                      STATUS_Y + 0x11 * HUD_SCALE, bar_w, 5, r, g, b);
-            war_draw_score_text_ui_percent(renderer, name,
-                                           STATUS_X + 6 * HUD_SCALE,
-                                           STATUS_Y + 44, 150, session->palette,
-                                           1);
+                      STATUS_Y + 29, bar_w, 5, r, g, b);
+            snprintf(hp_txt, sizeof(hp_txt), "%d/%d", hp, max_hp);
+            draw_score_text_fit(renderer, hp_txt, STATUS_X + 0x25 * HUD_SCALE,
+                                STATUS_Y + 36, 56, 100, session->palette, 0);
+            draw_score_text_fit(renderer, name,
+                                STATUS_X + 6 * HUD_SCALE,
+                                STATUS_Y + 47, 120, 140, session->palette, 1);
             /* Resource bar (Red Rage / Blue Mana) */
             if (unit->mana > 0 && res_w < 1) {
                 res_w = 1;
             }
-            fill_rect(renderer, STATUS_X + 10, STATUS_Y + 62, 72, 6, 16, 14, 18);
+            fill_rect(renderer, STATUS_X + 10, STATUS_Y + 61, 72, 6, 16, 14, 18);
             if (res_w > 0) {
-                fill_rect(renderer, STATUS_X + 10, STATUS_Y + 62, res_w, 6,
+                fill_rect(renderer, STATUS_X + 10, STATUS_Y + 61, res_w, 6,
                           is_rage ? 215 : 65, is_rage ? 48 : 140,
                           is_rage ? 38 : 255);
             }
-            snprintf(res_txt, sizeof(res_txt), "%c:%u",
-                     is_rage ? 'R' : 'M', (unsigned)unit->mana);
-            draw_score_text_fit(renderer, res_txt, STATUS_X + 86, STATUS_Y + 60,
-                                50, 105, session->palette, 0);
+            snprintf(res_txt, sizeof(res_txt), "%c:%u/%u",
+                     is_rage ? 'R' : 'M', (unsigned)unit->mana,
+                     (unsigned)max_res);
+            draw_score_text_fit(renderer, res_txt, STATUS_X + 86, STATUS_Y + 59,
+                                50, 100, session->palette, 0);
             /* XP bar */
             if (!unit->exp_is_skeleton && unit->type != 0x1a) {
                 uint16_t base_xp =
@@ -1479,7 +1537,7 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
 
                 if (unit->exp_rank >= WAR_EXP_RANK_EXPERT) {
                     xp_w = 72;
-                    snprintf(xp_txt, sizeof(xp_txt), "MAX");
+                    snprintf(xp_txt, sizeof(xp_txt), "XP MAX");
                 } else {
                     uint16_t span = next_xp > base_xp ? (next_xp - base_xp) : 1;
                     uint16_t prog =
@@ -1494,7 +1552,7 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                 }
             } else {
                 xp_w = 0;
-                snprintf(xp_txt, sizeof(xp_txt), "SKEL");
+                snprintf(xp_txt, sizeof(xp_txt), "SKEL R1");
             }
             fill_rect(renderer, STATUS_X + 10, STATUS_Y + 73, 72, 5, 16, 14, 18);
             if (xp_w > 0) {
@@ -1502,7 +1560,7 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                           184, 112, 235);
             }
             draw_score_text_fit(renderer, xp_txt, STATUS_X + 86, STATUS_Y + 71,
-                                50, 105, session->palette, 0);
+                                50, 100, session->palette, 0);
         } else {
             war_draw_text(renderer, name, STATUS_X + 6 * HUD_SCALE,
                           STATUS_Y + 0x1a * HUD_SCALE, TEXT_SCALE);
@@ -2367,48 +2425,6 @@ static void draw_minimap_pings(SDL_Renderer *renderer,
     SDL_RenderSetClipRect(renderer, NULL);
 }
 
-static void exp_quick_button_rect(const WarGameplay *gameplay, int is_form,
-                                  SDL_Rect *out)
-{
-    int vh;
-    int x0;
-
-    if (!out) {
-        return;
-    }
-    vh = gameplay && gameplay->session
-             ? war_session_view_h(gameplay->session)
-             : WAR_GAMEPLAY_VIEW_H;
-    x0 = WAR_GAMEPLAY_VIEW_X + 4;
-    if (war_gameplay_hud_idle_worker_count(gameplay, NULL, 0) > 0) {
-        x0 += 44;
-    }
-    if (is_form) {
-        x0 += 24;
-    }
-    out->x = x0;
-    out->y = WAR_GAMEPLAY_VIEW_Y + vh - 24;
-    out->w = 20;
-    out->h = 20;
-}
-
-static int exp_quick_eligible_selected(const WarGameplay *gameplay)
-{
-    const WarSession *session;
-    const WarSimUnit *u0;
-
-    if (!gameplay || !gameplay->session ||
-        gameplay->gameplay_new != WAR_GAMEPLAY_NEW_EXPERIENCE ||
-        gameplay->session->sim.selected_count <= 0) {
-        return 0;
-    }
-    session = gameplay->session;
-    u0 = &session->sim.units[session->sim.selected[0]];
-    return u0->active && !war_sim_is_building(u0) &&
-           war_gameplay_is_controllable(session, u0) &&
-           war_exp_is_eligible_type(u0->type);
-}
-
 int war_gameplay_hud_exp_spec_hit(const WarGameplay *gameplay, int x, int y)
 {
     const WarSession *session;
@@ -2433,7 +2449,7 @@ int war_gameplay_hud_exp_spec_hit(const WarGameplay *gameplay, int x, int y)
         return 0;
     }
     return x >= STATUS_X + 74 && x < STATUS_X + 134 &&
-           y >= STATUS_Y + 16 && y < STATUS_Y + 30;
+           y >= STATUS_Y + 6 && y < STATUS_Y + 26;
 }
 
 int war_gameplay_hud_exp_autocast_slot_at(const WarGameplay *gameplay, int x,
@@ -2465,68 +2481,11 @@ int war_gameplay_hud_exp_autocast_slot_at(const WarGameplay *gameplay, int x,
         rect = war_command_slot_rect(slot);
         ix = rect.x + 2 * HUD_SCALE;
         iy = rect.y + 2 * HUD_SCALE;
-        if (x >= ix + bw - 16 && x < ix + bw && y >= iy && y < iy + 15) {
+        if (x >= ix + bw - 16 && x < ix + bw && y >= iy && y < iy + 14) {
             return slot;
         }
     }
     return -1;
-}
-
-int war_gameplay_hud_exp_explore_hit(const WarGameplay *gameplay, int x, int y)
-{
-    SDL_Rect r;
-
-    if (!exp_quick_eligible_selected(gameplay)) {
-        return 0;
-    }
-    exp_quick_button_rect(gameplay, 0, &r);
-    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-}
-
-int war_gameplay_hud_exp_form_hit(const WarGameplay *gameplay, int x, int y)
-{
-    SDL_Rect r;
-
-    if (!exp_quick_eligible_selected(gameplay) ||
-        gameplay->session->sim.selected_count <= 1) {
-        return 0;
-    }
-    exp_quick_button_rect(gameplay, 1, &r);
-    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-}
-
-static void draw_exp_quick_buttons(SDL_Renderer *renderer,
-                                   const WarGameplay *gameplay)
-{
-    const WarSession *session = gameplay ? gameplay->session : NULL;
-    int i;
-
-    if (!renderer || !session || !exp_quick_eligible_selected(gameplay)) {
-        return;
-    }
-    for (i = 0; i < 2; i++) {
-        SDL_Rect box;
-        int hover;
-        const char *lbl = (i == 0) ? "E" : "F";
-
-        if (i == 1 && session->sim.selected_count <= 1) {
-            continue;
-        }
-        exp_quick_button_rect(gameplay, i, &box);
-        hover = (gameplay->mouse_x >= box.x &&
-                 gameplay->mouse_x < box.x + box.w &&
-                 gameplay->mouse_y >= box.y &&
-                 gameplay->mouse_y < box.y + box.h);
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer, 16, 12, 8, hover ? 225 : 175);
-        SDL_RenderFillRect(renderer, &box);
-        SDL_SetRenderDrawColor(renderer, hover ? 255 : 212, hover ? 232 : 180,
-                               hover ? 128 : 84, 230);
-        SDL_RenderDrawRect(renderer, &box);
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-        war_draw_score_text_ui_percent(renderer, lbl, box.x + 6, box.y + 5,
-                                       135, session->palette, 1);
-    }
 }
 
 void war_gameplay_hud_render(SDL_Renderer *renderer,
@@ -2544,7 +2503,6 @@ void war_gameplay_hud_render(SDL_Renderer *renderer,
     draw_status(renderer, gameplay);
     draw_global_production_bar(renderer, gameplay);
     draw_idle_worker_button(renderer, gameplay);
-    draw_exp_quick_buttons(renderer, gameplay);
 }
 
 int war_gameplay_hud_group_slot_at_count(int x, int y, int selected_count)

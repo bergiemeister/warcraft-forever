@@ -12222,6 +12222,48 @@ int main(int argc, char **argv)
                         return 1;
                     }
                 }
+
+                /* 10j. New Experience 6-slot cards drop Move/Attack & map valid 0x16b icons */
+                {
+                    const WarCommandCard *hc = war_command_card_ex(
+                        0x00, 0, 0, 0, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    const WarCommandCard *gc = war_command_card_ex(
+                        0x3b, 0, 0, 0, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    int has_move_atk = 0;
+                    int all_icons_ok = 1;
+                    char stip[96];
+
+                    for (int s = 0; s < hc->count; s++) {
+                        if (hc->buttons[s].kind == WAR_COMMAND_MOVE ||
+                            hc->buttons[s].kind == WAR_COMMAND_ATTACK) {
+                            has_move_atk = 1;
+                        }
+                    }
+                    for (int a = 1; a < WAR_EXP_AB_COUNT; a++) {
+                        const WarExpAbilityDef *d = war_exp_ability_def((WarExpAbilityId)a);
+
+                        if (!d || d->icon_frame > 0x5c) {
+                            all_icons_ok = 0;
+                            break;
+                        }
+                    }
+                    war_exp_format_spec_tooltip(WAR_EXP_CLASS_WARRIOR, 2, '2',
+                                                stip, sizeof(stip));
+                    if (!check(hc->count == 6 && !has_move_atk &&
+                                   hc->buttons[0].kind == WAR_COMMAND_STOP &&
+                                   hc->buttons[1].kind == WAR_COMMAND_EXPLORE &&
+                                   hc->buttons[2].kind == WAR_COMMAND_EXP_SPEC &&
+                                   hc->buttons[3].kind == WAR_COMMAND_EXP_ABILITY &&
+                                   gc->buttons[2].kind == WAR_COMMAND_FORM_MENU &&
+                                   all_icons_ok &&
+                                   war_exp_spec_icon(WAR_EXP_CLASS_MAGE, 2, 0) <= 0x5c &&
+                                   strstr(stip, "FURY") != NULL &&
+                                   strstr(stip, "Enrage") != NULL,
+                               "new experience: cards omit Move/Attack, keep Stop/Explore/Spec/Form & map valid 0x16b icons")) {
+                        free(war);
+                        return 1;
+                    }
+                }
             }
         }
         free(war);

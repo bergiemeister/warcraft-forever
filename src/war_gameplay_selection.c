@@ -118,6 +118,11 @@ const WarCommandCard *war_gameplay_active_card(const WarGameplay *gameplay)
     if ((unit->type == 2 || unit->type == 3) && unit->carry > 0) {
         return war_command_worker_carrying_card(session->player_race);
     }
+    if (gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+        !war_sim_is_building(unit) && war_exp_is_eligible_type(unit->type) &&
+        session->sim.selected_count > 1) {
+        return war_command_card(0x3b, unit->owner, 0, session->player_race);
+    }
     return war_command_card_ex((uint8_t)unit->type, unit->owner,
                                war_sim_is_building(unit), session->player_race,
                                gameplay->gameplay_new);
@@ -903,6 +908,11 @@ int war_gameplay_command_slot(WarGameplay *gameplay, int slot)
     }
     if (button->kind == WAR_COMMAND_NONE) {
         return 0;
+    }
+    if (button->kind == WAR_COMMAND_EXP_SPEC) {
+        gameplay->command_menu = 0x3a;
+        war_controls_cancel(&gameplay->controls, gameplay);
+        return 1;
     }
     if (button->kind == WAR_COMMAND_EXP_SPEC_PICK) {
         if (war_packet_enqueue_order(&session->packets, (int16_t)button->arg,

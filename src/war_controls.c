@@ -746,20 +746,6 @@ int war_controls_handle_click(WarControls *controls, WarGameplay *gameplay,
         war_gameplay_issue_order_ex(gameplay, x, y, queued);
         return 1;
     }
-    if (war_gameplay_hud_exp_explore_hit(gameplay, x, y)) {
-        war_packet_enqueue_order(&session->packets, 0, 0, 0, WAR_ORDER_EXPLORE);
-        war_controls_cancel(controls, gameplay);
-        return 1;
-    }
-    if (war_gameplay_hud_exp_form_hit(gameplay, x, y)) {
-        if (gameplay->command_menu == 0x39) {
-            gameplay->command_menu = 0;
-        } else {
-            gameplay->command_menu = 0x39;
-            war_controls_cancel(controls, gameplay);
-        }
-        return 1;
-    }
     if (war_gameplay_command_click(gameplay, x, y)) {
         return 1;
     }
