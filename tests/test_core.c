@@ -12421,6 +12421,77 @@ int main(int argc, char **argv)
                         return 1;
                     }
                 }
+
+                /* 10m. Head-on crossing & 4-unit melee swarm surround without jitter/stuck (NEW & New Experience) */
+                for (int mode = WAR_GAMEPLAY_NEW; mode <= WAR_GAMEPLAY_NEW_EXPERIENCE; mode++) {
+                    static WarSim jm;
+                    uint16_t sel[1];
+
+                    war_sim_init(&jm, 88u);
+                    war_sim_set_gameplay_new(&jm, mode);
+                    jm.count = 2;
+                    jm.units[0].active = 1; jm.units[0].owner = 0; jm.units[0].type = 0x00;
+                    jm.units[0].hp = 60; jm.units[0].tx = 20; jm.units[0].ty = 20;
+                    jm.units[0].px = 20 * 16; jm.units[0].py = 20 * 16;
+                    jm.units[1].active = 1; jm.units[1].owner = 0; jm.units[1].type = 0x00;
+                    jm.units[1].hp = 60; jm.units[1].tx = 26; jm.units[1].ty = 20;
+                    jm.units[1].px = 26 * 16; jm.units[1].py = 20 * 16;
+                    sel[0] = 0;
+                    war_sim_select(&jm, sel, 1);
+                    war_sim_order(&jm, 27, 20, 0, WAR_ORDER_MOVE);
+                    sel[0] = 1;
+                    war_sim_select(&jm, sel, 1);
+                    war_sim_order(&jm, 19, 20, 0, WAR_ORDER_MOVE);
+                    for (int t = 0; t < 160; t++) {
+                        war_sim_tick(&jm);
+                    }
+                    if (!check(jm.units[0].tx == 27 && jm.units[0].ty == 20 &&
+                                   jm.units[1].tx == 19 && jm.units[1].ty == 20,
+                               "pathfinding: head-on units pass cleanly without jittering/stuck")) {
+                        free(war);
+                        return 1;
+                    }
+
+                    /* 4-unit line attacking 1 enemy: all 4 surround & reach melee */
+                    war_sim_init(&jm, 89u);
+                    war_sim_set_gameplay_new(&jm, mode);
+                    jm.count = 5;
+                    for (int k = 0; k < 4; k++) {
+                        jm.units[k].active = 1; jm.units[k].owner = 0; jm.units[k].type = 0x00;
+                        jm.units[k].hp = 60; jm.units[k].tx = (int16_t)(18 + k); jm.units[k].ty = 20;
+                        jm.units[k].px = (18 + k) * 16; jm.units[k].py = 20 * 16;
+                        if (mode == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+                            war_sim_init_exp_unit(&jm, &jm.units[k], 0);
+                            jm.units[k].exp_autocast = 0;
+                        }
+                    }
+                    jm.units[4].active = 1; jm.units[4].owner = 1; jm.units[4].type = 0x00;
+                    jm.units[4].hp = 500; jm.units[4].tx = 22; jm.units[4].ty = 20;
+                    jm.units[4].px = 22 * 16; jm.units[4].py = 20 * 16;
+                    {
+                        uint16_t all[4] = {0, 1, 2, 3};
+
+                        war_sim_select(&jm, all, 4);
+                        war_sim_order(&jm, 22, 20, 5, WAR_ORDER_ATTACK);
+                    }
+                    for (int t = 0; t < 120; t++) {
+                        war_sim_tick(&jm);
+                    }
+                    int all_in_melee = 1;
+                    for (int k = 0; k < 4; k++) {
+                        int ddx = abs((int)jm.units[k].tx - (int)jm.units[4].tx);
+                        int ddy = abs((int)jm.units[k].ty - (int)jm.units[4].ty);
+
+                        if (ddx > 1 || ddy > 1) {
+                            all_in_melee = 0;
+                        }
+                    }
+                    if (!check(all_in_melee,
+                               "combat pathfinding: 4-unit melee swarm surrounds enemy without getting stuck")) {
+                        free(war);
+                        return 1;
+                    }
+                }
             }
         }
         free(war);

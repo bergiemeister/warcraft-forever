@@ -4832,12 +4832,14 @@ static void build_unit_penalty(const WarSim *sim, const WarSimUnit *self,
         }
         if (other->order == WAR_ORDER_IDLE || other->order == WAR_ORDER_STOP ||
             other->order == WAR_ORDER_ATTACK ||
+            other->order == WAR_ORDER_EXP_CAST ||
             other->order == WAR_ORDER_REPAIR ||
+            other->stuck_ticks >= 2u ||
             (other->order == WAR_ORDER_HARVEST &&
              other->work_ticks < WAR_SIM_HARVEST_TICKS)) {
-            add = 24;
+            add = 32;
         } else {
-            add = 1;
+            add = is_gold_worker(other) ? 1 : 4;
         }
         cur = (int)penalty[other->ty][other->tx] + add;
         if (cur > 80) {
@@ -5683,10 +5685,11 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         }
     }
 
-    if (sim && sim->gameplay_new &&
+    if (sim && sim->gameplay_new && !is_gold_worker(unit) &&
         (atk_target != NULL || unit->stuck_ticks >= 2u)) {
-        if (!stat_blk_ready) {
-            build_unit_blocked(sim, unit, blocked, stat_blocked, 1);
+        if (!stat_blk_ready || unit->stuck_ticks >= 2u) {
+            build_unit_blocked(sim, unit, blocked, stat_blocked,
+                               unit->stuck_ticks >= 2u ? 0 : 1);
             stat_blk_ready = 1;
         }
         stat_blocked[cur_ty][cur_tx] = 0;
@@ -5898,7 +5901,7 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
             (is_gold_harvest && mine_queue_ok && mine_rank > 0 &&
              tile_distance_chebyshev(cur_tx, cur_ty, mine_ex, mine_ey) <= 3);
         int ignore_mov =
-            (unit->stuck_ticks >= (worker_fast ? 2u : 4u) ||
+            (unit->stuck_ticks >= (worker_fast ? 2u : 3u) ||
              unit->order == WAR_ORDER_RETURN ||
              (is_gold_harvest && mine_queue_ok && mine_rank == 0))
                 ? 1
@@ -5925,14 +5928,16 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
             int32_t flx = sx - rx;
             int32_t fly = sy - ry;
             int32_t alt[6][2];
-            int max_alt = (unit->stuck_ticks >= 4) ? 6 : 4;
+            int max_alt = (unit->stuck_ticks >= 3) ? 6 : 4;
             int ai;
             int found_alt = 0;
+            int best_ai = -1;
+            int32_t best_alt_score = 0x7fffffff;
             int safe_ntx = ntx < 0 ? 0 : (ntx >= WAR_GRID_SIDE ? WAR_GRID_SIDE - 1 : ntx);
             int safe_nty = nty < 0 ? 0 : (nty >= WAR_GRID_SIDE ? WAR_GRID_SIDE - 1 : nty);
             int allied_squeeze =
                 (!in_mine_queue_near &&
-                 unit->stuck_ticks >= (worker_fast ? 2u : 4u) &&
+                 unit->stuck_ticks >= (worker_fast ? 2u : 3u) &&
                  !move_blk[safe_nty][safe_ntx] &&
                  allied_only_blocked_at(sim, unit, cand_px, cand_py));
 
@@ -5976,6 +5981,8 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
                 int32_t apy;
                 int atx;
                 int aty;
+                int32_t gd;
+                int32_t sc;
 
                 if (allied_squeeze && ai != 0 && ai != 2) {
                     continue;
@@ -6002,15 +6009,24 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
                     continue;
                 }
                 if (!half_tile_blocked_at(sim, unit, apx, apy, ignore_mov)) {
-                    cand_px = apx;
-                    cand_py = apy;
-                    found_alt = 1;
-                    break;
+                    gd = (apx < goal_px ? goal_px - apx : apx - goal_px) +
+                         (apy < goal_py ? goal_py - apy : apy - goal_py);
+                    sc = gd + (ai >= 4 ? 12 : (ai == 1 || ai == 3 ? 4 : 0)) +
+                         (ai >= 2 ? 1 : 0);
+                    if (sc < best_alt_score) {
+                        best_alt_score = sc;
+                        best_ai = ai;
+                    }
                 }
+            }
+            if (best_ai >= 0) {
+                cand_px = alt[best_ai][0];
+                cand_py = alt[best_ai][1];
+                found_alt = 1;
             }
             if (!found_alt) {
                 if (allied_squeeze ||
-                    (unit->stuck_ticks >= (worker_fast ? 4u : 6u) &&
+                    (unit->stuck_ticks >= (worker_fast ? 4u : 5u) &&
                      !move_blk[safe_nty][safe_ntx])) {
                     /* allow passing through to break deadlock */
                 } else {
@@ -6024,6 +6040,7 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
     dy = cand_py - unit->py;
     unit->px = cand_px;
     unit->py = cand_py;
+    int tile_changed = 0;
     {
         int new_tx = (int)((unit->px + 8) / WAR_TILE_SIZE);
         int new_ty = (int)((unit->py + 8) / WAR_TILE_SIZE);
@@ -6039,6 +6056,7 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
             new_ty = WAR_GRID_SIDE - 1;
         }
         if (new_tx != cur_tx || new_ty != cur_ty) {
+            tile_changed = 1;
             unit->prev_tile_x = (int16_t)cur_tx;
             unit->prev_tile_y = (int16_t)cur_ty;
         }
@@ -6048,12 +6066,20 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
     d_after = (unit->px < goal_px ? goal_px - unit->px : unit->px - goal_px) +
               (unit->py < goal_py ? goal_py - unit->py : unit->py - goal_py);
     if (!blocked_step && d_after < d_before) {
-        if (tile_distance_chebyshev(unit->tx, unit->ty, base_goal_x,
-                                    base_goal_y) > 2 &&
-            unit->stuck_ticks > 2u) {
-            unit->stuck_ticks -= 2u;
+        if (tile_changed) {
+            unit->stuck_ticks = (unit->stuck_ticks > 4u)
+                                    ? (uint8_t)(unit->stuck_ticks - 4u)
+                                    : 0u;
+        } else if (unit->stuck_ticks > 1u) {
+            unit->stuck_ticks--;
         } else {
             unit->stuck_ticks = 0;
+        }
+    } else if (blocked_step || (dx == 0 && dy == 0) ||
+               (unit->tx == unit->prev_tile_x &&
+                unit->ty == unit->prev_tile_y && d_after >= d_before)) {
+        if (unit->stuck_ticks < 255u) {
+            unit->stuck_ticks++;
         }
     } else if ((dx != 0 || dy != 0) && d_after < d_before &&
                tile_distance_chebyshev(unit->tx, unit->ty, base_goal_x,
@@ -6063,18 +6089,13 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         } else if (unit->stuck_ticks < 255u) {
             unit->stuck_ticks++;
         }
-    } else if (blocked_step || (dx == 0 && dy == 0) ||
-               (unit->tx == unit->prev_tile_x &&
-                unit->ty == unit->prev_tile_y && d_after >= d_before)) {
-        if (unit->stuck_ticks < 255u) {
-            unit->stuck_ticks++;
-        }
     }
     if (dx != 0 || dy != 0) {
         int32_t gdx = goal_px - (unit->px - dx);
         int32_t gdy = goal_py - (unit->py - dy);
 
-        if (dx * gdx + dy * gdy > 0 || unit->stuck_ticks >= 4u) {
+        if ((!blocked_step && dx * gdx + dy * gdy > 0) || tile_changed ||
+            unit->stuck_ticks >= 6u) {
             face_toward(unit, dx, dy);
         }
         set_walk_anim(unit);
@@ -9885,11 +9906,13 @@ void war_sim_tick(WarSim *sim)
             int add = (u->order == WAR_ORDER_IDLE ||
                        u->order == WAR_ORDER_STOP ||
                        u->order == WAR_ORDER_ATTACK ||
+                       u->order == WAR_ORDER_EXP_CAST ||
                        u->order == WAR_ORDER_REPAIR ||
+                       u->stuck_ticks >= 2u ||
                        (u->order == WAR_ORDER_HARVEST &&
                         u->work_ticks < WAR_SIM_HARVEST_TICKS))
-                          ? 24
-                          : 1;
+                          ? 32
+                          : (is_gold_worker(u) ? 1 : 4);
             int cur = (int)sim->tick_penalty[u->ty][u->tx] + add;
 
             if (cur > 80) {
