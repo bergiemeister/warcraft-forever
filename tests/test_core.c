@@ -12309,7 +12309,7 @@ int main(int argc, char **argv)
                                    hc->buttons[4].kind == WAR_COMMAND_EXP_SPEC &&
                                    hc->buttons[5].kind == WAR_COMMAND_EXP_SKILLS_MENU &&
                                    gc->buttons[4].kind == WAR_COMMAND_FORM_MENU &&
-                                   gc->buttons[5].kind == WAR_COMMAND_EXP_SKILLS_MENU &&
+                                   gc->buttons[5].kind == WAR_COMMAND_NONE &&
                                    sc->count == 6 &&
                                    sc->buttons[0].kind == WAR_COMMAND_EXP_ABILITY &&
                                    sc->buttons[0].arg == 0 &&

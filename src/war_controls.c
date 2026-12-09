@@ -1146,7 +1146,7 @@ int war_controls_handle_key_ex(WarControls *controls, WarGameplay *gameplay,
     if (!ctrl_held && (key == 'q' || key == 'Q') &&
         !war_controls_target_active(controls) &&
         gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
-        gameplay->session->sim.selected_count > 0) {
+        gameplay->session->sim.selected_count == 1) {
         const WarSimUnit *u0 =
             &gameplay->session->sim.units[gameplay->session->sim.selected[0]];
 

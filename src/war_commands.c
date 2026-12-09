@@ -538,7 +538,7 @@ static const WarCommandCard human_exp_group = {
      BTN(0x3f, 'A', WAR_COMMAND_ATTACK, 0),
      BTN(0x56, 'E', WAR_COMMAND_EXPLORE, 0),
      BTN(0x21, 'F', WAR_COMMAND_FORM_MENU, 0x39),
-     BTN(0x34, 'Q', WAR_COMMAND_EXP_SKILLS_MENU, 0x3c)}
+     BTN(0, 0, WAR_COMMAND_NONE, 0)}
 };
 
 static const WarCommandCard orc_exp_group = {
@@ -548,7 +548,7 @@ static const WarCommandCard orc_exp_group = {
      BTN(0x42, 'A', WAR_COMMAND_ATTACK, 0),
      BTN(0x5a, 'E', WAR_COMMAND_EXPLORE, 0),
      BTN(0x22, 'F', WAR_COMMAND_FORM_MENU, 0x39),
-     BTN(0x33, 'Q', WAR_COMMAND_EXP_SKILLS_MENU, 0x3c)}
+     BTN(0, 0, WAR_COMMAND_NONE, 0)}
 };
 
 static const WarCommandCard exp_spec_submenu = {
@@ -1192,6 +1192,7 @@ int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
     }
     if (button->kind == WAR_COMMAND_EXP_SKILLS_MENU) {
         return sim && sim->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+               sim->selected_count == 1 &&
                war_exp_is_eligible_type(unit->type);
     }
     if (button->kind == WAR_COMMAND_EXP_ABILITY ||
