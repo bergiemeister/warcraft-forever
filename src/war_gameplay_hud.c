@@ -648,27 +648,14 @@ static void draw_command_button(SDL_Renderer *renderer,
 
 static const char *trained_unit_name(uint8_t train_type, int gameplay_new)
 {
-    if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
-        switch (train_type) {
-        case 0:
-        case 1:
-            return "warrior";
-        case 6:
-        case 7:
-            return "paladin";
-        case 8:
-            return "hunter(marksman)";
-        case 9:
-            return "hunter(survival)";
-        case 0x0a:
-            return "mage";
-        case 0x0b:
-            return "warlock";
-        case 0x0c:
-        case 0x0d:
-            return "priest";
-        default:
-            break;
+    static char exp_train_buf[48];
+
+    if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+        war_exp_is_eligible_type(train_type)) {
+        war_exp_format_unit_name(train_type, 0, 0, exp_train_buf,
+                                 sizeof(exp_train_buf));
+        if (exp_train_buf[0]) {
+            return exp_train_buf;
         }
     }
     switch (train_type) {
@@ -1715,7 +1702,8 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                                      unit->exp_is_skeleton, name, sizeof(name));
             if (!has_unit_info || !unit_info.show_player_badge) {
                 if (unit->exp_is_skeleton || unit->type == 0x1a) {
-                    snprintf(badge, sizeof(badge), "WARRIOR");
+                    snprintf(badge, sizeof(badge), "%s",
+                             war_exp_class_name(WAR_EXP_CLASS_WARRIOR));
                     snprintf(rank_buf, sizeof(rank_buf), "RANK 1 LOW");
                 } else if (unit->exp_spec > 0) {
                     snprintf(badge, sizeof(badge), "%s",

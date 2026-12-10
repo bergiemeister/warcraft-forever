@@ -1278,7 +1278,7 @@ static void ai_exp_pick_spec(WarSim *sim, WarSimUnit *u, uint8_t udiff)
     if (!war_exp_class_has_spec_choice(cls)) {
         return;
     }
-    if (udiff == WAR_AI_EASY && u->exp_xp < 50u &&
+    if (udiff == WAR_AI_EASY && u->exp_xp < (WAR_EXP_XP_RANK2 / 2u) &&
         u->exp_rank < WAR_EXP_RANK_NORMAL) {
         return;
     }
@@ -1333,13 +1333,11 @@ static void ai_exp_pick_spec(WarSim *sim, WarSimUnit *u, uint8_t udiff)
         }
         break;
     case WAR_EXP_CLASS_WARLOCK:
-        /* Affliction (2=Wither) -> Destruction (3=Ignite/RoF) -> Necro (1=Raise Dead) */
-        if (spec_cnt[2] <= spec_cnt[3] && spec_cnt[2] <= spec_cnt[1]) {
-            pick = 2u;
-        } else if (spec_cnt[3] <= spec_cnt[1]) {
-            pick = 3u;
-        } else {
+        /* 1 = Affliction (Drain Life / Wither), 2 = Destruction (Ignite / RoF) */
+        if (spec_cnt[1] <= spec_cnt[2]) {
             pick = 1u;
+        } else {
+            pick = 2u;
         }
         break;
     default:

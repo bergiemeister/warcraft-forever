@@ -7098,14 +7098,14 @@ int main(int argc, char **argv)
                     }
                 }
                 if (!check(war_loc_init(argv[1], "de") &&
-                               war_loc_entry_count() == 685 &&
+                               war_loc_entry_count() == 717 &&
                                strcmp(war_loc_get("ui.online.title", ""),
                                       "ONLINE-MEHRSPIELER") == 0 &&
                                strcmp(war_loc_get("ui.mp.online", ""),
                                       "@1O@2nline") == 0 &&
                                strcmp(war_loc_get("ui.mp.lan", ""),
                                       "@1L@2AN") == 0,
-                           "online localization entries (685) load in de.json")) {
+                           "online localization entries (717) load in de.json")) {
                     war_loc_shutdown();
                     war_gameplay_leave(&pt_gp);
                     war_session_shutdown(&pt_sess);
@@ -11787,8 +11787,8 @@ int main(int argc, char **argv)
                                !war_exp_is_eligible_type(0x03) &&
                                !war_exp_is_eligible_type(0x04) &&
                                !war_exp_is_eligible_type(0x05) &&
-                               WAR_EXP_XP_RANK2 == 100 &&
-                               WAR_EXP_XP_RANK3 == 1000 &&
+                               WAR_EXP_XP_RANK2 == 50 &&
+                               WAR_EXP_XP_RANK3 == 500 &&
                                WAR_EXP_KILL_LOW == 10 &&
                                WAR_EXP_KILL_MEDIUM == 25 &&
                                WAR_EXP_KILL_HIGH == 50 &&
@@ -11797,7 +11797,7 @@ int main(int argc, char **argv)
                                war_exp_kill_xp_for_type(0x00) == WAR_EXP_KILL_MEDIUM &&
                                war_exp_kill_xp_for_type(0x06) == WAR_EXP_KILL_MEDIUM &&
                                war_exp_kill_xp_for_type(0x22) == 0,
-                           "new experience: unit eligibility, worker/catapult exclusions & 3 kill-XP tiers (10/25/50, ranks 100/1000)")) {
+                           "new experience: unit eligibility, worker/catapult exclusions & 3 kill-XP tiers (10/25/50, halved ranks 50/500)")) {
                     free(war);
                     return 1;
                 }
@@ -11862,10 +11862,14 @@ int main(int argc, char **argv)
                         free(war);
                         return 1;
                     }
-                    /* Award more XP: 250 reaches Rank 2 (100..999), 1000 reaches Rank 3 */
-                    war_sim_award_xp(&es, &es.units[0], 250);
-                    if (!check(es.units[0].exp_rank == WAR_EXP_RANK_NORMAL,
-                               "new experience: 260 XP stays Rank 2 (Rank 3 requires 1000 XP)")) {
+                    /* Award more XP: 39+10=49 stays Rank 1, +1=50 reaches Rank 2 (50..499), 500 reaches Rank 3 */
+                    war_sim_award_xp(&es, &es.units[0], 39);
+                    int r1_under_50 = (es.units[0].exp_xp == 49 &&
+                                       es.units[0].exp_rank == WAR_EXP_RANK_LOW);
+                    war_sim_award_xp(&es, &es.units[0], 100);
+                    if (!check(r1_under_50 &&
+                                   es.units[0].exp_rank == WAR_EXP_RANK_NORMAL,
+                               "new experience: 49 XP stays Rank 1, 50..499 XP is Rank 2 (Rank 3 requires 500 XP)")) {
                         free(war);
                         return 1;
                     }
@@ -12074,18 +12078,18 @@ int main(int argc, char **argv)
                     war_sim_init_exp_unit(&cs, &cs.units[2], 0);
                     war_sim_award_xp(&cs, &cs.units[2], WAR_EXP_XP_RANK3);
                     cs.units[2].exp_spec = 3; cs.units[2].mana = 120;
-                    /* Warlock 3 (Destruction) */
+                    /* Warlock 3 (Destruction = 2) */
                     cs.units[3].active = 1; cs.units[3].owner = 0; cs.units[3].type = 0x0b;
                     cs.units[3].hp = 40; cs.units[3].tx = 10; cs.units[3].ty = 12;
                     war_sim_init_exp_unit(&cs, &cs.units[3], 0);
                     war_sim_award_xp(&cs, &cs.units[3], WAR_EXP_XP_RANK3);
-                    cs.units[3].exp_spec = 3; cs.units[3].mana = 120;
-                    /* Warlock 4 (Necromancer) */
-                    cs.units[4].active = 1; cs.units[4].owner = 0; cs.units[4].type = 0x0b;
+                    cs.units[3].exp_spec = 2; cs.units[3].mana = 120;
+                    /* Necrolyte 4 (Warlock(Demonology), fixed spec = 1) */
+                    cs.units[4].active = 1; cs.units[4].owner = 0; cs.units[4].type = 0x0d;
                     cs.units[4].hp = 40; cs.units[4].tx = 11; cs.units[4].ty = 12;
                     war_sim_init_exp_unit(&cs, &cs.units[4], 0);
                     war_sim_award_xp(&cs, &cs.units[4], WAR_EXP_XP_RANK3);
-                    cs.units[4].exp_spec = 1; cs.units[4].mana = 120;
+                    cs.units[4].mana = 120;
                     /* Enemy 5 & adjacent Enemy 6 (touching!) */
                     cs.units[5].active = 1; cs.units[5].owner = 1; cs.units[5].type = 0x00;
                     cs.units[5].hp = 200; cs.units[5].tx = 14; cs.units[5].ty = 11;
@@ -12133,18 +12137,20 @@ int main(int argc, char **argv)
                         free(war);
                         return 1;
                     }
-                    /* Necromancer Raise Dead -> Skeleton locked at Rank 1 Warrior without spec menu */
+                    /* Necrolyte Warlock(Demonology) Raise Dead -> Skeleton locked at Rank 1 Warrior without spec menu */
                     sel[0] = 4;
                     war_sim_select(&cs, sel, 1);
                     war_sim_order(&cs, (int16_t)((2 << 8) | 12), 12, 0, WAR_ORDER_EXP_CAST);
+                    war_sim_award_xp(&cs, &cs.units[7], 500);
                     if (!check(cs.units[7].active && cs.units[7].type == 0x1a &&
                                    cs.units[7].exp_is_skeleton == 1 &&
+                                   cs.units[7].exp_xp == 0 &&
                                    cs.units[7].exp_rank == WAR_EXP_RANK_LOW &&
                                    cs.units[7].exp_autocast == 0x1u &&
                                    cs.units[0].exp_autocast == 0x7u &&
                                    war_exp_ability_for_unit(0x1a, 0, 1, 0) == WAR_EXP_AB_CHARGE &&
                                    war_exp_ability_for_unit(0x1a, 0, 1, 1) == WAR_EXP_AB_NONE,
-                               "new experience: raised Skeleton is Rank-1 Warrior with Charge & autocast default ON")) {
+                               "new experience: raised Skeleton is Rank-1 Warrior with Charge, 0 XP & no spec menu")) {
                         free(war);
                         return 1;
                     }
@@ -12351,7 +12357,9 @@ int main(int argc, char **argv)
                                    sp->buttons[0].kind == WAR_COMMAND_EXP_SPEC_PICK &&
                                    all_icons_ok && all_hotkeys_123 &&
                                    war_exp_spec_icon(WAR_EXP_CLASS_MAGE, 2, 0) <= 0x5c &&
-                                   strstr(stip, "FURY") != NULL &&
+                                   war_exp_class_spec_count(WAR_EXP_CLASS_WARLOCK) == 2 &&
+                                   !war_exp_class_has_spec_choice(WAR_EXP_CLASS_WARLOCK_DEMO) &&
+                                   strstr(stip, "Fury") != NULL &&
                                    strstr(stip, "Enrage") != NULL,
                                "new experience: Move/Stop/Attack/Explore/Spec|Form/Casts main card, single-col Casts submenu, 1/2/3 hotkeys & 0x16b icons")) {
                         free(war);
@@ -12969,12 +12977,15 @@ int main(int argc, char **argv)
                         if (!war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_WARRIOR, sp)) ||
                             !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_PALADIN, sp)) ||
                             !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_PRIEST, sp)) ||
-                            !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_MAGE, sp)) ||
-                            !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_WARLOCK, sp))) {
+                            !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_MAGE, sp))) {
                             all_custom_icons = 0;
                         }
                     }
-                    if (!war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_HUNTER_MARKSMAN, 1)) ||
+                    if (!war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_WARLOCK, 1)) ||
+                        !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_WARLOCK, 2)) ||
+                        war_exp_spec_custom_icon(WAR_EXP_CLASS_WARLOCK, 3) != WAR_EXP_ICON_NONE ||
+                        !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_WARLOCK_DEMO, 1)) ||
+                        !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_HUNTER_MARKSMAN, 1)) ||
                         !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_HUNTER_SURVIVAL, 1)) ||
                         !war_exp_icon_rgb(WAR_EXP_ICON_CASTS_MENU) ||
                         !war_exp_icon_rgb(WAR_EXP_ICON_SPEC_MENU)) {
@@ -12989,26 +13000,53 @@ int main(int argc, char **argv)
                         }
                     }
                     war_exp_format_unit_name(0x09, 1, 0, ubuf, sizeof(ubuf));
-                    int spear_ok = (strcmp(ubuf, "HUNTER(SURVIVAL)") == 0);
+                    int spear_ok = (strcmp(ubuf, "Hunter(Survival)") == 0);
                     war_exp_format_unit_name(0x08, 1, 0, ubuf, sizeof(ubuf));
-                    int arch_ok = (strcmp(ubuf, "HUNTER(MARKSMAN)") == 0);
+                    int arch_ok = (strcmp(ubuf, "Hunter(Marksmanship)") == 0);
                     war_exp_format_unit_name(0x00, 0, 0, ubuf, sizeof(ubuf));
-                    int foot_unspecced_ok = (strcmp(ubuf, "WARRIOR") == 0);
-                    war_exp_format_unit_name(0x00, 2, 0, ubuf, sizeof(ubuf));
-                    int foot_fury_ok = (strcmp(ubuf, "WARRIOR(FURY)") == 0);
+                    int foot_unspecced_ok = (strcmp(ubuf, "Warrior") == 0);
+                    war_exp_format_unit_name(0x01, 2, 0, ubuf, sizeof(ubuf));
+                    int grunt_fury_ok = (strcmp(ubuf, "Warrior(Fury)") == 0);
+                    war_exp_format_unit_name(0x1a, 0, 1, ubuf, sizeof(ubuf));
+                    int skel_ok = (strcmp(ubuf, "Warrior") == 0);
                     war_exp_format_unit_name(0x06, 3, 0, ubuf, sizeof(ubuf));
-                    int pala_ret_ok = (strcmp(ubuf, "PALADIN(RETRIBUTION)") == 0);
+                    int pala_ret_ok = (strcmp(ubuf, "Paladin(Retribution)") == 0);
+                    war_exp_format_unit_name(0x07, 0, 0, ubuf, sizeof(ubuf));
+                    int raider_ok = (strcmp(ubuf, "Paladin") == 0);
+                    war_exp_format_unit_name(0x0c, 2, 0, ubuf, sizeof(ubuf));
+                    int cleric_disc_ok = (strcmp(ubuf, "Priest(Discipline)") == 0);
+                    war_exp_format_unit_name(0x0a, 1, 0, ubuf, sizeof(ubuf));
+                    int conj_frost_ok = (strcmp(ubuf, "Mage(Frost)") == 0);
+                    war_exp_format_unit_name(0x0d, 1, 0, ubuf, sizeof(ubuf));
+                    int necro_demo_ok = (strcmp(ubuf, "Warlock(Demonology)") == 0);
+                    war_exp_format_unit_name(0x0b, 0, 0, ubuf, sizeof(ubuf));
+                    int lock_unspecced_ok = (strcmp(ubuf, "Warlock") == 0);
                     war_exp_format_unit_name(0x0b, 1, 0, ubuf, sizeof(ubuf));
-                    int lock_necro_ok = (strcmp(ubuf, "WARLOCK(NECROMANCER)") == 0);
+                    int lock_affl_ok = (strcmp(ubuf, "Warlock(Affliction)") == 0);
+                    war_exp_format_unit_name(0x0b, 2, 0, ubuf, sizeof(ubuf));
+                    int lock_dest_ok = (strcmp(ubuf, "Warlock(Destruction)") == 0);
+
+                    WarCommandButton necro_train = {0x0d, 'T', WAR_COMMAND_TRAIN, 0x0d};
+                    WarCommandButton arch_train = {0x0a, 'A', WAR_COMMAND_TRAIN, 8};
+                    int non_nexp_untouched =
+                        (strcmp(war_command_button_help_text_ex(&train_btn, 1, WAR_GAMEPLAY_NEW),
+                                "train @1s@2pearman") == 0 &&
+                         strcmp(war_command_button_help_text_ex(&arch_train, 0, WAR_GAMEPLAY_CLASSIC),
+                                "train @1a@2rcher") == 0);
 
                     if (!check(strcmp(war_command_label(WAR_COMMAND_EXP_SKILLS_MENU), "CASTS") == 0 &&
                                    strstr(war_command_label_text(WAR_COMMAND_EXP_SKILLS_MENU), "casts") != NULL &&
                                    strcmp(war_command_button_help_text_ex(&train_btn, 1, WAR_GAMEPLAY_NEW_EXPERIENCE),
-                                          "train hunter(survival) [@1S@2]") == 0 &&
+                                          "train Hunter(Survival) [@1S@2]") == 0 &&
+                                   strcmp(war_command_button_help_text_ex(&necro_train, 1, WAR_GAMEPLAY_NEW_EXPERIENCE),
+                                          "@1t@2rain Warlock(Demonology)") == 0 &&
+                                   non_nexp_untouched &&
                                    all_custom_icons && spear_ok && arch_ok &&
-                                   foot_unspecced_ok && foot_fury_ok &&
-                                   pala_ret_ok && lock_necro_ok,
-                               "new experience: Casts label, custom Spec! RGB icons, Class(Spec) names & train tooltips")) {
+                                   foot_unspecced_ok && grunt_fury_ok && skel_ok &&
+                                   pala_ret_ok && raider_ok && cleric_disc_ok &&
+                                   conj_frost_ok && necro_demo_ok &&
+                                   lock_unspecced_ok && lock_affl_ok && lock_dest_ok,
+                               "new experience: Casts label, custom Spec! RGB icons, all Class(Spec) names, train tooltips & NEW/CLASSIC isolation")) {
                         free(war);
                         return 1;
                     }
@@ -13084,6 +13122,39 @@ int main(int argc, char **argv)
                                        cs.sim.units[idx_spear].exp_autocast ==
                                            (uint8_t)(before_ac ^ 1u),
                                    "new experience: mini [A] button on Casts slot toggles auto-cast")) {
+                            war_gameplay_leave(&cg);
+                            war_session_shutdown(&cs);
+                            free(war);
+                            return 1;
+                        }
+                    }
+                    /* Verify Warlock (0x0b) has only 2 Specs (Affliction/Destruction) and Necrolyte (0x0d) is fixed Warlock(Demonology) */
+                    {
+                        const WarCommandCard *sp_card = war_command_card_ex(
+                            0x3a, 0, 0, 1, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                        WarSimUnit wlk = cs.sim.units[idx_spear];
+                        WarSimUnit nec = cs.sim.units[idx_spear];
+
+                        wlk.type = 0x0b;
+                        nec.type = 0x0d;
+                        war_sim_init_exp_unit(&cs.sim, &wlk, 0);
+                        war_sim_init_exp_unit(&cs.sim, &nec, 0);
+                        int wlk_av1 = war_command_button_available(
+                            &cs.sim, &wlk, 0x3a, &sp_card->buttons[0]);
+                        int wlk_av2 = war_command_button_available(
+                            &cs.sim, &wlk, 0x3a, &sp_card->buttons[1]);
+                        int wlk_av3 = war_command_button_available(
+                            &cs.sim, &wlk, 0x3a, &sp_card->buttons[2]);
+                        int wlk_rej3 = !war_sim_unit_exp_pick_spec(&cs.sim, &wlk, 3);
+                        int wlk_ok1 = war_sim_unit_exp_pick_spec(&cs.sim, &wlk, 1);
+                        int nec_ok = (nec.exp_spec == 1 &&
+                                      !war_sim_unit_exp_pick_spec(&cs.sim, &nec, 2) &&
+                                      war_exp_ability_for_unit(0x0d, nec.exp_spec, 0, 1) == WAR_EXP_AB_CORRUPTION &&
+                                      war_exp_ability_for_unit(0x0d, nec.exp_spec, 0, 2) == WAR_EXP_AB_RAISE_DEAD_EXP);
+
+                        if (!check(wlk_av1 && wlk_av2 && !wlk_av3 &&
+                                       wlk_rej3 && wlk_ok1 && nec_ok,
+                                   "new experience: Warlock 2 specs (Affliction/Destruction) & Necrolyte fixed Warlock(Demonology)")) {
                             war_gameplay_leave(&cg);
                             war_session_shutdown(&cs);
                             free(war);

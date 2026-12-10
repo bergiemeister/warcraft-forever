@@ -517,7 +517,8 @@ void war_sim_init_exp_unit(const WarSim *sim, WarSimUnit *unit,
     unit->exp_arcane_stacks = 0;
     unit->exp_arcane_decay_ticks = 0;
     if (cls == WAR_EXP_CLASS_HUNTER_MARKSMAN ||
-        cls == WAR_EXP_CLASS_HUNTER_SURVIVAL) {
+        cls == WAR_EXP_CLASS_HUNTER_SURVIVAL ||
+        cls == WAR_EXP_CLASS_WARLOCK_DEMO) {
         unit->exp_spec = 1;
     } else {
         unit->exp_spec = 0;
@@ -8089,11 +8090,12 @@ int war_sim_unit_exp_pick_spec(WarSim *sim, WarSimUnit *unit, uint8_t spec)
 
     if (!sim || !war_sim_is_new_experience(sim) || !unit || !unit->active ||
         war_sim_is_building(unit) || unit->exp_is_skeleton ||
-        unit->type == 0x1a || unit->exp_spec != 0 || spec < 1u || spec > 3u) {
+        unit->type == 0x1a || unit->exp_spec != 0 || spec < 1u) {
         return 0;
     }
     cls = war_exp_class_for_type(unit->type);
-    if (!war_exp_class_has_spec_choice(cls)) {
+    if (!war_exp_class_has_spec_choice(cls) ||
+        (int)spec > war_exp_class_spec_count(cls)) {
         return 0;
     }
     unit->exp_spec = spec;
@@ -8832,7 +8834,7 @@ static void order_selected_units(WarSim *sim, uint8_t seat,
                 uint8_t spec = (uint8_t)x;
 
                 if (war_exp_class_has_spec_choice(cls) && u->exp_spec == 0 &&
-                    spec >= 1u && spec <= 3u) {
+                    spec >= 1u && (int)spec <= war_exp_class_spec_count(cls)) {
                     u->exp_spec = spec;
                 }
             } else if (order == WAR_ORDER_EXP_AUTOCAST) {

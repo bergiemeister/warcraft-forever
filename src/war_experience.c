@@ -1,6 +1,7 @@
 #include "war_experience.h"
 
 #include "war_exp_icons.h"
+#include "war_loc.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -211,8 +212,9 @@ WarExpClass war_exp_class_for_type(uint8_t unit_type)
     case 0x07: /* Raider */
         return WAR_EXP_CLASS_PALADIN;
     case 0x0c: /* Cleric */
-    case 0x0d: /* Necrolyte */
         return WAR_EXP_CLASS_PRIEST;
+    case 0x0d: /* Necrolyte -> fixed Warlock(Demonology) */
+        return WAR_EXP_CLASS_WARLOCK_DEMO;
     case 0x0a: /* Conjurer */
         return WAR_EXP_CLASS_MAGE;
     case 0x0b: /* Warlock */
@@ -226,61 +228,87 @@ const char *war_exp_class_name(WarExpClass cls)
 {
     switch (cls) {
     case WAR_EXP_CLASS_WARRIOR:
-        return "WARRIOR";
+        return war_loc_get("exp.class.warrior", "Warrior");
     case WAR_EXP_CLASS_HUNTER_MARKSMAN:
-        return "HUNTER";
     case WAR_EXP_CLASS_HUNTER_SURVIVAL:
-        return "HUNTER";
+        return war_loc_get("exp.class.hunter", "Hunter");
     case WAR_EXP_CLASS_PALADIN:
-        return "PALADIN";
+        return war_loc_get("exp.class.paladin", "Paladin");
     case WAR_EXP_CLASS_PRIEST:
-        return "PRIEST";
+        return war_loc_get("exp.class.priest", "Priest");
     case WAR_EXP_CLASS_MAGE:
-        return "MAGE";
+        return war_loc_get("exp.class.mage", "Mage");
     case WAR_EXP_CLASS_WARLOCK:
-        return "WARLOCK";
+    case WAR_EXP_CLASS_WARLOCK_DEMO:
+        return war_loc_get("exp.class.warlock", "Warlock");
     default:
         return "";
     }
 }
 
-int war_exp_class_has_spec_choice(WarExpClass cls)
+int war_exp_class_spec_count(WarExpClass cls)
 {
     switch (cls) {
     case WAR_EXP_CLASS_WARRIOR:
     case WAR_EXP_CLASS_PALADIN:
     case WAR_EXP_CLASS_PRIEST:
     case WAR_EXP_CLASS_MAGE:
+        return 3;
     case WAR_EXP_CLASS_WARLOCK:
-        return 1;
+        return 2;
     default:
         return 0;
     }
 }
 
+int war_exp_class_has_spec_choice(WarExpClass cls)
+{
+    return war_exp_class_spec_count(cls) > 0;
+}
+
 const char *war_exp_spec_name(WarExpClass cls, uint8_t spec)
 {
+    int count;
+
     if (cls == WAR_EXP_CLASS_HUNTER_MARKSMAN) {
-        return "MARKSMAN";
+        return war_loc_get("exp.spec.marksmanship", "Marksmanship");
     }
     if (cls == WAR_EXP_CLASS_HUNTER_SURVIVAL) {
-        return "SURVIVAL";
+        return war_loc_get("exp.spec.survival", "Survival");
     }
-    if (spec == 0 || spec > 3) {
-        return "UNSPECCED";
+    if (cls == WAR_EXP_CLASS_WARLOCK_DEMO) {
+        return war_loc_get("exp.spec.demonology", "Demonology");
+    }
+    count = war_exp_class_spec_count(cls);
+    if (spec == 0 || (int)spec > count) {
+        return war_loc_get("exp.spec.unspecced", "Unspecced");
     }
     switch (cls) {
     case WAR_EXP_CLASS_WARRIOR:
-        return spec == 1 ? "PROTECTION" : (spec == 2 ? "FURY" : "ARMS");
+        return spec == 1 ? war_loc_get("exp.spec.protection", "Protection")
+                         : (spec == 2 ? war_loc_get("exp.spec.fury", "Fury")
+                                      : war_loc_get("exp.spec.arms", "Arms"));
     case WAR_EXP_CLASS_PALADIN:
-        return spec == 1 ? "HOLY" : (spec == 2 ? "PROTECTION" : "RETRIBUTION");
+        return spec == 1
+                   ? war_loc_get("exp.spec.holy", "Holy")
+                   : (spec == 2
+                          ? war_loc_get("exp.spec.protection", "Protection")
+                          : war_loc_get("exp.spec.retribution",
+                                        "Retribution"));
     case WAR_EXP_CLASS_PRIEST:
-        return spec == 1 ? "HOLY" : (spec == 2 ? "DISCIPLINE" : "SHADOW");
+        return spec == 1
+                   ? war_loc_get("exp.spec.holy", "Holy")
+                   : (spec == 2
+                          ? war_loc_get("exp.spec.discipline", "Discipline")
+                          : war_loc_get("exp.spec.shadow", "Shadow"));
     case WAR_EXP_CLASS_MAGE:
-        return spec == 1 ? "FROST" : (spec == 2 ? "FIRE" : "ARCANE");
+        return spec == 1
+                   ? war_loc_get("exp.spec.frost", "Frost")
+                   : (spec == 2 ? war_loc_get("exp.spec.fire", "Fire")
+                                : war_loc_get("exp.spec.arcane", "Arcane"));
     case WAR_EXP_CLASS_WARLOCK:
-        return spec == 1 ? "NECROMANCER"
-                         : (spec == 2 ? "AFFLICTION" : "DESTRUCTION");
+        return spec == 1 ? war_loc_get("exp.spec.affliction", "Affliction")
+                         : war_loc_get("exp.spec.destruction", "Destruction");
     default:
         return "";
     }
@@ -293,6 +321,9 @@ uint8_t war_exp_spec_icon(WarExpClass cls, uint8_t spec, int orc)
     }
     if (cls == WAR_EXP_CLASS_HUNTER_SURVIVAL) {
         return 0x4b;
+    }
+    if (cls == WAR_EXP_CLASS_WARLOCK_DEMO) {
+        return 0x59;
     }
     switch (cls) {
     case WAR_EXP_CLASS_WARRIOR:
@@ -329,9 +360,6 @@ uint8_t war_exp_spec_icon(WarExpClass cls, uint8_t spec, int orc)
         return 0x3c;     /* Arcane: Arcane Staff */
     case WAR_EXP_CLASS_WARLOCK:
         if (spec == 1) {
-            return 0x59; /* Necromancer: Raise Dead */
-        }
-        if (spec == 2) {
             return 0x5c; /* Affliction: Poison/Curse */
         }
         return 0x58;     /* Destruction: Fire */
@@ -347,6 +375,9 @@ int war_exp_spec_custom_icon(WarExpClass cls, uint8_t spec)
     }
     if (cls == WAR_EXP_CLASS_HUNTER_SURVIVAL) {
         return WAR_EXP_ICON_HUNTER_SV;
+    }
+    if (cls == WAR_EXP_CLASS_WARLOCK_DEMO) {
+        return WAR_EXP_ICON_WARLOCK_DEMO;
     }
     switch (cls) {
     case WAR_EXP_CLASS_WARRIOR:
@@ -395,12 +426,9 @@ int war_exp_spec_custom_icon(WarExpClass cls, uint8_t spec)
         return WAR_EXP_ICON_NONE;
     case WAR_EXP_CLASS_WARLOCK:
         if (spec == 1) {
-            return WAR_EXP_ICON_WARLOCK_DEMO;
-        }
-        if (spec == 2) {
             return WAR_EXP_ICON_WARLOCK_AFFL;
         }
-        if (spec == 3) {
+        if (spec == 2) {
             return WAR_EXP_ICON_WARLOCK_DEST;
         }
         return WAR_EXP_ICON_NONE;
@@ -521,12 +549,13 @@ void war_exp_format_unit_name(uint8_t unit_type, uint8_t spec,
         return;
     }
     if (cls == WAR_EXP_CLASS_HUNTER_MARKSMAN ||
-        cls == WAR_EXP_CLASS_HUNTER_SURVIVAL) {
+        cls == WAR_EXP_CLASS_HUNTER_SURVIVAL ||
+        cls == WAR_EXP_CLASS_WARLOCK_DEMO) {
         snprintf(out, size, "%s(%s)", war_exp_class_name(cls),
                  war_exp_spec_name(cls, 1));
         return;
     }
-    if (spec >= 1u && spec <= 3u) {
+    if (spec >= 1u && (int)spec <= war_exp_class_spec_count(cls)) {
         snprintf(out, size, "%s(%s)", war_exp_class_name(cls),
                  war_exp_spec_name(cls, spec));
         return;
@@ -559,6 +588,9 @@ void war_exp_format_spec_tooltip(WarExpClass cls, uint8_t spec, uint8_t hotkey,
         break;
     case WAR_EXP_CLASS_WARLOCK:
         dummy_type = 0x0b;
+        break;
+    case WAR_EXP_CLASS_WARLOCK_DEMO:
+        dummy_type = 0x0d;
         break;
     default:
         snprintf(out, size, "SPEC: %s", war_exp_spec_name(cls, spec));
@@ -630,6 +662,7 @@ uint8_t war_exp_unit_max_resource(uint8_t unit_type)
     case WAR_EXP_CLASS_PRIEST:
     case WAR_EXP_CLASS_MAGE:
     case WAR_EXP_CLASS_WARLOCK:
+    case WAR_EXP_CLASS_WARLOCK_DEMO:
         return WAR_EXP_MANA_MAX_CASTER;
     case WAR_EXP_CLASS_HUNTER_MARKSMAN:
     case WAR_EXP_CLASS_HUNTER_SURVIVAL:
@@ -741,17 +774,19 @@ WarExpAbilityId war_exp_ability_for_unit(uint8_t unit_type, uint8_t spec,
             return slot == 1 ? WAR_EXP_AB_ARCANE_EXPLOSION : WAR_EXP_AB_ARCANE_BLAST;
         }
         return WAR_EXP_AB_NONE;
+    case WAR_EXP_CLASS_WARLOCK_DEMO:
+        if (slot == 0) {
+            return WAR_EXP_AB_SHADOW_BOLT;
+        }
+        return slot == 1 ? WAR_EXP_AB_CORRUPTION : WAR_EXP_AB_RAISE_DEAD_EXP;
     case WAR_EXP_CLASS_WARLOCK:
         if (slot == 0) {
             return WAR_EXP_AB_SHADOW_BOLT;
         }
         if (spec == 1) {
-            return slot == 1 ? WAR_EXP_AB_CORRUPTION : WAR_EXP_AB_RAISE_DEAD_EXP;
-        }
-        if (spec == 2) {
             return slot == 1 ? WAR_EXP_AB_DRAIN_LIFE : WAR_EXP_AB_WITHER;
         }
-        if (spec == 3) {
+        if (spec == 2) {
             return slot == 1 ? WAR_EXP_AB_IGNITE : WAR_EXP_AB_RAIN_OF_FIRE_EXP;
         }
         return WAR_EXP_AB_NONE;

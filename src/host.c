@@ -13,6 +13,7 @@
 #include "war_audio.h"
 #include "war_coop.h"
 #include "war_dialog.h"
+#include "war_experience.h"
 #include "war_font.h"
 #include "war_gameplay.h"
 #include "war_graphics.h"
@@ -4218,12 +4219,16 @@ static void build_custom_army_dialog(void)
         "Peons", "Grunts", "Spearmen", "Raiders",
         "Catapults", "Necrolytes", "Warlocks"
     };
+    int is_new_exp = (option_gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE);
+    int is_orc = (custom_sub_for_lan ? lan_config.race[0]
+                                     : custom_config.player_race) != 0;
+    int tx_x = is_new_exp ? 128 : 122;
+    int dec_x = is_new_exp ? 131 : 126;
+    int val_x = is_new_exp ? 154 : 150;
+    int inc_x = is_new_exp ? 162 : 159;
     unsigned char *data = (unsigned char *)malloc(1536);
     size_t used = 0;
-    const char *const *labels =
-        (custom_sub_for_lan ? lan_config.race[0] : custom_config.player_race)
-            ? orc_labels
-            : human_labels;
+    const char *const *labels = is_orc ? orc_labels : human_labels;
     char text[32];
     int row;
 
@@ -4241,17 +4246,30 @@ static void build_custom_army_dialog(void)
     for (row = 0; row < 7; row++) {
         int y = 7 + row * 17;
         uint8_t val = custom_temp_army[row];
-        char akey[32];
+        char akey[40];
+        const char *row_label;
 
-        snprintf(akey, sizeof(akey), "ui.custom.army_%s_%d",
-                 (custom_sub_for_lan ? lan_config.race[0]
-                                     : custom_config.player_race)
-                     ? "orc"
-                     : "human",
-                 row);
-        option_add_text_type(&custom_army_dialog, data, &used, 122, y + 4,
-                             war_loc_get(akey, labels[row]), 2);
-        custom_add_art_button(&custom_army_dialog, data, &used, 126, y,
+        if (is_new_exp && row != 0 && row != 4) {
+            static const uint8_t hum_types[7] = {
+                0x02, 0x00, 0x08, 0x06, 0x04, 0x0c, 0x0a
+            };
+            static const uint8_t orc_types[7] = {
+                0x03, 0x01, 0x09, 0x07, 0x05, 0x0d, 0x0b
+            };
+            static char nexp_army_buf[48];
+            uint8_t utype = is_orc ? orc_types[row] : hum_types[row];
+
+            war_exp_format_unit_name(utype, 0, 0, nexp_army_buf,
+                                     sizeof(nexp_army_buf));
+            row_label = nexp_army_buf[0] ? nexp_army_buf : labels[row];
+        } else {
+            snprintf(akey, sizeof(akey), "ui.custom.army_%s_%d",
+                     is_orc ? "orc" : "human", row);
+            row_label = war_loc_get(akey, labels[row]);
+        }
+        option_add_text_type(&custom_army_dialog, data, &used, tx_x, y + 4,
+                             row_label, 2);
+        custom_add_art_button(&custom_army_dialog, data, &used, dec_x, y,
                               (uint16_t)(CUSTOM_ARMY_DEC_BASE + row), 0, "",
                               15, 0xf6u, 0xf7u);
         if (val == 0) {
@@ -4260,8 +4278,8 @@ static void build_custom_army_dialog(void)
         } else {
             snprintf(text, sizeof(text), "%u", (unsigned)(val - 1u));
         }
-        option_add_text(&custom_army_dialog, data, &used, 150, y + 4, text);
-        custom_add_art_button(&custom_army_dialog, data, &used, 159, y,
+        option_add_text(&custom_army_dialog, data, &used, val_x, y + 4, text);
+        custom_add_art_button(&custom_army_dialog, data, &used, inc_x, y,
                               (uint16_t)(CUSTOM_ARMY_INC_BASE + row), 0, "",
                               15, 0xf8u, 0xf9u);
     }

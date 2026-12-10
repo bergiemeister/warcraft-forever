@@ -15,14 +15,14 @@
  * ========================================================================= */
 #define WAR_EXP_TICKS_PER_SEC 33
 
-/* Experience ranks & thresholds */
+/* Experience ranks & thresholds (halved in v0.6 prep: 50 / 500) */
 #define WAR_EXP_RANK_LOW 0
 #define WAR_EXP_RANK_NORMAL 1
 #define WAR_EXP_RANK_EXPERT 2
 #define WAR_EXP_RANK_COUNT 3
 
-#define WAR_EXP_XP_RANK2 100
-#define WAR_EXP_XP_RANK3 1000
+#define WAR_EXP_XP_RANK2 50
+#define WAR_EXP_XP_RANK3 500
 
 /* Kill-XP tiers (3 tiers; units gain XP exclusively by killing enemy units) */
 #define WAR_EXP_KILL_LOW 10       /* Tier 1: Workers, Skeletons, Summons/Critters */
@@ -75,7 +75,8 @@ typedef enum {
     WAR_EXP_CLASS_PALADIN,
     WAR_EXP_CLASS_PRIEST,
     WAR_EXP_CLASS_MAGE,
-    WAR_EXP_CLASS_WARLOCK
+    WAR_EXP_CLASS_WARLOCK,
+    WAR_EXP_CLASS_WARLOCK_DEMO
 } WarExpClass;
 
 typedef enum {
@@ -185,6 +186,7 @@ typedef struct {
 int war_exp_is_eligible_type(uint8_t unit_type);
 WarExpClass war_exp_class_for_type(uint8_t unit_type);
 const char *war_exp_class_name(WarExpClass cls);
+int war_exp_class_spec_count(WarExpClass cls);
 int war_exp_class_has_spec_choice(WarExpClass cls);
 const char *war_exp_spec_name(WarExpClass cls, uint8_t spec);
 uint8_t war_exp_spec_icon(WarExpClass cls, uint8_t spec, int orc);

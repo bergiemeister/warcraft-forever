@@ -849,24 +849,34 @@ const char *war_command_button_help_text_ex(const WarCommandButton *button,
         button->kind == WAR_COMMAND_TRAIN) {
         switch (button->arg) {
         case 0:
-            return "train warrior [@1F@2]";
+            return war_loc_get("cmd.help.nexp.train.warrior_f",
+                               "train Warrior [@1F@2]");
         case 1:
-            return "train warrior [@1U@2]";
+            return war_loc_get("cmd.help.nexp.train.warrior_u",
+                               "train Warrior [@1U@2]");
         case 6:
-            return "train paladin [@1K@2]";
+            return war_loc_get("cmd.help.nexp.train.paladin_k",
+                               "train Paladin [@1K@2]");
         case 7:
-            return "train paladin [@1R@2]";
+            return war_loc_get("cmd.help.nexp.train.paladin_r",
+                               "train Paladin [@1R@2]");
         case 8:
-            return "train hunter(marksman) [@1A@2]";
+            return war_loc_get("cmd.help.nexp.train.hunter_mm",
+                               "train Hunter(Marksmanship) [@1A@2]");
         case 9:
-            return "train hunter(survival) [@1S@2]";
+            return war_loc_get("cmd.help.nexp.train.hunter_sv",
+                               "train Hunter(Survival) [@1S@2]");
         case 0x0a:
-            return "@1t@2rain mage";
+            return war_loc_get("cmd.help.nexp.train.mage", "@1t@2rain Mage");
         case 0x0b:
-            return "@1t@2rain warlock";
+            return war_loc_get("cmd.help.nexp.train.warlock",
+                               "@1t@2rain Warlock");
         case 0x0c:
+            return war_loc_get("cmd.help.nexp.train.priest",
+                               "@1t@2rain Priest");
         case 0x0d:
-            return "@1t@2rain priest";
+            return war_loc_get("cmd.help.nexp.train.warlock_demo",
+                               "@1t@2rain Warlock(Demonology)");
         default:
             break;
         }
@@ -1140,7 +1150,8 @@ int war_command_button_available(const WarSim *sim, const WarSimUnit *unit,
             return war_sim_is_new_experience(sim) &&
                    war_exp_class_has_spec_choice(cls) &&
                    !unit->exp_is_skeleton && unit->type != 0x1a &&
-                   unit->exp_spec == 0 && button->arg >= 1 && button->arg <= 3;
+                   unit->exp_spec == 0 && button->arg >= 1 &&
+                   (int)button->arg <= war_exp_class_spec_count(cls);
         }
         if (button->kind == WAR_COMMAND_EXP_RESET) {
             WarExpClass cls = war_exp_class_for_type(unit->type);

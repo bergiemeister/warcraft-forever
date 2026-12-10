@@ -4,7 +4,7 @@
     "language": "de",
     "language_name": "Deutsch (Test)",
     "notes": "Vollstaendige deutsche Test-Lokalisierung fuer Warcraft - Forever (ASCII-kompatibel fuer die Original-Bitmap-Fonts 0xd7/0xd8). Leere Felder fallen automatisch auf 'en' zurueck.",
-    "entry_count": 661
+    "entry_count": 717
   },
   "entries": {
     "cmd.short.move": {
@@ -6738,7 +6738,9 @@
       "translation": "arkanes @1m@2ana erforschen (+25% mana)",
       "max_chars": 42,
       "hotkey": "M",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Tower row 3 upgrade (Human)"
     },
     "cmd.help.nexp.intellect_orc": {
@@ -6747,7 +6749,9 @@
       "translation": "teufels-@1m@2acht erforschen (+25% mana)",
       "max_chars": 42,
       "hotkey": "M",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Tower row 3 upgrade (Orc)"
     },
     "cmd.help.nexp.spellpwr_hum": {
@@ -6756,7 +6760,9 @@
       "translation": "zauberk@1r@2aft erforschen (+25% kraft)",
       "max_chars": 42,
       "hotkey": "R",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Tower row 4 upgrade (Human)"
     },
     "cmd.help.nexp.spellpwr_orc": {
@@ -6765,7 +6771,9 @@
       "translation": "teufels@1p@2uls erforschen (+25% kraft)",
       "max_chars": 42,
       "hotkey": "P",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Tower row 4 upgrade (Orc)"
     },
     "cmd.help.nexp.haste_hum": {
@@ -6774,7 +6782,9 @@
       "translation": "@1a@2rkane eile erforschen (-20% cd)",
       "max_chars": 42,
       "hotkey": "A",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Tower row 5 upgrade (Human)"
     },
     "cmd.help.nexp.haste_orc": {
@@ -6783,7 +6793,9 @@
       "translation": "daemonen-h@1a@2st erforschen (-20% cd)",
       "max_chars": 42,
       "hotkey": "A",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Tower row 5 upgrade (Orc)"
     },
     "cmd.help.nexp.meditation_hum": {
@@ -6792,7 +6804,9 @@
       "translation": "@1h@2eiliger geist (+regen/wut)",
       "max_chars": 42,
       "hotkey": "H",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Church row 6 upgrade (Human)"
     },
     "cmd.help.nexp.meditation_orc": {
@@ -6801,7 +6815,9 @@
       "translation": "dunkle@1r@2 geist (+regen/wut)",
       "max_chars": 42,
       "hotkey": "R",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Temple row 6 upgrade (Orc)"
     },
     "cmd.help.nexp.wisdom_hum": {
@@ -6810,7 +6826,9 @@
       "translation": "@1f@2okus-weisheit (+35% xp)",
       "max_chars": 42,
       "hotkey": "F",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Church row 7 upgrade (Human)"
     },
     "cmd.help.nexp.wisdom_orc": {
@@ -6819,7 +6837,9 @@
       "translation": "blutweisheit (@1d@2 +35% xp)",
       "max_chars": 42,
       "hotkey": "D",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Temple row 7 upgrade (Orc)"
     },
     "cmd.help.nexp.kings_hum": {
@@ -6828,7 +6848,9 @@
       "translation": "koen@1i@2gssegen (+15% tp)",
       "max_chars": 42,
       "hotkey": "I",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Church row 8 upgrade (Human)"
     },
     "cmd.help.nexp.kings_orc": {
@@ -6837,8 +6859,318 @@
       "translation": "kriegsherr-r@1u@2f (+15% tp)",
       "max_chars": 42,
       "hotkey": "U",
-      "placeholders": ["@1..@2"],
+      "placeholders": [
+        "@1..@2"
+      ],
       "notes": "New Experience Temple row 8 upgrade (Orc)"
+    },
+    "exp.class.warrior": {
+      "category": "exp_class",
+      "en": "Warrior",
+      "translation": "Krieger",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Warrior class name"
+    },
+    "exp.class.hunter": {
+      "category": "exp_class",
+      "en": "Hunter",
+      "translation": "Jaeger",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Hunter class name"
+    },
+    "exp.class.paladin": {
+      "category": "exp_class",
+      "en": "Paladin",
+      "translation": "Paladin",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Paladin class name"
+    },
+    "exp.class.priest": {
+      "category": "exp_class",
+      "en": "Priest",
+      "translation": "Priester",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Priest class name"
+    },
+    "exp.class.mage": {
+      "category": "exp_class",
+      "en": "Mage",
+      "translation": "Magier",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Mage class name"
+    },
+    "exp.class.warlock": {
+      "category": "exp_class",
+      "en": "Warlock",
+      "translation": "Hexenmeister",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Warlock class name"
+    },
+    "exp.spec.unspecced": {
+      "category": "exp_spec",
+      "en": "Unspecced",
+      "translation": "Ohne Spec",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience unspecced placeholder"
+    },
+    "exp.spec.protection": {
+      "category": "exp_spec",
+      "en": "Protection",
+      "translation": "Schutz",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Protection specialization"
+    },
+    "exp.spec.fury": {
+      "category": "exp_spec",
+      "en": "Fury",
+      "translation": "Furor",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Fury specialization"
+    },
+    "exp.spec.arms": {
+      "category": "exp_spec",
+      "en": "Arms",
+      "translation": "Waffen",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Arms specialization"
+    },
+    "exp.spec.marksmanship": {
+      "category": "exp_spec",
+      "en": "Marksmanship",
+      "translation": "Treffsicherheit",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Marksmanship specialization"
+    },
+    "exp.spec.survival": {
+      "category": "exp_spec",
+      "en": "Survival",
+      "translation": "Ueberleben",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Survival specialization"
+    },
+    "exp.spec.holy": {
+      "category": "exp_spec",
+      "en": "Holy",
+      "translation": "Heilig",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Holy specialization"
+    },
+    "exp.spec.retribution": {
+      "category": "exp_spec",
+      "en": "Retribution",
+      "translation": "Vergeltung",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Retribution specialization"
+    },
+    "exp.spec.discipline": {
+      "category": "exp_spec",
+      "en": "Discipline",
+      "translation": "Disziplin",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Discipline specialization"
+    },
+    "exp.spec.shadow": {
+      "category": "exp_spec",
+      "en": "Shadow",
+      "translation": "Schatten",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Shadow specialization"
+    },
+    "exp.spec.frost": {
+      "category": "exp_spec",
+      "en": "Frost",
+      "translation": "Frost",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Frost specialization"
+    },
+    "exp.spec.fire": {
+      "category": "exp_spec",
+      "en": "Fire",
+      "translation": "Feuer",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Fire specialization"
+    },
+    "exp.spec.arcane": {
+      "category": "exp_spec",
+      "en": "Arcane",
+      "translation": "Arkan",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Arcane specialization"
+    },
+    "exp.spec.demonology": {
+      "category": "exp_spec",
+      "en": "Demonology",
+      "translation": "Daemonologie",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Demonology specialization"
+    },
+    "exp.spec.affliction": {
+      "category": "exp_spec",
+      "en": "Affliction",
+      "translation": "Gebrechen",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Affliction specialization"
+    },
+    "exp.spec.destruction": {
+      "category": "exp_spec",
+      "en": "Destruction",
+      "translation": "Zerstoerung",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "New Experience Destruction specialization"
+    },
+    "cmd.help.nexp.train.warrior_f": {
+      "category": "command_help",
+      "en": "train Warrior [@1F@2]",
+      "translation": "Krieger ausbilden [@1F@2]",
+      "max_chars": 36,
+      "hotkey": "F",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "New Experience train Human Warrior"
+    },
+    "cmd.help.nexp.train.warrior_u": {
+      "category": "command_help",
+      "en": "train Warrior [@1U@2]",
+      "translation": "Krieger ausbilden [@1U@2]",
+      "max_chars": 36,
+      "hotkey": "U",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "New Experience train Orc Warrior"
+    },
+    "cmd.help.nexp.train.paladin_k": {
+      "category": "command_help",
+      "en": "train Paladin [@1K@2]",
+      "translation": "Paladin ausbilden [@1K@2]",
+      "max_chars": 36,
+      "hotkey": "K",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "New Experience train Human Paladin"
+    },
+    "cmd.help.nexp.train.paladin_r": {
+      "category": "command_help",
+      "en": "train Paladin [@1R@2]",
+      "translation": "Paladin ausbilden [@1R@2]",
+      "max_chars": 36,
+      "hotkey": "R",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "New Experience train Orc Paladin"
+    },
+    "cmd.help.nexp.train.hunter_mm": {
+      "category": "command_help",
+      "en": "train Hunter(Marksmanship) [@1A@2]",
+      "translation": "Jaeger(Treffsicherheit) [@1A@2]",
+      "max_chars": 44,
+      "hotkey": "A",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "New Experience train Human Hunter(Marksmanship)"
+    },
+    "cmd.help.nexp.train.hunter_sv": {
+      "category": "command_help",
+      "en": "train Hunter(Survival) [@1S@2]",
+      "translation": "Jaeger(Ueberleben) [@1S@2]",
+      "max_chars": 40,
+      "hotkey": "S",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "New Experience train Orc Hunter(Survival)"
+    },
+    "cmd.help.nexp.train.mage": {
+      "category": "command_help",
+      "en": "@1t@2rain Mage",
+      "translation": "Magier ausbilden [@1T@2]",
+      "max_chars": 32,
+      "hotkey": "T",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "New Experience train Human Mage"
+    },
+    "cmd.help.nexp.train.warlock": {
+      "category": "command_help",
+      "en": "@1t@2rain Warlock",
+      "translation": "Hexenmeister ausbilden [@1T@2]",
+      "max_chars": 36,
+      "hotkey": "T",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "New Experience train Orc Warlock"
+    },
+    "cmd.help.nexp.train.priest": {
+      "category": "command_help",
+      "en": "@1t@2rain Priest",
+      "translation": "Priester ausbilden [@1T@2]",
+      "max_chars": 32,
+      "hotkey": "T",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "New Experience train Human Priest"
+    },
+    "cmd.help.nexp.train.warlock_demo": {
+      "category": "command_help",
+      "en": "@1t@2rain Warlock(Demonology)",
+      "translation": "Hexenmeister(Daemonologie) [@1T@2]",
+      "max_chars": 44,
+      "hotkey": "T",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "New Experience train Orc Warlock(Demonology)"
     }
   }
 }
