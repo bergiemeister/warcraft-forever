@@ -1701,18 +1701,13 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             war_exp_format_unit_name(unit->type, unit->exp_spec,
                                      unit->exp_is_skeleton, name, sizeof(name));
             if (!has_unit_info || !unit_info.show_player_badge) {
+                snprintf(badge, sizeof(badge), "%s",
+                         (unit->exp_is_skeleton || unit->type == 0x1a)
+                             ? war_exp_class_name(WAR_EXP_CLASS_WARRIOR)
+                             : war_exp_class_name(cls));
                 if (unit->exp_is_skeleton || unit->type == 0x1a) {
-                    snprintf(badge, sizeof(badge), "%s",
-                             war_exp_class_name(WAR_EXP_CLASS_WARRIOR));
                     snprintf(rank_buf, sizeof(rank_buf), "RANK 1 LOW");
-                } else if (unit->exp_spec > 0) {
-                    snprintf(badge, sizeof(badge), "%s",
-                             war_exp_spec_name(cls, unit->exp_spec));
-                    snprintf(rank_buf, sizeof(rank_buf), "%s",
-                             war_exp_rank_name(unit->exp_rank));
                 } else {
-                    snprintf(badge, sizeof(badge), "%s",
-                             war_exp_class_name(cls));
                     snprintf(rank_buf, sizeof(rank_buf), "%s",
                              war_exp_rank_name(unit->exp_rank));
                 }
