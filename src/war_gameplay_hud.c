@@ -1080,6 +1080,49 @@ int war_gameplay_hud_status_text(const WarGameplay *gameplay, char *out,
             }
         }
     }
+    if ((session->mission.objectives & WAR_OBJECTIVE_ESCAPE) != 0 &&
+        session->mission.result == WAR_MISSION_NONE &&
+        session->terrain_ready) {
+        int rescued_hero = 0;
+        int hero_on_exit = 0;
+        int enemies_left = 0;
+        int i;
+
+        for (i = 0; i < session->sim.count; i++) {
+            const WarSimUnit *u = &session->sim.units[i];
+
+            if (!u->active || u->type == WAR_SIM_GOLD_MINE_TYPE ||
+                u->type == WAR_SIM_CORPSE_TYPE || u->owner >= 4) {
+                continue;
+            }
+            if (war_sim_are_allies(&session->sim, u->owner,
+                                   session->mission.local_owner)) {
+                if (u->type == 0x0fu || u->type == 0x12u) {
+                    rescued_hero = 1;
+                    if (u->tx >= 0 && u->tx < WAR_MAP_SIZE && u->ty >= 0 &&
+                        u->ty < WAR_MAP_SIZE &&
+                        (session->terrain.flags[u->ty * WAR_MAP_SIZE + u->tx] &
+                         0x0020u) != 0) {
+                        hero_on_exit = 1;
+                    }
+                }
+            } else {
+                enemies_left = 1;
+            }
+        }
+        if (rescued_hero && !hero_on_exit) {
+            if ((session->mission.objectives &
+                 (WAR_OBJECTIVE_ELIMINATION | WAR_OBJECTIVE_DESTROY_ENEMY)) !=
+                    0 &&
+                !enemies_left) {
+                snprintf(out, size, "%s",
+                         "ALL ENEMIES DEFEATED - BRING HERO TO EXIT");
+                return 1;
+            }
+            snprintf(out, size, "%s", "HERO RESCUED - BRING HERO TO EXIT");
+            return 1;
+        }
+    }
     return 0;
 }
 
@@ -2108,6 +2151,27 @@ static void draw_minimap_points(SDL_Renderer *renderer,
         return;
     }
     session = gameplay->session;
+    if ((session->mission.objectives & WAR_OBJECTIVE_ESCAPE) != 0 &&
+        session->terrain_ready) {
+        int my;
+        int mx;
+
+        for (my = 0; my < WAR_MAP_SIZE; my++) {
+            for (mx = 0; mx < WAR_MAP_SIZE; mx++) {
+                if ((session->terrain.flags[my * WAR_MAP_SIZE + mx] &
+                     0x0020u) != 0 &&
+                    war_fog_visible(&session->fog, mx, my,
+                                    session->fog_owner)) {
+                    SDL_Rect er = {(MINIMAP_ORIGIN_X + mx) * HUD_SCALE,
+                                   (MINIMAP_ORIGIN_Y + my) * HUD_SCALE,
+                                   HUD_SCALE, HUD_SCALE};
+
+                    SDL_SetRenderDrawColor(renderer, 96, 240, 128, 255);
+                    SDL_RenderFillRect(renderer, &er);
+                }
+            }
+        }
+    }
     for (i = 0; i < session->sim.count; i++) {
         const WarSimUnit *unit = &session->sim.units[i];
         int size;

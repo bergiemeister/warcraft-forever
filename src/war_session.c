@@ -583,7 +583,7 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
     }
     if (size >= 0x98) {
         war_mission_init(&session->mission, session_rd16(data + 0x8e),
-                         session_rd16(data + 0x96), session_rd16(data + 0x40));
+                         session_rd16(data + 0x92), session_rd16(data + 0x40));
     } else {
         war_mission_init(&session->mission, 0, 0, 0);
     }
@@ -1012,7 +1012,7 @@ int war_session_init_lan(WarSession *session, const unsigned char *war,
 
     if (size >= 0x98) {
         war_mission_init(&session->mission, session_rd16(data + 0x8e),
-                         session_rd16(data + 0x96), session_rd16(data + 0x40));
+                         session_rd16(data + 0x92), session_rd16(data + 0x40));
     } else {
         war_mission_init(&session->mission, 0, 0, 0);
     }

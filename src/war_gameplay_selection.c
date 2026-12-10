@@ -658,6 +658,31 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
         forced_order = WAR_ORDER_REPAIR;
     } else {
         target = -1;
+        if (forced_order == 0 && !all_selected_buildings(session) &&
+            session->terrain_ready) {
+            int wx;
+            int wy;
+            int tx;
+            int ty;
+
+            war_session_screen_to_world_px(session, x, y, &wx, &wy);
+            tx = wx / 16;
+            ty = wy / 16;
+            if (tx >= 0 && tx < WAR_MAP_SIZE && ty >= 0 && ty < WAR_MAP_SIZE &&
+                war_fog_visible(&session->fog, tx, ty, session->fog_owner) &&
+                (session->terrain.flags[ty * WAR_MAP_SIZE + tx] & 0x000cu) ==
+                    0x000cu) {
+                uint8_t wowner =
+                    session->sim.wall_owner[ty * WAR_MAP_SIZE + tx];
+
+                if (wowner == 0 ||
+                    !war_sim_are_allies(&session->sim,
+                                        (uint8_t)((wowner - 1u) & 3u),
+                                        session->fog_owner)) {
+                    forced_order = WAR_ORDER_ATTACK;
+                }
+            }
+        }
     }
     if (target < 0 && all_selected_buildings(session)) {
         fprintf(stderr, "order ignored: selected buildings cannot move\n");
@@ -1318,8 +1343,8 @@ void war_gameplay_selection_begin_ex(WarGameplay *gameplay, int x, int y,
     gameplay->drag.x = x;
     gameplay->drag.y = y;
     index = war_gameplay_find_unit_at_point(gameplay, x, y);
+    gameplay->drag.press_unit = index;
     if (additive) {
-        gameplay->drag.press_unit = index;
         return;
     }
     if (index >= 0) {
@@ -1465,6 +1490,18 @@ void war_gameplay_selection_finish(WarGameplay *gameplay)
     if (gameplay->drag.additive) {
         apply_selection_merged(gameplay, selection, count);
     } else {
+        if (count == 0 && gameplay->drag.press_unit >= 0 &&
+            gameplay->drag.press_unit < session->sim.count) {
+            const WarSimUnit *pu =
+                &session->sim.units[gameplay->drag.press_unit];
+
+            if (unit_selectable(gameplay, pu) &&
+                (!war_gameplay_is_controllable(session, pu) ||
+                 war_sim_is_building(pu))) {
+                selection[0] = (uint16_t)gameplay->drag.press_unit;
+                count = 1;
+            }
+        }
         apply_selection(gameplay, selection, count);
     }
     gameplay->drag.additive = 0;

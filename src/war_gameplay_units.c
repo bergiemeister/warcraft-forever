@@ -296,8 +296,15 @@ int war_gameplay_unit_visible(const WarGameplay *gameplay,
         }
     }
     if (unit->type == WAR_SIM_GOLD_MINE_TYPE) {
-        return war_fog_visible(&session->fog, unit->tx, unit->ty,
-                               session->fog_owner);
+        for (dy = 0; dy < fh; dy++) {
+            for (dx = 0; dx < fw; dx++) {
+                if (war_fog_visible(&session->fog, unit->tx + dx,
+                                    unit->ty + dy, session->fog_owner)) {
+                    return 1;
+                }
+            }
+        }
+        return 0;
     }
     for (dy = 0; dy < fh; dy++) {
         for (dx = 0; dx < fw; dx++) {
@@ -856,6 +863,54 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
         view.w = war_session_world_view_w(session) * scale;
         view.h = war_session_world_view_h(session) * scale;
         SDL_RenderSetClipRect(renderer, &view);
+    }
+    if ((session->mission.objectives & WAR_OBJECTIVE_ESCAPE) != 0 &&
+        session->terrain_ready) {
+        int vpx = war_session_view_px_x(session);
+        int vpy = war_session_view_px_y(session);
+        int world_w = war_session_world_view_w(session);
+        int world_h = war_session_world_view_h(session);
+        int sx0 = vpx / 16;
+        int sy0 = vpy / 16;
+        int sx1 = (vpx + world_w - 1) / 16;
+        int sy1 = (vpy + world_h - 1) / 16;
+        int pulse = (int)((SDL_GetTicks() / 120u) % 8u);
+        Uint8 alpha = (Uint8)(95 + (pulse <= 4 ? pulse : 8 - pulse) * 28);
+        int ty;
+        int tx;
+
+        if (sx0 < 0) {
+            sx0 = 0;
+        }
+        if (sy0 < 0) {
+            sy0 = 0;
+        }
+        if (sx1 >= WAR_MAP_SIZE) {
+            sx1 = WAR_MAP_SIZE - 1;
+        }
+        if (sy1 >= WAR_MAP_SIZE) {
+            sy1 = WAR_MAP_SIZE - 1;
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (ty = sy0; ty <= sy1; ty++) {
+            for (tx = sx0; tx <= sx1; tx++) {
+                SDL_Rect er;
+
+                if ((session->terrain.flags[ty * WAR_MAP_SIZE + tx] &
+                     0x0020u) == 0 ||
+                    !war_fog_visible(&session->fog, tx, ty,
+                                     session->fog_owner)) {
+                    continue;
+                }
+                er.x = origin_x + (tx * 16 - vpx) * scale;
+                er.y = origin_y + (ty * 16 - vpy) * scale;
+                er.w = 16 * scale;
+                er.h = 16 * scale;
+                SDL_SetRenderDrawColor(renderer, 96, 232, 128, alpha);
+                SDL_RenderDrawRect(renderer, &er);
+            }
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     }
     if (getenv("WAR_NATIVE_DEBUG_GAMEPLAY") && gameplay->frame <= 1) {
         fprintf(stderr, "gameplay sprite ids:");

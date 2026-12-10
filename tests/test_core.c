@@ -971,8 +971,10 @@ int main(int argc, char **argv)
             visible_gameplay.session = &visible_session;
             visible_session.scroll_x = 8;
             visible_session.scroll_y = 8;
+            for (int fk = 0; fk < WAR_FOG_MAP_SIZE; fk++) {
+                visible_session.fog.map[fk] = 0x000au;
+            }
             visible_session.fog.map[10 * WAR_MAP_SIZE + 10] = 0;
-            visible_session.fog.map[10 * WAR_MAP_SIZE + 12] = 0x000au;
             visible_session.sim.count = 3;
             visible_session.sim.units[0].active = 1;
             visible_session.sim.units[0].owner = 4;
@@ -12644,6 +12646,312 @@ int main(int argc, char **argv)
                     }
                     war_session_shutdown(&l1);
                     war_session_shutdown(&l2);
+                }
+
+                /* 10p. Dungeon doors (0x86): RMB attacks door & Charge cannot dash through closed door */
+                {
+                    static WarSession ds;
+                    static WarGameplay dg;
+                    int dx = 28;
+                    int dy = 49;
+                    int wx;
+                    int wy;
+                    int sx;
+                    int sy;
+                    uint16_t gsel[1] = {0};
+
+                    if (!check(war_session_init(&ds, war, war_size, 0x86u, 0, 0),
+                               "init 0x86 for dungeon door & Charge path test")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_gameplay_enter(&dg, &ds, 1);
+                    war_gameplay_set_gameplay_mode(&dg, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    war_session_center_on_tile(&ds, dx, dy);
+                    war_fog_reveal_unit(&ds.fog, 0, dx, dy, 0);
+                    war_fog_rebuild(&ds.fog, &ds.sim, 0, 0);
+                    /* Find an owner=0 Grunt (0x01) and move to (28,50) south of closed doors at (28,48)-(28,49) */
+                    {
+                        int gidx = -1;
+                        int eidx = -1;
+
+                        for (int k = 0; k < ds.sim.count; k++) {
+                            if (ds.sim.units[k].active && ds.sim.units[k].owner == 0 &&
+                                ds.sim.units[k].type == 0x01 && gidx < 0) {
+                                gidx = k;
+                            }
+                            if (ds.sim.units[k].active && ds.sim.units[k].owner == 1 &&
+                                !war_sim_is_building(&ds.sim.units[k]) && eidx < 0) {
+                                eidx = k;
+                            }
+                        }
+                        if (!check(gidx >= 0 && eidx >= 0,
+                                   "0x86 has player grunt and enemy unit")) {
+                            war_gameplay_leave(&dg);
+                            war_session_shutdown(&ds);
+                            free(war);
+                            return 1;
+                        }
+                        ds.sim.units[gidx].tx = 27;
+                        ds.sim.units[gidx].ty = 48;
+                        ds.sim.units[gidx].px = 27 * 16;
+                        ds.sim.units[gidx].py = 48 * 16;
+                        ds.sim.units[eidx].tx = 30;
+                        ds.sim.units[eidx].ty = 48;
+                        ds.sim.units[eidx].px = 30 * 16;
+                        ds.sim.units[eidx].py = 48 * 16;
+                        ds.sim.units[eidx].hp = 100;
+                        gsel[0] = (uint16_t)gidx;
+                        war_sim_select(&ds.sim, gsel, 1);
+                        wx = dx * 16 + 8 - war_session_view_px_x(&ds);
+                        wy = dy * 16 + 8 - war_session_view_px_y(&ds);
+                        sx = 144 + wx * 2;
+                        sy = 24 + wy * 2;
+                        war_controls_handle_click(&dg.controls, &dg, sx, sy, 1, 0, 0);
+                        war_packet_tick(&ds.packets, &ds.sim, 0);
+                        if (!check(ds.sim.units[gidx].order == WAR_ORDER_ATTACK &&
+                                       ds.sim.units[gidx].dest_x == dx &&
+                                       ds.sim.units[gidx].dest_y == dy,
+                                   "RMB on visible dungeon door issues WAR_ORDER_ATTACK")) {
+                            war_gameplay_leave(&dg);
+                            war_session_shutdown(&ds);
+                            free(war);
+                            return 1;
+                        }
+                        /* Reset to idle & test Charge across closed door (28,48)-(28,49) */
+                        ds.sim.units[gidx].order = WAR_ORDER_IDLE;
+                        ds.sim.units[gidx].exp_cd[0] = 0;
+                        if (!check(!war_sim_unit_exp_cast(&ds.sim, &ds.sim.units[gidx],
+                                                          0, 30, 48,
+                                                          (uint16_t)(eidx + 1)) &&
+                                       ds.sim.units[gidx].tx == 27,
+                                   "new experience: Warrior Charge blocked by closed door")) {
+                            war_gameplay_leave(&dg);
+                            war_session_shutdown(&ds);
+                            free(war);
+                            return 1;
+                        }
+                        /* Destroy doors at (28,48) and (28,49), then Charge succeeds */
+                        for (int pass = 0; pass < 8; pass++) {
+                            war_terrain_damage_wall(&ds.terrain, 28, 48, 20);
+                            war_terrain_damage_wall(&ds.terrain, 28, 49, 20);
+                        }
+                        if (!check((ds.terrain.flags[48 * WAR_MAP_SIZE + 28] & 0x000cu) != 0x000cu &&
+                                       (ds.terrain.flags[49 * WAR_MAP_SIZE + 28] & 0x000cu) != 0x000cu &&
+                                       war_sim_unit_exp_cast(&ds.sim, &ds.sim.units[gidx],
+                                                             0, 30, 48,
+                                                             (uint16_t)(eidx + 1)) &&
+                                       ds.sim.units[gidx].tx == 29,
+                                   "new experience: Warrior Charge succeeds once door is destroyed")) {
+                            war_gameplay_leave(&dg);
+                            war_session_shutdown(&ds);
+                            free(war);
+                            return 1;
+                        }
+                    }
+                    war_gameplay_leave(&dg);
+                    war_session_shutdown(&ds);
+                }
+
+                /* 10q. Gold Mine & Enemy Building clickable in NEW Gameplay (with drag jitter) & Co-op */
+                {
+                    static WarSession ms;
+                    static WarGameplay mg;
+                    SDL_Rect mb;
+                    SDL_Rect eb;
+                    int mine_idx = -1;
+                    int eb_idx = -1;
+
+                    if (!check(war_session_init_coop(&ms, war, war_size, 0x84u,
+                                                     0, 1u, WAR_AI_EASY, 0),
+                               "init co-op 0x84 for mine & enemy building click test")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_gameplay_enter(&mg, &ms, 1);
+                    war_gameplay_set_gameplay_mode(&mg, WAR_GAMEPLAY_NEW);
+                    for (int k = 0; k < ms.sim.count; k++) {
+                        if (ms.sim.units[k].active &&
+                            ms.sim.units[k].type == WAR_SIM_GOLD_MINE_TYPE &&
+                            mine_idx < 0) {
+                            mine_idx = k;
+                        }
+                        if (ms.sim.units[k].active &&
+                            ms.sim.units[k].owner == 1 &&
+                            war_sim_is_building(&ms.sim.units[k]) &&
+                            eb_idx < 0) {
+                            eb_idx = k;
+                        }
+                    }
+                    if (!check(mine_idx >= 0 && eb_idx >= 0,
+                               "0x84 has gold mine and enemy building")) {
+                        war_gameplay_leave(&mg);
+                        war_session_shutdown(&ms);
+                        free(war);
+                        return 1;
+                    }
+                    /* Reveal ONLY the bottom-center tile of the 3x3 gold mine */
+                    war_fog_reveal_unit(&ms.fog, 0,
+                                        ms.sim.units[mine_idx].tx + 1,
+                                        ms.sim.units[mine_idx].ty + 2, 0);
+                    war_session_center_on_tile(&ms,
+                                               ms.sim.units[mine_idx].tx + 1,
+                                               ms.sim.units[mine_idx].ty + 1);
+                    war_gameplay_unit_screen_bounds(&mg, &ms.sim.units[mine_idx], &mb);
+                    war_controls_handle_click(&mg.controls, &mg,
+                                              mb.x + mb.w / 2, mb.y + mb.h / 2,
+                                              0, 0, 0);
+                    war_gameplay_selection_move(&mg, mb.x + mb.w / 2 + 12,
+                                                mb.y + mb.h / 2 + 12);
+                    war_gameplay_selection_finish(&mg);
+                    if (!check(ms.sim.selected_count == 1 &&
+                                   ms.sim.selected[0] == (uint16_t)mine_idx &&
+                                   ms.sim.coop_selected_count[0] == 0,
+                               "NEW gameplay & co-op: gold mine visible from bottom entrance & clickable even with slight drag")) {
+                        war_gameplay_leave(&mg);
+                        war_session_shutdown(&ms);
+                        free(war);
+                        return 1;
+                    }
+                    /* Put a friendly unit in sight of enemy building & rebuild fog */
+                    {
+                        int fi = -1;
+
+                        for (int k = 0; k < ms.sim.count; k++) {
+                            if (ms.sim.units[k].active &&
+                                ms.sim.units[k].owner == 0 &&
+                                !war_sim_is_building(&ms.sim.units[k])) {
+                                fi = k;
+                                break;
+                            }
+                        }
+                        if (fi >= 0) {
+                            ms.sim.units[fi].tx = ms.sim.units[eb_idx].tx;
+                            ms.sim.units[fi].ty = ms.sim.units[eb_idx].ty + 4;
+                        }
+                    }
+                    war_fog_rebuild(&ms.fog, &ms.sim, 0, 0);
+                    war_session_center_on_tile(&ms, ms.sim.units[eb_idx].tx,
+                                               ms.sim.units[eb_idx].ty);
+                    war_gameplay_unit_screen_bounds(&mg, &ms.sim.units[eb_idx], &eb);
+                    war_controls_handle_click(&mg.controls, &mg,
+                                              eb.x + eb.w / 2, eb.y + eb.h / 2,
+                                              0, 0, 0);
+                    war_gameplay_selection_move(&mg, eb.x + eb.w / 2 + 12,
+                                                eb.y + eb.h / 2 + 12);
+                    war_gameplay_selection_finish(&mg);
+                    if (!check(ms.sim.selected_count == 1 &&
+                                   ms.sim.selected[0] == (uint16_t)eb_idx &&
+                                   ms.sim.coop_selected_count[0] == 0,
+                               "NEW gameplay & co-op: enemy building clickable even with slight drag")) {
+                        war_gameplay_leave(&mg);
+                        war_session_shutdown(&ms);
+                        free(war);
+                        return 1;
+                    }
+                    war_gameplay_leave(&mg);
+                    war_session_shutdown(&ms);
+                }
+
+                /* 10r. AI opening wave sends small probe (<=3) and keeps defenders */
+                {
+                    static WarSession ws;
+                    int attackers = 0;
+                    int defenders = 0;
+
+                    if (!check(war_session_init(&ws, war, war_size, 0x84u, 0, 0),
+                               "init 0x84 for AI wave sizing test")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_set_difficulty(&ws.sim, WAR_AI_HARD);
+                    for (int t = 0; t < 965; t++) {
+                        war_sim_tick(&ws.sim);
+                    }
+                    for (int k = 0; k < ws.sim.count; k++) {
+                        const WarSimUnit *u = &ws.sim.units[k];
+
+                        if (!u->active || u->owner != 1 || war_sim_is_building(u) ||
+                            u->type == 2 || u->type == 3) {
+                            continue;
+                        }
+                        if ((u->ai_flags & 1u) != 0) {
+                            attackers++;
+                        } else if (u->order == WAR_ORDER_IDLE) {
+                            defenders++;
+                        }
+                    }
+                    if (!check(attackers >= 1 && attackers <= 3 && defenders >= 3,
+                               "AI opening wave sends small probe (1..3) and retains >=3 base defenders")) {
+                        war_session_shutdown(&ws);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&ws);
+                }
+
+                /* 10s. Orc Mission 7 (0x84) & Abbey Mission 8 (0x86) Rescue + Victory */
+                {
+                    static WarSession o7;
+                    static WarSession o8;
+                    int garona_idx = -1;
+                    int grunt_idx = -1;
+
+                    if (!check(war_session_init(&o7, war, war_size, 0x84u, 0, 0) &&
+                                   war_session_init(&o8, war, war_size, 0x86u, 0, 0),
+                               "init Orc 0x84 and 0x86 for victory tests")) {
+                        free(war);
+                        return 1;
+                    }
+                    for (int k = 0; k < o7.sim.count; k++) {
+                        if (o7.sim.units[k].active && o7.sim.units[k].owner == 1) {
+                            o7.sim.units[k].active = 0;
+                        }
+                    }
+                    if (!check(war_mission_check(&o7.mission, &o7.sim) == WAR_MISSION_VICTORY,
+                               "Orc 0x84 triggers victory when all enemies eliminated")) {
+                        war_session_shutdown(&o7);
+                        war_session_shutdown(&o8);
+                        free(war);
+                        return 1;
+                    }
+                    for (int k = 0; k < o8.sim.count; k++) {
+                        if (o8.sim.units[k].active && o8.sim.units[k].owner == 1) {
+                            o8.sim.units[k].active = 0;
+                        } else if (o8.sim.units[k].active && o8.sim.units[k].type == 0x12) {
+                            garona_idx = k;
+                        } else if (o8.sim.units[k].active && o8.sim.units[k].owner == 0 &&
+                                   !war_sim_is_building(&o8.sim.units[k]) &&
+                                   grunt_idx < 0) {
+                            grunt_idx = k;
+                        }
+                    }
+                    if (!check(o8.mission.objective_count == 1 &&
+                                   garona_idx >= 0 && grunt_idx >= 0,
+                               "Orc 0x86 parses objective_count=1 and locates Garona")) {
+                        war_session_shutdown(&o7);
+                        war_session_shutdown(&o8);
+                        free(war);
+                        return 1;
+                    }
+                    /* Walk player unit next to Garona to rescue her */
+                    o8.sim.units[grunt_idx].tx = o8.sim.units[garona_idx].tx;
+                    o8.sim.units[grunt_idx].ty = o8.sim.units[garona_idx].ty + 1;
+                    war_sim_tick(&o8.sim);
+                    /* Move rescued Garona onto exit zone (33, 58) */
+                    o8.sim.units[garona_idx].tx = 33;
+                    o8.sim.units[garona_idx].ty = 58;
+                    if (!check(o8.sim.units[garona_idx].owner == 0 &&
+                                   war_mission_check(&o8.mission, &o8.sim) ==
+                                       WAR_MISSION_VICTORY,
+                               "Orc 0x86 rescues Garona and triggers victory at exit zone")) {
+                        war_session_shutdown(&o7);
+                        war_session_shutdown(&o8);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&o7);
+                    war_session_shutdown(&o8);
                 }
             }
         }

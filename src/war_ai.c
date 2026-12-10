@@ -2059,13 +2059,30 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
 static void ai_launch_wave_owner(WarSim *sim, uint8_t ai_owner)
 {
     uint8_t odiff = war_sim_ai_difficulty(sim, ai_owner);
+    uint32_t interval = difficulty_wave_interval(odiff);
     int sent = 0;
     int max_wave = difficulty_wave_size(odiff);
-    int keep_defenders = odiff == WAR_AI_EASY ? 2 : 1;
+    int keep_defenders = 2;
     int total_idle = 0;
     int16_t ax = -1;
     int16_t ay = -1;
     int i;
+
+    if (sim->tick < interval * 2u) {
+        /* Opening wave: send small probe instead of burning starting troops */
+        max_wave = odiff == WAR_AI_HARD ? 3 : 2;
+        keep_defenders = 1;
+    } else if (sim->tick < interval * 4u) {
+        /* Mid waves: ramp up gradually while keeping base defense */
+        if (odiff == WAR_AI_HARD) {
+            max_wave = 5;
+        } else if (odiff == WAR_AI_MEDIUM || odiff == WAR_AI_CLASSIC) {
+            max_wave = 3;
+        }
+        keep_defenders = 1;
+    } else {
+        keep_defenders = (odiff == WAR_AI_EASY) ? 2 : 1;
+    }
 
     ai_choose_attack_point_for(sim, ai_owner, &ax, &ay);
     if (ax < 0) {
@@ -2080,6 +2097,11 @@ static void ai_launch_wave_owner(WarSim *sim, uint8_t ai_owner)
             u->order == WAR_ORDER_IDLE) {
             total_idle++;
         }
+    }
+    if (sim->tick < interval * 2u) {
+        keep_defenders = (total_idle >= 6) ? (odiff == WAR_AI_HARD ? 3 : 2) : 1;
+    } else if (sim->tick < interval * 4u) {
+        keep_defenders = (total_idle >= 5) ? 2 : 1;
     }
     for (i = 0; i < sim->count && sent < max_wave; i++) {
         WarSimUnit *u = &sim->units[i];

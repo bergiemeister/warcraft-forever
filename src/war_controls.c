@@ -1340,6 +1340,24 @@ void war_controls_update(WarControls *controls, WarGameplay *gameplay,
         }
     } else if (target >= 0) {
         controls->cursor_shape = WAR_CONTROL_CURSOR_ENEMY_TARGET;
+    } else if (controls->target_kind == WAR_COMMAND_ATTACK &&
+               view_tile(gameplay, logical_x, logical_y, &tile_x, &tile_y) &&
+               gameplay->session && gameplay->session->terrain_ready &&
+               war_fog_visible(&gameplay->session->fog, tile_x, tile_y,
+                               gameplay->session->fog_owner) &&
+               (gameplay->session->terrain.flags[tile_y * WAR_MAP_SIZE +
+                                                 tile_x] &
+                0x000cu) == 0x000cu) {
+        uint8_t wowner =
+            gameplay->session->sim.wall_owner[tile_y * WAR_MAP_SIZE + tile_x];
+
+        controls->cursor_shape =
+            (wowner == 0 ||
+             !war_sim_are_allies(&gameplay->session->sim,
+                                 (uint8_t)((wowner - 1u) & 3u),
+                                 gameplay->session->fog_owner))
+                ? WAR_CONTROL_CURSOR_ENEMY_TARGET
+                : WAR_CONTROL_CURSOR_TARGET;
     } else if ((controls->target_kind == WAR_COMMAND_REPAIR ||
                 controls->target_kind == WAR_COMMAND_HARVEST ||
                 controls->target_kind == WAR_COMMAND_RETURN) &&

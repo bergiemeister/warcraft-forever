@@ -1656,8 +1656,12 @@ static void prune_coop_selections(WarSim *sim)
             uint16_t idx = sim->selected[i];
 
             if (idx < (uint16_t)sim->count &&
-                war_sim_coop_seat_can_control(sim, sim->local_seat,
-                                              &sim->units[idx])) {
+                (war_sim_coop_seat_can_control(sim, sim->local_seat,
+                                               &sim->units[idx]) ||
+                 (sim->coop_selected_count[sim->local_seat] == 0 &&
+                  sim->selected_count == 1 && sim->units[idx].active &&
+                  sim->units[idx].type != WAR_SIM_CORPSE_TYPE &&
+                  sim->units[idx].owner != 0))) {
                 sim->selected[out_n++] = idx;
             } else if (idx < (uint16_t)sim->count) {
                 sim->units[idx].selected = 0;
@@ -1717,8 +1721,17 @@ void war_sim_select_for(WarSim *sim, uint8_t seat, const uint16_t *indices,
         }
     }
     if (seat == sim->local_seat) {
-        select_units(sim, sim->coop_selected[seat],
-                     sim->coop_selected_count[seat]);
+        if (sim->coop_selected_count[seat] > 0) {
+            select_units(sim, sim->coop_selected[seat],
+                         sim->coop_selected_count[seat]);
+        } else if (sim->coop_mode && indices && count == 1 &&
+                   indices[0] < (uint16_t)sim->count &&
+                   sim->units[indices[0]].active &&
+                   sim->units[indices[0]].type != WAR_SIM_CORPSE_TYPE) {
+            select_units(sim, indices, 1);
+        } else {
+            select_units(sim, NULL, 0);
+        }
     }
 }
 
@@ -4312,6 +4325,128 @@ static int find_spear_ranged_tile(
     return 1;
 }
 
+static int exp_tile_blocked_for_charge(const WarSim *sim, int x, int y)
+{
+    int i;
+
+    if (!sim || x < 0 || y < 0 || x >= WAR_GRID_SIDE || y >= WAR_GRID_SIDE) {
+        return 1;
+    }
+    if (sim->terrain_flags &&
+        (sim->terrain_flags[y * WAR_MAP_SIZE + x] & 0x03ccu) != 0) {
+        return 1;
+    }
+    for (i = 0; i < sim->count; i++) {
+        const WarSimUnit *b = &sim->units[i];
+        int w;
+        int h;
+
+        if (!b->active || !war_sim_is_building(b)) {
+            continue;
+        }
+        war_sim_unit_footprint(b->type, &w, &h);
+        if (x >= b->tx && x < b->tx + w && y >= b->ty && y < b->ty + h) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int exp_charge_path_clear(const WarSim *sim, int x0, int y0, int x1,
+                                 int y1)
+{
+    int dx = x1 > x0 ? (x1 - x0) : (x0 - x1);
+    int dy = y1 > y0 ? (y1 - y0) : (y0 - y1);
+    int sx = x0 < x1 ? 1 : -1;
+    int sy = y0 < y1 ? 1 : -1;
+    int err = dx - dy;
+    int cx = x0;
+    int cy = y0;
+
+    while (cx != x1 || cy != y1) {
+        int e2 = 2 * err;
+        int nx = cx;
+        int ny = cy;
+        int step_x = 0;
+        int step_y = 0;
+
+        if (e2 > -dy) {
+            err -= dy;
+            nx += sx;
+            step_x = 1;
+        }
+        if (e2 < dx) {
+            err += dx;
+            ny += sy;
+            step_y = 1;
+        }
+        if (step_x && step_y) {
+            if (exp_tile_blocked_for_charge(sim, cx + sx, cy) ||
+                exp_tile_blocked_for_charge(sim, cx, cy + sy)) {
+                return 0;
+            }
+        }
+        if (exp_tile_blocked_for_charge(sim, nx, ny)) {
+            return 0;
+        }
+        cx = nx;
+        cy = ny;
+    }
+    return 1;
+}
+
+static int exp_charge_resolve_dest(const WarSim *sim, const WarSimUnit *caster,
+                                   const WarSimUnit *target, int *out_nx,
+                                   int *out_ny)
+{
+    int dist;
+    int dx;
+    int dy;
+    int nx;
+    int ny;
+
+    if (!sim || !caster || !target) {
+        return 0;
+    }
+    dist = tile_distance_chebyshev(caster->tx, caster->ty, target->tx,
+                                   target->ty);
+    if (dist <= 1) {
+        if (caster->tx != target->tx && caster->ty != target->ty) {
+            if (exp_tile_blocked_for_charge(sim, caster->tx, target->ty) ||
+                exp_tile_blocked_for_charge(sim, target->tx, caster->ty)) {
+                return 0;
+            }
+        }
+        if (out_nx) {
+            *out_nx = caster->tx;
+        }
+        if (out_ny) {
+            *out_ny = caster->ty;
+        }
+        return 1;
+    }
+    dx = target->tx > caster->tx ? -1 : (target->tx < caster->tx ? 1 : 0);
+    dy = target->ty > caster->ty ? -1 : (target->ty < caster->ty ? 1 : 0);
+    nx = target->tx + dx;
+    ny = target->ty + dy;
+    if (!exp_charge_path_clear(sim, caster->tx, caster->ty, nx, ny)) {
+        return 0;
+    }
+    if (nx != target->tx && ny != target->ty) {
+        if (exp_tile_blocked_for_charge(sim, nx, target->ty) ||
+            exp_tile_blocked_for_charge(sim, target->tx, ny)) {
+            return 0;
+        }
+    }
+    if (out_nx) {
+        *out_nx = nx;
+    }
+    if (out_ny) {
+        *out_ny = ny;
+    }
+    return 1;
+}
+
 static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
                             int16_t x, int16_t y, uint16_t unit_ref)
 {
@@ -4415,6 +4550,15 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         return 1;
     }
 
+    if (ab == WAR_EXP_AB_CHARGE) {
+        int c_nx = caster->tx;
+        int c_ny = caster->ty;
+
+        if (!exp_charge_resolve_dest(sim, caster, target, &c_nx, &c_ny)) {
+            return 0;
+        }
+    }
+
     /* Deduct resource and trigger cooldown */
     caster->mana = (uint8_t)(caster->mana - cost);
     {
@@ -4440,27 +4584,21 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
     switch (ab) {
     case WAR_EXP_AB_CHARGE: {
         uint16_t nr = (uint16_t)caster->mana + WAR_EXP_RAGE_CHARGE_GAIN;
+        int c_nx = caster->tx;
+        int c_ny = caster->ty;
 
         caster->mana = (uint8_t)(nr > WAR_EXP_RAGE_MAX ? WAR_EXP_RAGE_MAX : nr);
         caster->exp_charge_ticks = 16;
         caster->exp_combat_ticks = WAR_EXP_COMBAT_TIMEOUT_TICKS;
         add_fx(sim, WAR_FX_CHARGE, cx, cy, target->px + 8, target->py + 8, 14);
-        /* Dash immediately toward target if further than melee */
+        /* Dash immediately toward target if further than melee & path is clear */
         if (tile_distance_chebyshev(caster->tx, caster->ty, target->tx,
-                                    target->ty) > 1) {
-            int dx = target->tx > caster->tx ? -1 : (target->tx < caster->tx ? 1 : 0);
-            int dy = target->ty > caster->ty ? -1 : (target->ty < caster->ty ? 1 : 0);
-            int nx = target->tx + dx;
-            int ny = target->ty + dy;
-
-            if (nx >= 0 && nx < WAR_GRID_SIDE && ny >= 0 && ny < WAR_GRID_SIDE &&
-                (!sim->terrain_flags ||
-                 (sim->terrain_flags[ny * WAR_MAP_SIZE + nx] & 0x03ccu) == 0)) {
-                caster->tx = (int16_t)nx;
-                caster->ty = (int16_t)ny;
-                caster->px = (int32_t)nx * WAR_TILE_SIZE;
-                caster->py = (int32_t)ny * WAR_TILE_SIZE;
-            }
+                                    target->ty) > 1 &&
+            exp_charge_resolve_dest(sim, caster, target, &c_nx, &c_ny)) {
+            caster->tx = (int16_t)c_nx;
+            caster->ty = (int16_t)c_ny;
+            caster->px = (int32_t)c_nx * WAR_TILE_SIZE;
+            caster->py = (int32_t)c_ny * WAR_TILE_SIZE;
         }
         face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
@@ -7071,7 +7209,9 @@ static int exp_autocast_step(WarSim *sim, WarSimUnit *unit)
                 int d_ene = tile_distance_chebyshev(unit->tx, unit->ty,
                                                     ene->tx, ene->ty);
 
-                if (ab == WAR_EXP_AB_CHARGE && d_ene < 2) {
+                if (ab == WAR_EXP_AB_CHARGE &&
+                    (d_ene < 2 ||
+                     !exp_charge_resolve_dest(sim, unit, ene, NULL, NULL))) {
                     continue;
                 }
                 if (ab == WAR_EXP_AB_SPEAR_THROW && d_ene <= 1) {
@@ -7101,7 +7241,7 @@ static int exp_autocast_step(WarSim *sim, WarSimUnit *unit)
 static void update_unit(WarSim *sim, WarSimUnit *unit,
                         const unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE])
 {
-    WarSimUnit *target;
+    WarSimUnit *target = NULL;
     int building;
 
     if (!unit->active) {
@@ -7481,6 +7621,20 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
             unit->dest_y = (int16_t)ty_goal;
         }
         if (dist <= (int)def->range) {
+            const WarSimUnit *ctgt =
+                (unit->target_ref > 0 && unit->target_ref <= WAR_SIM_MAX_UNITS)
+                    ? &sim->units[unit->target_ref - 1]
+                    : NULL;
+
+            if (ab == WAR_EXP_AB_CHARGE && ctgt &&
+                !exp_charge_resolve_dest(sim, unit, ctgt, NULL, NULL)) {
+                if (move_toward_dest(sim, unit, blocked)) {
+                    unit->exp_cast_ab = 0;
+                    unit->target_ref = 0;
+                    pop_unit_queued_order(sim, unit);
+                }
+                return;
+            }
             face_toward(unit, tx_goal - unit->tx, ty_goal - unit->ty);
             exp_cast_execute(sim, unit, slot, (int16_t)tx_goal, (int16_t)ty_goal,
                              unit->target_ref);
@@ -10082,6 +10236,17 @@ static void rescue_neutral_units(WarSim *sim)
             if (tile_distance_chebyshev(cand->tx, cand->ty, rescuer->tx,
                                         rescuer->ty) <= 2) {
                 cand->owner = rescuer->owner;
+                if (cand->type == 0x10u) {
+                    cand->type = 8u;
+                    if (cand->hp < war_sim_unit_max_hp(8u)) {
+                        cand->hp = war_sim_unit_max_hp(8u);
+                    }
+                }
+                if (war_sim_is_new_experience(sim)) {
+                    war_sim_init_exp_unit(sim, cand, 0u);
+                }
+                emit_sound(sim, WAR_SND_TRAIN_COMPLETE, cand->type, cand->owner,
+                           cand->tx, cand->ty);
                 break;
             }
         }
