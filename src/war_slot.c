@@ -329,13 +329,20 @@ int war_slot_export_blob(const char *path, const unsigned char *war,
     return 1;
 }
 
-int war_slot_probe(const char *path, char *name, size_t cap)
+int war_slot_probe_meta(const char *path, char *name, size_t cap,
+                        uint32_t *out_scenario_id, uint32_t *out_tick)
 {
     unsigned char *file;
     unsigned char *image;
     size_t img_size = WAR_SLOT_IMAGE_SIZE;
     int ok = 0;
 
+    if (out_scenario_id) {
+        *out_scenario_id = 0;
+    }
+    if (out_tick) {
+        *out_tick = 0;
+    }
     if (!path || !name || cap == 0) {
         return 0;
     }
@@ -351,9 +358,20 @@ int war_slot_probe(const char *path, char *name, size_t cap)
             rd32(file + 0x20) == slot_checksum(image, img_size)) {
             memset(name, 0, cap);
             strncpy(name, (const char *)file, cap - 1);
+            if (out_scenario_id) {
+                *out_scenario_id = rd32(image + 4);
+            }
+            if (out_tick) {
+                *out_tick = rd32(image + 8);
+            }
             ok = 1;
         }
     }
     free(file);
     return ok;
+}
+
+int war_slot_probe(const char *path, char *name, size_t cap)
+{
+    return war_slot_probe_meta(path, name, cap, NULL, NULL);
 }

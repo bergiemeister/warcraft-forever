@@ -145,8 +145,78 @@ void war_mp_render_lan_lobby(
 void war_mp_render_custom_game(
     SDL_Renderer *renderer, const WarUiRenderer *ui, const WarMpAssets *assets,
     const WarDialog *dialog, int hover, int highlight,
-    const WarMpMapPreview *prev, const WarCustomConfig *cfg,
+    const WarMpMapPreview *prev, const WarLanConfig *cfg,
     const char *player_name, const char *map_name, int army_total,
-    int zero_warn, int pop_limit, int speed, int gameplay_mode, int scale);
+    int zero_warn, int enemy_warn, int is_dungeon, int pop_limit, int speed,
+    int gameplay_mode, int scale);
+
+void war_mp_render_missions(
+    SDL_Renderer *renderer, const WarUiRenderer *ui, const WarDialog *dialog,
+    int hover, int highlight, const WarMpMapPreview *prev, unsigned int race,
+    unsigned int unlocked_count, int unlock_all, unsigned int preview_mission,
+    const char *preview_name, const char *const mission_names[12],
+    int pop_limit, int speed, int gameplay_mode, int scale);
+
+void war_mp_render_campaign_select(
+    SDL_Renderer *renderer, const WarUiRenderer *ui, const WarMpAssets *assets,
+    const WarDialog *dialog, int hover, int highlight, const char *player_name,
+    unsigned int unlocked_human, unsigned int unlocked_orc, int unlock_all,
+    int scale);
+
+typedef struct WarMpLoadSlotInfo {
+    int occupied;
+    char name[32];
+    uint32_t scenario_id;
+    uint32_t tick;
+} WarMpLoadSlotInfo;
+
+void war_mp_render_load_game(
+    SDL_Renderer *renderer, const WarUiRenderer *ui, const WarDialog *dialog,
+    int hover, int highlight, const WarMpLoadSlotInfo slots[7],
+    int preview_slot, const WarMpMapPreview *prev, const char *notice,
+    const char *player_name, int scale);
+
+enum {
+    WAR_MP_OPT_HUB = 0,
+    WAR_MP_OPT_GRAPHICS = 1,
+    WAR_MP_OPT_RESOLUTION = 2,
+    WAR_MP_OPT_AUDIO = 3,
+    WAR_MP_OPT_GAMEPLAY = 4,
+    WAR_MP_OPT_LANGUAGE = 5,
+    WAR_MP_OPT_MISC = 6,
+    WAR_MP_OPT_KEYS = 7,
+    WAR_MP_OPT_COOP_ROLES = 8
+};
+
+typedef struct WarMpOptionsSummary {
+    int kind;
+    const char *player_name;
+    int display_mode;
+    int res_w;
+    int res_h;
+    int graphics_new;
+    int graphics_scale;
+    int volumes[4];
+    int gameplay_mode;
+    int difficulty;
+    int pop_limit;
+    int speed;
+    int language;
+    int controls_new;
+    int scroll_speed;
+    int key_scroll_speed;
+    int keys_capturing_slot;
+    int show_coop_roles;
+    int coop_host_can_edit;
+    int mp_locked;
+    int mode_locked;
+    int diff_locked;
+    int res_dropdown_open;
+} WarMpOptionsSummary;
+
+void war_mp_render_options(SDL_Renderer *renderer, const WarUiRenderer *ui,
+                           const WarMpAssets *assets, const WarDialog *dialog,
+                           int hover, int highlight,
+                           const WarMpOptionsSummary *opt, int scale);
 
 #endif

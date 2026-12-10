@@ -284,13 +284,24 @@ unsigned int war_lan_resolve_scenario(const WarLanConfig *config,
 {
     WarCustomConfig tmp;
     unsigned int sp;
+    int active_n = 0;
+    int i;
 
     if (!config) {
         return WAR_CUSTOM_BASE_MP;
     }
+    for (i = 0; i < 4; i++) {
+        if (config->active[i]) {
+            active_n++;
+        }
+    }
     memset(&tmp, 0, sizeof(tmp));
     tmp.map_group = config->map_group;
     tmp.map_index = config->map_index;
+    if (active_n >= 4 && tmp.map_group >= 3u && tmp.map_index == 1u) {
+        /* Dungeon MP maps have only 3 starts; pick Forest or Swamp for 4 slots */
+        tmp.map_index = 0u;
+    }
     sp = war_custom_resolve_scenario(&tmp, seed);
     return WAR_CUSTOM_BASE_MP + (sp - WAR_CUSTOM_BASE_SP);
 }

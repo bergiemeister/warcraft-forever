@@ -79,7 +79,7 @@
 #define OPTION_COOP_ROLE_RESET 0x85
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.5.3"
+#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.6"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -120,6 +120,11 @@
 #define GAME_DEBUG_CODE_CLOSE 4
 #define MISSION_OBJ_START_CODE 1
 #define MISSION_OBJ_BACK_CODE 2
+#define MISSION_RACE_TOGGLE_CODE 100
+#define MISSION_OPTIONS_CODE 101
+#define MISSION_DIFF_CODE 102
+#define MISSION_MODE_CODE 103
+#define MISSION_PLAY_LATEST_CODE 104
 #define CUSTOM_OK_CODE 0
 #define CUSTOM_CANCEL_CODE 1
 #define CUSTOM_GAME_RACE_CODE 2
@@ -140,6 +145,10 @@
 #define CUSTOM_ARMY_DEC_BASE 20
 #define CUSTOM_ARMY_INC_BASE 40
 #define CUSTOM_MAP_CAT_BASE 60
+#define CUSTOM_SLOT_MODE_BASE 70
+#define CUSTOM_SLOT_RACE_BASE 75
+#define CUSTOM_SLOT_TEAM_BASE 80
+#define CUSTOM_SLOT_DIFF_BASE 85
 #define CUSTOM_MAP_LIST_X 149
 #define CUSTOM_MAP_LIST_Y 24
 #define CUSTOM_MAP_LIST_W 83
@@ -421,11 +430,29 @@ static int custom_game_ready;
 static int custom_race_ready;
 static int custom_army_ready;
 static int custom_map_ready;
-static WarCustomConfig custom_config = {
-    0, 1, 3, 0, {3, 2, 1, 1, 1, 1, 1}, WAR_AI_CLASSIC, 0
+static WarLanConfig custom_lan_config = {
+    {1, 1, 0, 0},
+    {0, 1, 1, 1},
+    {0, 1, 1, 0},
+    {0, 1, 2, 3},
+    {3, 2, 1, 1, 1, 1, 1},
+    3,
+    0,
+    WAR_AI_CLASSIC,
+    0,
+    {WAR_AI_CLASSIC, WAR_AI_CLASSIC, WAR_AI_CLASSIC, WAR_AI_CLASSIC}
 };
-static WarCustomConfig last_custom_config = {
-    0, 1, 3, 0, {3, 2, 1, 1, 1, 1, 1}, WAR_AI_CLASSIC, 0
+static WarLanConfig last_custom_lan_config = {
+    {1, 1, 0, 0},
+    {0, 1, 1, 1},
+    {0, 1, 1, 0},
+    {0, 1, 2, 3},
+    {3, 2, 1, 1, 1, 1, 1},
+    3,
+    0,
+    WAR_AI_CLASSIC,
+    0,
+    {WAR_AI_CLASSIC, WAR_AI_CLASSIC, WAR_AI_CLASSIC, WAR_AI_CLASSIC}
 };
 static int last_session_had_custom;
 static uint8_t custom_temp_player_race;
@@ -433,6 +460,7 @@ static uint8_t custom_temp_enemy_race;
 static uint8_t custom_temp_difficulty;
 static uint8_t custom_temp_army[7];
 static int custom_army_zero_warn;
+static int custom_enemy_warn;
 static uint8_t custom_temp_map_group;
 static uint8_t custom_temp_map_index;
 static int coop_role = COOP_ROLE_HOST;
@@ -516,6 +544,9 @@ static WarMpMapPreview lan_map_preview;
 static uint32_t lan_preview_key;
 static WarMpMapPreview custom_map_preview;
 static uint32_t custom_preview_key;
+static WarMpMapPreview mission_map_preview;
+static WarMpLoadSlotInfo load_slot_meta[WAR_SLOT_COUNT];
+static WarMpMapPreview load_map_preview;
 static char game_type_notice[96];
 static WarDialog mp_mode_dialog;
 static int mp_mode_ready;
@@ -901,11 +932,13 @@ static void sync_new_exp_difficulty_limits(int gameplay_mode)
                                                          gameplay_mode);
     custom_temp_difficulty = (uint8_t)clamp_difficulty_for_mode(
         (int)custom_temp_difficulty, gameplay_mode);
-    custom_config.difficulty = (uint8_t)clamp_difficulty_for_mode(
-        (int)custom_config.difficulty, gameplay_mode);
+    custom_lan_config.difficulty = (uint8_t)clamp_difficulty_for_mode(
+        (int)custom_lan_config.difficulty, gameplay_mode);
     lan_config.difficulty = (uint8_t)clamp_difficulty_for_mode(
         (int)lan_config.difficulty, gameplay_mode);
     for (i = 0; i < 4; i++) {
+        custom_lan_config.slot_diff[i] = (uint8_t)clamp_difficulty_for_mode(
+            (int)custom_lan_config.slot_diff[i], gameplay_mode);
         lan_config.slot_diff[i] = (uint8_t)clamp_difficulty_for_mode(
             (int)lan_config.slot_diff[i], gameplay_mode);
     }
@@ -1044,7 +1077,7 @@ static int effective_difficulty(void)
 static int mp_gameplay_options_locked(void)
 {
     return gameplay.session != NULL &&
-           (gameplay.session->sim.coop_mode || gameplay.session->sim.lan_mode);
+           (gameplay.session->sim.coop_mode || lan_session_active);
 }
 
 static int difficulty_option_locked(void)
@@ -1294,6 +1327,61 @@ static const char *campaign_mission_name(unsigned int race,
     return war_loc_get(key, fallback);
 }
 
+static void mp_add_item(WarDialog *dialog, unsigned char *data, size_t *used,
+                        int x, int y, int w, int h, uint16_t code, int hotkey,
+                        const char *label, uint16_t art, uint16_t art_pressed,
+                        uint16_t text_scale);
+
+static void build_campaign_dialog(WarDialog *dialog, int *ready)
+{
+    unsigned char *data;
+    size_t used = 0;
+
+    if (!dialog) {
+        if (ready) {
+            *ready = 0;
+        }
+        return;
+    }
+    if (dialog->data) {
+        war_dialog_free(dialog);
+    } else {
+        memset(dialog, 0, sizeof(*dialog));
+    }
+    data = (unsigned char *)malloc(1024);
+    if (!data) {
+        if (ready) {
+            *ready = 0;
+        }
+        return;
+    }
+    memset(data, 0, 1024);
+    dialog->data = data;
+    dialog->size = 1024;
+    dialog->layer = 0;
+    dialog->x = 0;
+    dialog->y = 0;
+    dialog->text_count = 0;
+
+    /* Index 0: Human (left card), Index 1: Orcs (right card), Index 2: Custom Game, Index 3: Back */
+    mp_add_item(dialog, data, &used, 12, 32, 144, 92, 1, 'H',
+                war_loc_get("ui.campaign.human_btn", "@1H@2uman Campaign"), 0,
+                0, 0);
+    mp_add_item(dialog, data, &used, 164, 32, 144, 92, 0, 'O',
+                war_loc_get("ui.campaign.orc_btn", "@1O@2rc Campaign"), 0, 0,
+                0);
+    mp_add_item(dialog, data, &used, 12, 132, 296, 34, 2, 'U',
+                war_loc_get("ui.campaign.custom_btn", "C@1u@2stom Game"), 0, 0,
+                0);
+    mp_add_item(dialog, data, &used, 106, 172, 108, 16, 3, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
+    dialog->size = used;
+    if (ready) {
+        *ready = 1;
+    }
+    fprintf(stderr, "choose campaign: %d items\n", dialog->count);
+}
+
 static void build_mission_dialog(WarDialog *dialog, unsigned int race)
 {
     unsigned char *data;
@@ -1310,57 +1398,59 @@ static void build_mission_dialog(WarDialog *dialog, unsigned int race)
     } else {
         memset(dialog, 0, sizeof(*dialog));
     }
-    data = (unsigned char *)malloc(1536);
+    data = (unsigned char *)malloc(2048);
     if (!data) {
         fprintf(stderr, "mission dialog: allocation failed\n");
         return;
     }
-    memset(data, 0, 1536);
+    memset(data, 0, 2048);
     dialog->data = data;
-    dialog->size = 1536;
+    dialog->size = 2048;
     dialog->layer = 0;
     dialog->x = 0;
-    dialog->y = DIALOG_ORIGIN_Y;
+    dialog->y = 0;
     dialog->text_count = 0;
 
     for (mission = 1; mission <= count && mission <= MAX_CAMPAIGN_MISSIONS;
          mission++) {
-        WarDialogItem *item = &dialog->items[dialog->count];
-        unsigned int index = mission - 1;
+        int ry = 44 + (int)(mission - 1u) * 12;
 
         snprintf(text, sizeof(text), "@1%02u@2 %s", mission,
                  campaign_mission_name(race, mission));
-        item->kind = 0;
-        item->flags = 0;
-        item->x = (index & 1u) ? 164 : 12;
-        item->y = 14 + (int)(index / 2u) * 16;
-        item->result = 0;
-        item->code = (uint16_t)mission;
-        item->text = add_dialog_string(data, &used, text);
-        item->id = item->code;
-        item->hotkey = 0;
-        item->w = 144;
-        item->h = 14;
-        dialog->count++;
+        mp_add_item(dialog, data, &used, 12, ry, 185, 11, (uint16_t)mission, 0,
+                    text, 0, 0, 100);
     }
 
-    {
-        WarDialogItem *item = &dialog->items[dialog->count];
+    /* Header Race toggle & Options button */
+    mp_add_item(dialog, data, &used, 138, 7, 52, 13, MISSION_RACE_TOGGLE_CODE,
+                'R',
+                race ? war_loc_get("ui.race.orc", "Orc")
+                     : war_loc_get("ui.race.human", "Human"),
+                0, 0, 105);
+    mp_add_item(dialog, data, &used, 192, 7, 48, 13, MISSION_OPTIONS_CODE, 'O',
+                war_loc_get("ui.main.options", "Options"), 0, 0, 105);
 
-        item->kind = 0;
-        item->flags = 0;
-        item->x = 100;
-        item->y = 112;
-        item->result = 0;
-        item->code = MISSION_BACK_CODE;
-        item->text = add_dialog_string(data, &used,
-                                       war_loc_get("ui.common.back", "BACK"));
-        item->id = item->code;
-        item->hotkey = 'B';
-        item->w = 80;
-        item->h = 14;
-        dialog->count++;
-    }
+    /* Right column controls: AI Difficulty, Mode, Play Latest, Back */
+    snprintf(text, sizeof(text), "AI: %s",
+             war_ai_difficulty_name((uint8_t)clamp_difficulty_for_mode(
+                 option_difficulty, option_gameplay_new)));
+    mp_add_item(dialog, data, &used, 205, 133, 107, 13, MISSION_DIFF_CODE, 'D',
+                text, 0, 0, 105);
+    snprintf(text, sizeof(text), "MODE:%s",
+             option_gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE
+                 ? "NEW EXP"
+                 : (option_gameplay_new == WAR_GAMEPLAY_CLASSIC ? "CLASSIC"
+                                                                : "NEW"));
+    mp_add_item(dialog, data, &used, 205, 148, 107, 13, MISSION_MODE_CODE, 'G',
+                text, 0, 0, 105);
+    snprintf(text, sizeof(text),
+             war_loc_get("ui.missions.play_fmt", "@1P@2lay %02u"),
+             count > 0 ? count : 1u);
+    mp_add_item(dialog, data, &used, 205, 164, 107, 14,
+                MISSION_PLAY_LATEST_CODE, 'S', text, 0, 0, 115);
+    mp_add_item(dialog, data, &used, 205, 180, 107, 13, MISSION_BACK_CODE, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 115);
+
     dialog->size = used;
     fprintf(stderr, "mission menu: race=%s unlocked=%u items=%d all=%d\n",
             race ? "orc" : "human", count, dialog->count,
@@ -1559,7 +1649,7 @@ static void option_add_styled_item(WarDialog *dialog, unsigned char *data,
 
 static void build_options_dialog(void)
 {
-    unsigned char *data = (unsigned char *)malloc(512);
+    unsigned char *data = (unsigned char *)malloc(1024);
     size_t used = 0;
     int show_coop_roles =
         (options_return_state == UI_STATE_LOBBY) ||
@@ -1570,37 +1660,31 @@ static void build_options_dialog(void)
         options_ready = 0;
         return;
     }
-    option_reset_dialog(&options_dialog, data, 512);
-    option_add_text(&options_dialog, data, &used, 160, 12,
-                    war_loc_get("ui.options.title", "OPTIONS"));
-    option_add_styled_item(&options_dialog, data, &used, 40, 28,
-                           OPTION_GRAPHICS_CODE, 'G',
-                           war_loc_get("ui.options.graphics", "GRAPHICS"), 112);
-    option_add_styled_item(&options_dialog, data, &used, 168, 28,
-                           OPTION_AUDIO_CODE, 'A',
-                           war_loc_get("ui.options.audio", "AUDIO"), 112);
-    option_add_styled_item(&options_dialog, data, &used, 40, 48,
-                           OPTION_GAMEPLAY_CODE, 'P',
-                           war_loc_get("ui.options.gameplay", "GAMEPLAY"), 112);
-    option_add_styled_item(&options_dialog, data, &used, 168, 48,
-                           OPTION_LANGUAGE_CODE, 'L',
-                           war_loc_get("ui.options.language", "LANGUAGE"), 112);
+    option_reset_dialog(&options_dialog, data, 1024);
+    options_dialog.y = 0;
+    mp_add_item(&options_dialog, data, &used, 10, 30, 148, 42,
+                OPTION_GRAPHICS_CODE, 'G',
+                war_loc_get("ui.options.graphics", "GRAPHICS"), 0, 0, 0);
+    mp_add_item(&options_dialog, data, &used, 162, 30, 148, 42,
+                OPTION_AUDIO_CODE, 'A',
+                war_loc_get("ui.options.audio", "AUDIO"), 0, 0, 0);
+    mp_add_item(&options_dialog, data, &used, 10, 76, 148, 42,
+                OPTION_GAMEPLAY_CODE, 'P',
+                war_loc_get("ui.options.gameplay", "GAMEPLAY"), 0, 0, 0);
+    mp_add_item(&options_dialog, data, &used, 162, 76, 148, 42,
+                OPTION_LANGUAGE_CODE, 'L',
+                war_loc_get("ui.options.language", "LANGUAGE"), 0, 0, 0);
+    mp_add_item(&options_dialog, data, &used, 10, 122, 148, 42,
+                OPTION_MISC_CODE, 'O',
+                war_loc_get("ui.options.other", "OTHER"), 0, 0, 0);
     if (show_coop_roles) {
-        option_add_styled_item(&options_dialog, data, &used, 40, 68,
-                               OPTION_COOP_ROLES_CODE, 'U',
-                               war_loc_get("ui.coop.roles_btn", "CO-OP UNITS"),
-                               112);
-        option_add_styled_item(&options_dialog, data, &used, 168, 68,
-                               OPTION_MISC_CODE, 'O',
-                               war_loc_get("ui.options.other", "OTHER"), 112);
-    } else {
-        option_add_styled_item(&options_dialog, data, &used, 104, 68,
-                               OPTION_MISC_CODE, 'O',
-                               war_loc_get("ui.options.other", "OTHER"), 112);
+        mp_add_item(&options_dialog, data, &used, 162, 122, 148, 42,
+                    OPTION_COOP_ROLES_CODE, 'U',
+                    war_loc_get("ui.coop.roles_btn", "CO-OP UNITS"), 0, 0, 0);
     }
-    option_add_styled_item(&options_dialog, data, &used, 133, 104,
-                           OPTION_BACK_CODE, 'B',
-                           war_loc_get("ui.common.back", "BACK"), 54);
+    mp_add_item(&options_dialog, data, &used, 106, 174, 108, 16,
+                OPTION_BACK_CODE, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
     options_dialog.size = used;
     options_ready = 1;
     fprintf(stderr, "options menu: %d items\n", options_dialog.count);
@@ -1656,42 +1740,37 @@ static void build_graphics_dialog(void)
         return;
     }
     option_reset_dialog(&graphics_dialog, data, 1024);
-    option_add_text(&graphics_dialog, data, &used, 160, 12,
-                    war_loc_get("ui.options.graphics", "GRAPHICS"));
+    graphics_dialog.y = 0;
     snprintf(text, sizeof(text), "%s %s", option_mark(option_mode == 0),
              war_loc_get("ui.options.windowed", "WINDOWED"));
-    option_add_styled_item(&graphics_dialog, data, &used, 40, 24,
-                           OPTION_MODE_BASE + 0, 'W', text, 112);
+    mp_add_item(&graphics_dialog, data, &used, 14, 55, 181, 14,
+                OPTION_MODE_BASE + 0, 'W', text, 0, 0, 110);
     snprintf(text, sizeof(text), "%s %s", option_mark(option_mode == 1),
              war_loc_get("ui.options.fullscreen", "FULLSCREEN"));
-    option_add_styled_item(&graphics_dialog, data, &used, 40, 42,
-                           OPTION_MODE_BASE + 1, 'F', text, 112);
+    mp_add_item(&graphics_dialog, data, &used, 14, 71, 181, 14,
+                OPTION_MODE_BASE + 1, 'F', text, 0, 0, 110);
     snprintf(text, sizeof(text), "%s %s", option_mark(option_mode == 2),
              war_loc_get("ui.options.borderless", "BORDERLESS"));
-    option_add_styled_item(&graphics_dialog, data, &used, 40, 60,
-                           OPTION_MODE_BASE + 2, 'D', text, 112);
+    mp_add_item(&graphics_dialog, data, &used, 14, 87, 181, 14,
+                OPTION_MODE_BASE + 2, 'D', text, 0, 0, 110);
     snprintf(text, sizeof(text), "%d X %d %s",
              option_sizes[option_size].w, option_sizes[option_size].h,
              res_dropdown_open ? "^" : "v");
-    option_add_text(&graphics_dialog, data, &used, 224, 24,
-                    war_loc_get("ui.options.resolution", "RESOLUTION"));
-    option_add_styled_item(&graphics_dialog, data, &used, 168, 34,
-                           OPTION_RESOLUTION_CODE, 'R', text, 112);
-    option_add_text(&graphics_dialog, data, &used, 224, 56,
-                    war_loc_get("ui.options.graphics_mode", "GRAPHICS MODE"));
+    mp_add_item(&graphics_dialog, data, &used, 14, 112, 181, 15,
+                OPTION_RESOLUTION_CODE, 'R', text, 0, 0, 115);
     snprintf(text, sizeof(text),
              war_loc_get("ui.options.mode_fmt", "MODE: %s"),
              option_graphics_new ? "NEW" : "CLASSIC");
-    option_add_styled_item(&graphics_dialog, data, &used, 168, 68,
-                           OPTION_GRAPHICS_STYLE_CODE, 'M', text, 112);
+    mp_add_item(&graphics_dialog, data, &used, 14, 141, 181, 15,
+                OPTION_GRAPHICS_STYLE_CODE, 'M', text, 0, 0, 115);
     snprintf(text, sizeof(text),
              war_loc_get("ui.options.scale_fmt", "SCALE: %s"),
              graphics_scale_loc_value(option_graphics_scale));
-    option_add_styled_item(&graphics_dialog, data, &used, 40, 80,
-                           OPTION_GRAPHICS_SCALE_CODE, 'S', text, 112);
-    option_add_styled_item(&graphics_dialog, data, &used, 133, 104,
-                           OPTION_BACK_CODE, 'B',
-                           war_loc_get("ui.common.back", "BACK"), 54);
+    mp_add_item(&graphics_dialog, data, &used, 14, 159, 181, 15,
+                OPTION_GRAPHICS_SCALE_CODE, 'S', text, 0, 0, 115);
+    mp_add_item(&graphics_dialog, data, &used, 205, 178, 107, 16,
+                OPTION_BACK_CODE, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
     graphics_dialog.size = used;
     graphics_ready = 1;
     fprintf(stderr,
@@ -1715,24 +1794,17 @@ static void build_resolution_dialog(void)
         return;
     }
     option_reset_dialog(&resolution_dialog, data, 1024);
-    option_add_text(&resolution_dialog, data, &used, 160, 12,
-                    war_loc_get("ui.options.resolution", "RESOLUTION"));
+    resolution_dialog.y = 0;
     for (i = 0; i < OPTION_SIZE_COUNT && i < 8; i++) {
-        int column = i < 4 ? 0 : 1;
-        int row = i < 4 ? i : i - 4;
-        int x = column ? 168 : 40;
-        int y = 24 + row * 18;
-
         snprintf(text, sizeof(text), "%s %dX%d",
                  option_mark(option_size == i),
                  option_sizes[i].w, option_sizes[i].h);
-        option_add_styled_item(&resolution_dialog, data, &used, x, y,
-                               OPTION_SIZE_BASE + (uint16_t)i, '1' + i, text,
-                               112);
+        mp_add_item(&resolution_dialog, data, &used, 14, 46 + i * 17, 181, 15,
+                    OPTION_SIZE_BASE + (uint16_t)i, '1' + i, text, 0, 0, 115);
     }
-    option_add_styled_item(&resolution_dialog, data, &used, 133, 104,
-                           OPTION_BACK_CODE, 'B',
-                           war_loc_get("ui.common.back", "BACK"), 54);
+    mp_add_item(&resolution_dialog, data, &used, 205, 178, 107, 16,
+                OPTION_BACK_CODE, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
     resolution_dialog.size = used;
     resolution_ready = 1;
     fprintf(stderr, "resolution menu: selected=%dx%d items=%d\n",
@@ -1744,7 +1816,6 @@ static void build_audio_dialog(void)
 {
     unsigned char *data = (unsigned char *)malloc(1024);
     size_t used = 0;
-    char text[96];
     int i;
 
     if (!data) {
@@ -1753,24 +1824,14 @@ static void build_audio_dialog(void)
         return;
     }
     option_reset_dialog(&audio_dialog, data, 1024);
-    option_add_text(&audio_dialog, data, &used, 160, 12,
-                    war_loc_get("ui.options.audio", "AUDIO"));
+    audio_dialog.y = 0;
     for (i = 0; i < 4; i++) {
-        int y = 26 + i * 18;
-        char vkey[32];
-
-        snprintf(vkey, sizeof(vkey), "ui.audio.vol_%d", i);
-        option_add_item(&audio_dialog, data, &used, 110, y,
-                        OPTION_VOLUME_BASE + (uint16_t)i, '1' + i,
-                        "", 100);
-        option_add_text_type(&audio_dialog, data, &used, 46, y,
-                             war_loc_get(vkey, option_volume_names[i]), 1);
-        snprintf(text, sizeof(text), "%3d", option_volumes[i]);
-        option_add_text_type(&audio_dialog, data, &used, 220, y, text, 1);
+        mp_add_item(&audio_dialog, data, &used, 18, 60 + i * 35, 173, 12,
+                    OPTION_VOLUME_BASE + (uint16_t)i, '1' + i, "", 0, 0, 0);
     }
-    option_add_styled_item(&audio_dialog, data, &used, 133, 104,
-                           OPTION_BACK_CODE, 'B',
-                           war_loc_get("ui.common.back", "BACK"), 54);
+    mp_add_item(&audio_dialog, data, &used, 205, 178, 107, 16,
+                OPTION_BACK_CODE, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
     audio_dialog.size = used;
     audio_ready = 1;
     fprintf(stderr, "audio menu: master=%d music=%d sounds=%d voice=%d items=%d\n",
@@ -1791,18 +1852,16 @@ static void build_language_dialog(void)
         return;
     }
     option_reset_dialog(&language_dialog, data, 1024);
-    option_add_text(&language_dialog, data, &used, 160, 12,
-                    war_loc_get("ui.options.language", "LANGUAGE"));
+    language_dialog.y = 0;
     for (i = 0; i < OPTION_LANG_COUNT; i++) {
         snprintf(text, sizeof(text), "%s %s",
                  option_mark(option_language == i), option_language_names[i]);
-        option_add_styled_item(&language_dialog, data, &used, 64, 38 + i * 22,
-                               OPTION_LANG_BASE + (uint16_t)i, '1' + i, text,
-                               192);
+        mp_add_item(&language_dialog, data, &used, 14, 50 + i * 30, 181, 24,
+                    OPTION_LANG_BASE + (uint16_t)i, '1' + i, text, 0, 0, 125);
     }
-    option_add_styled_item(&language_dialog, data, &used, 133, 104,
-                           OPTION_BACK_CODE, 'B',
-                           war_loc_get("ui.common.back", "BACK"), 54);
+    mp_add_item(&language_dialog, data, &used, 205, 178, 107, 16,
+                OPTION_BACK_CODE, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
     language_dialog.size = used;
     language_ready = 1;
     fprintf(stderr, "language menu: selected=%s items=%d\n",
@@ -1814,7 +1873,6 @@ static void build_gameplay_options_dialog(void)
     unsigned char *data = (unsigned char *)malloc(1024);
     size_t used = 0;
     char text[96];
-    char speed_buf[32];
 
     if (!data) {
         fprintf(stderr, "gameplay options dialog: allocation failed\n");
@@ -1822,31 +1880,25 @@ static void build_gameplay_options_dialog(void)
         return;
     }
     option_reset_dialog(&gameplay_options_dialog, data, 1024);
-    option_add_text(&gameplay_options_dialog, data, &used, 160, 12,
-                    war_loc_get("ui.options.gameplay", "GAMEPLAY"));
+    gameplay_options_dialog.y = 0;
     snprintf(text, sizeof(text),
              war_loc_get("ui.options.gameplay_fmt", "GAMEPLAY: %s"),
              gameplay_mode_label(option_gameplay_new));
-    option_add_styled_item(&gameplay_options_dialog, data, &used, 64, 27,
-                           OPTION_GAMEPLAY_MODE_CODE, 'G', text, 192);
+    mp_add_item(&gameplay_options_dialog, data, &used, 14, 48, 181, 22,
+                OPTION_GAMEPLAY_MODE_CODE, 'G', text, 0, 0, 115);
     snprintf(text, sizeof(text),
              war_loc_get("ui.options.difficulty_fmt", "DIFFICULTY: %s"),
              war_ai_difficulty_name((uint8_t)option_difficulty));
-    option_add_styled_item(&gameplay_options_dialog, data, &used, 64, 45,
-                           OPTION_DIFFICULTY_CODE, 'D', text, 192);
+    mp_add_item(&gameplay_options_dialog, data, &used, 14, 76, 181, 22,
+                OPTION_DIFFICULTY_CODE, 'D', text, 0, 0, 115);
     format_pop_limit_label(option_pop_limit, text, sizeof(text));
-    option_add_styled_item(&gameplay_options_dialog, data, &used, 64, 63,
-                           OPTION_POP_LIMIT_CODE, 'P', text, 192);
-    option_add_text_type(&gameplay_options_dialog, data, &used, 64, 85,
-                         war_loc_get("ui.options.speed", "SPEED"), 1);
-    option_add_item(&gameplay_options_dialog, data, &used, 114, 85,
-                    OPTION_SPEED_CODE, 'S', "", 84);
-    format_speed_label(option_speed, speed_buf, sizeof(speed_buf));
-    option_add_text_type(&gameplay_options_dialog, data, &used, 206, 85,
-                         speed_buf, 1);
-    option_add_styled_item(&gameplay_options_dialog, data, &used, 133, 104,
-                           OPTION_BACK_CODE, 'B',
-                           war_loc_get("ui.common.back", "BACK"), 54);
+    mp_add_item(&gameplay_options_dialog, data, &used, 14, 104, 181, 22,
+                OPTION_POP_LIMIT_CODE, 'P', text, 0, 0, 115);
+    mp_add_item(&gameplay_options_dialog, data, &used, 20, 150, 169, 12,
+                OPTION_SPEED_CODE, 'S', "", 0, 0, 0);
+    mp_add_item(&gameplay_options_dialog, data, &used, 205, 178, 107, 16,
+                OPTION_BACK_CODE, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
     gameplay_options_dialog.size = used;
     gameplay_options_ready = 1;
     fprintf(stderr, "gameplay menu: mode=%s diff=%s pop=%d speed=%d items=%d\n",
@@ -1860,7 +1912,6 @@ static void build_misc_dialog(void)
     unsigned char *data = (unsigned char *)malloc(1024);
     size_t used = 0;
     char text[96];
-    char spd_buf[32];
 
     if (!data) {
         fprintf(stderr, "misc dialog: allocation failed\n");
@@ -1868,34 +1919,23 @@ static void build_misc_dialog(void)
         return;
     }
     option_reset_dialog(&misc_dialog, data, 1024);
-    option_add_text(&misc_dialog, data, &used, 160, 12,
-                    war_loc_get("ui.options.other", "OTHER"));
+    misc_dialog.y = 0;
     snprintf(text, sizeof(text),
              war_loc_get("ui.options.controls_fmt", "CONTROLS: %s"),
              option_controls_new ? "NEW" : "CLASSIC");
-    option_add_styled_item(&misc_dialog, data, &used, 64, 24,
-                           OPTION_CONTROLS_CODE, 'C', text, 192);
-    option_add_styled_item(&misc_dialog, data, &used, 64, 44,
-                           OPTION_KEYBINDINGS_CODE, 'K',
-                           war_loc_get("ui.options.keybindings", "KEYBINDINGS"),
-                           192);
-    option_add_text_type(&misc_dialog, data, &used, 34, 66,
-                         war_loc_get("ui.options.scroll_speed", "SCROLL"), 1);
-    option_add_item(&misc_dialog, data, &used, 118, 66,
-                    OPTION_SCROLL_SPEED_CODE, 'S', "", 84);
-    format_scroll_speed_label(option_scroll_speed, spd_buf, sizeof(spd_buf));
-    option_add_text_type(&misc_dialog, data, &used, 210, 66, spd_buf, 1);
-    option_add_text_type(&misc_dialog, data, &used, 34, 85,
-                         war_loc_get("ui.options.key_scroll_speed",
-                                     "KEY SCROLL"),
-                         1);
-    option_add_item(&misc_dialog, data, &used, 118, 85,
-                    OPTION_KEY_SCROLL_SPEED_CODE, 'Y', "", 84);
-    format_scroll_speed_label(option_key_scroll_speed, spd_buf, sizeof(spd_buf));
-    option_add_text_type(&misc_dialog, data, &used, 210, 85, spd_buf, 1);
-    option_add_styled_item(&misc_dialog, data, &used, 133, 106,
-                           OPTION_BACK_CODE, 'B',
-                           war_loc_get("ui.common.back", "BACK"), 54);
+    mp_add_item(&misc_dialog, data, &used, 14, 48, 181, 22,
+                OPTION_CONTROLS_CODE, 'C', text, 0, 0, 115);
+    mp_add_item(&misc_dialog, data, &used, 14, 74, 181, 22,
+                OPTION_KEYBINDINGS_CODE, 'K',
+                war_loc_get("ui.options.keybindings", "KEYBINDINGS"), 0, 0,
+                115);
+    mp_add_item(&misc_dialog, data, &used, 20, 118, 169, 12,
+                OPTION_SCROLL_SPEED_CODE, 'S', "", 0, 0, 0);
+    mp_add_item(&misc_dialog, data, &used, 20, 156, 169, 12,
+                OPTION_KEY_SCROLL_SPEED_CODE, 'Y', "", 0, 0, 0);
+    mp_add_item(&misc_dialog, data, &used, 205, 178, 107, 16,
+                OPTION_BACK_CODE, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
     misc_dialog.size = used;
     misc_ready = 1;
     fprintf(stderr, "misc menu: controls=%s scroll=%d key_scroll=%d items=%d\n",
@@ -1915,16 +1955,11 @@ static void build_keys_dialog(void)
         return;
     }
     option_reset_dialog(&keys_dialog, data, 1024);
-    option_add_text(&keys_dialog, data, &used, 160, 12,
-                    war_loc_get("ui.options.keybindings", "KEYBINDINGS"));
+    keys_dialog.y = 0;
     for (i = 0; i < WAR_BUILDING_BIND_COUNT; i++) {
         char kkey[32];
         char label[64];
         char kname[16];
-        int col = i / 3;
-        int row = i % 3;
-        int x = col ? 168 : 40;
-        int y = 26 + row * 22;
 
         snprintf(kkey, sizeof(kkey), "ui.keys.building_%d", i);
         if (keys_capturing_slot == i) {
@@ -1935,16 +1970,12 @@ static void build_keys_dialog(void)
             snprintf(label, sizeof(label), "%s: %s",
                      war_loc_get(kkey, option_key_rows[i]), kname);
         }
-        option_add_styled_item(&keys_dialog, data, &used, x, y,
-                               OPTION_KEYS_ROW_CODE + (uint16_t)i, 0,
-                               label, 132);
-        if (keys_dialog.count > 0) {
-            keys_dialog.items[keys_dialog.count - 1].text_scale = 140;
-        }
+        mp_add_item(&keys_dialog, data, &used, 14, 46 + i * 24, 181, 20,
+                    OPTION_KEYS_ROW_CODE + (uint16_t)i, 0, label, 0, 0, 115);
     }
-    option_add_styled_item(&keys_dialog, data, &used, 133, 104,
-                           OPTION_BACK_CODE, 'B',
-                           war_loc_get("ui.common.back", "BACK"), 54);
+    mp_add_item(&keys_dialog, data, &used, 205, 178, 107, 16,
+                OPTION_BACK_CODE, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
     keys_dialog.size = used;
     keys_ready = 1;
     fprintf(stderr, "keybindings menu: %d items\n", keys_dialog.count);
@@ -2455,7 +2486,6 @@ static void build_coop_roles_dialog(void)
     unsigned char *data = (unsigned char *)malloc(1024);
     size_t used = 0;
     char label[64];
-    int host_can_edit = (coop_role == COOP_ROLE_HOST);
     int i;
 
     if (!data) {
@@ -2464,24 +2494,20 @@ static void build_coop_roles_dialog(void)
         return;
     }
     option_reset_dialog(&coop_roles_dialog, data, 1024);
-    option_add_text(&coop_roles_dialog, data, &used, 160, 10,
-                    host_can_edit
-                        ? war_loc_get("ui.coop.roles_title", "CO-OP UNITS")
-                        : war_loc_get("ui.coop.roles_view", "CO-OP UNITS (VIEW)"));
+    coop_roles_dialog.y = 0;
     for (i = 0; i < WAR_COOP_ROLE_COUNT; i++) {
         snprintf(label, sizeof(label), "%s: %s", coop_role_name(i),
                  coop_perm_name(coop_unit_roles[i]));
-        option_add_styled_item(&coop_roles_dialog, data, &used, 64, 22 + i * 16,
-                               OPTION_COOP_ROLE_BASE + (uint16_t)i, '1' + i,
-                               label, 192);
+        mp_add_item(&coop_roles_dialog, data, &used, 14, 46 + i * 24, 181, 20,
+                    OPTION_COOP_ROLE_BASE + (uint16_t)i, '1' + i, label, 0, 0,
+                    115);
     }
-    option_add_styled_item(&coop_roles_dialog, data, &used, 40, 104,
-                           OPTION_COOP_ROLE_RESET, 'R',
-                           war_loc_get("ui.coop.roles_reset", "ALL: BOTH"),
-                           112);
-    option_add_styled_item(&coop_roles_dialog, data, &used, 168, 104,
-                           OPTION_BACK_CODE, 'B',
-                           war_loc_get("ui.common.back", "BACK"), 112);
+    mp_add_item(&coop_roles_dialog, data, &used, 14, 170, 181, 18,
+                OPTION_COOP_ROLE_RESET, 'R',
+                war_loc_get("ui.coop.roles_reset", "ALL: BOTH"), 0, 0, 115);
+    mp_add_item(&coop_roles_dialog, data, &used, 205, 178, 107, 16,
+                OPTION_BACK_CODE, 'B',
+                war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
     coop_roles_dialog.size = used;
     coop_roles_ready = 1;
 }
@@ -2881,15 +2907,30 @@ static void res_dropdown_layout(const WarDialog *dialog, int *rx, int *ry,
 {
     int game = options_use_game_layout();
     int vis = game ? 3 : 4;
+    int x = (dialog ? dialog->x : 0) + (game ? 21 : 14);
+    int y = (dialog ? dialog->y : 0) + (game ? 78 : 129);
+    int w = game ? 112 : 181;
 
+    if (!game && dialog) {
+        int i;
+
+        for (i = 0; i < dialog->count; i++) {
+            if (dialog->items[i].code == OPTION_RESOLUTION_CODE) {
+                x = dialog->x + dialog->items[i].x;
+                y = dialog->y + dialog->items[i].y + dialog->items[i].h + 2;
+                w = dialog->items[i].w;
+                break;
+            }
+        }
+    }
     if (rx) {
-        *rx = (dialog ? dialog->x : 0) + (game ? 21 : 168);
+        *rx = x;
     }
     if (ry) {
-        *ry = (dialog ? dialog->y : 0) + (game ? 78 : 50);
+        *ry = y;
     }
     if (rw) {
-        *rw = 112;
+        *rw = w;
     }
     if (rh) {
         *rh = vis * 15 + 4;
@@ -3059,6 +3100,26 @@ static void draw_slider(SDL_Renderer *renderer, const WarDialog *dialog,
     rect.y = track_y;
     rect.w = track_w;
     rect.h = track_h;
+    if (!options_use_game_layout()) {
+        SDL_SetRenderDrawColor(renderer, 14, 13, 10, 255);
+        SDL_RenderFillRect(renderer, &rect);
+        SDL_SetRenderDrawColor(renderer, hovered ? 240 : 156,
+                               hovered ? 204 : 126, hovered ? 92 : 58, 255);
+        SDL_RenderDrawRect(renderer, &rect);
+        if (filled > 0) {
+            rect.w = filled;
+            SDL_SetRenderDrawColor(renderer, 72, 180, 84, 255);
+            SDL_RenderFillRect(renderer, &rect);
+        }
+        rect.x = handle_x;
+        rect.y = track_y - 2 * UI_SCALE;
+        rect.w = 4 * UI_SCALE;
+        rect.h = track_h + 4 * UI_SCALE;
+        SDL_SetRenderDrawColor(renderer, hovered ? 255 : 236,
+                               hovered ? 244 : 204, hovered ? 128 : 92, 255);
+        SDL_RenderFillRect(renderer, &rect);
+        return;
+    }
     SDL_SetRenderDrawColor(renderer, 12, 28, 12, 255);
     SDL_RenderFillRect(renderer, &rect);
     SDL_SetRenderDrawColor(renderer, 132, 156, 132, 255);
@@ -4032,12 +4093,53 @@ static void mp_add_item(WarDialog *dialog, unsigned char *data, size_t *used,
                         int x, int y, int w, int h, uint16_t code, int hotkey,
                         const char *label, uint16_t art, uint16_t art_pressed,
                         uint16_t text_scale);
+static const char *lan_diff_short_label(uint8_t d);
+
+static int custom_is_dungeon_map(const WarLanConfig *cfg)
+{
+    if (!cfg) {
+        return 0;
+    }
+    return cfg->map_group == 2 ||
+           (cfg->map_group == 3 && cfg->map_index == 4);
+}
+
+static int custom_has_enemy_ai(const WarLanConfig *cfg)
+{
+    int slot;
+
+    if (!cfg) {
+        return 0;
+    }
+    for (slot = 1; slot < 4; slot++) {
+        if (cfg->active[slot] &&
+            (cfg->team[slot] & 3u) != (cfg->team[0] & 3u)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void custom_enforce_map_slot_limits(WarLanConfig *cfg)
+{
+    if (!cfg) {
+        return;
+    }
+    cfg->active[0] = 1;
+    cfg->is_ai[0] = 0;
+    if (custom_is_dungeon_map(cfg)) {
+        cfg->active[3] = 0;
+    }
+}
 
 static void build_custom_game_dialog(void)
 {
     unsigned char *data = (unsigned char *)malloc(2048);
     size_t used = 0;
     char line[64];
+    char tb[16];
+    int is_dungeon;
+    int slot;
     int row;
 
     if (!data) {
@@ -4046,7 +4148,9 @@ static void build_custom_game_dialog(void)
         return;
     }
     sync_new_exp_difficulty_limits(option_gameplay_new);
-    custom_config.difficulty = (uint8_t)option_difficulty;
+    custom_enforce_map_slot_limits(&custom_lan_config);
+    custom_lan_config.difficulty = (uint8_t)option_difficulty;
+    is_dungeon = custom_is_dungeon_map(&custom_lan_config);
     option_reset_dialog(&custom_game_dialog, data, 2048);
     custom_game_dialog.x = 0;
     custom_game_dialog.y = 0;
@@ -4056,34 +4160,63 @@ static void build_custom_game_dialog(void)
                 CUSTOM_GAME_OPTIONS_CODE, 'O',
                 war_loc_get("ui.main.options", "Options"), 0, 0, 110);
 
-    /* Matchup Panel buttons: Player Race, Enemy Race, Enemy AI Difficulty */
-    mp_add_item(&custom_game_dialog, data, &used, 92, 29, 48, 13,
-                CUSTOM_RACE_PLAYER_NEXT, 'Y',
-                custom_config.player_race
-                    ? war_loc_get("ui.race.orc", "Orc")
-                    : war_loc_get("ui.race.human", "Human"),
-                0, 0, 105);
-    mp_add_item(&custom_game_dialog, data, &used, 92, 47, 48, 13,
-                CUSTOM_RACE_ENEMY_NEXT, 'E',
-                custom_config.enemy_race
-                    ? war_loc_get("ui.race.orc", "Orc")
-                    : war_loc_get("ui.race.human", "Human"),
-                0, 0, 105);
-    mp_add_item(&custom_game_dialog, data, &used, 144, 47, 52, 13,
-                CUSTOM_RACE_DIFF_NEXT, 'D',
-                war_ai_difficulty_name(custom_config.difficulty), 0, 0, 100);
+    /* 4-Slot Matchup Panel: Slot 0 (YOU) + Slots 1..3 (AI 1..3) */
+    for (slot = 0; slot < 4; slot++) {
+        int ry = 29 + slot * 16;
+
+        if (slot == 0) {
+            mp_add_item(&custom_game_dialog, data, &used, 104, ry, 32, 13,
+                        (uint16_t)(CUSTOM_SLOT_RACE_BASE + slot), 'Y',
+                        custom_lan_config.race[0]
+                            ? war_loc_get("ui.race.orc", "Orc")
+                            : war_loc_get("ui.race.human", "Human"),
+                        0, 0, 105);
+            snprintf(tb, sizeof(tb), "T%u",
+                     (unsigned)(custom_lan_config.team[0] & 3u) + 1u);
+            mp_add_item(&custom_game_dialog, data, &used, 138, ry, 20, 13,
+                        (uint16_t)(CUSTOM_SLOT_TEAM_BASE + slot), 0, tb, 0, 0,
+                        105);
+            continue;
+        }
+        if (slot == 3 && is_dungeon) {
+            continue;
+        }
+        mp_add_item(&custom_game_dialog, data, &used, 74, ry, 28, 13,
+                    (uint16_t)(CUSTOM_SLOT_MODE_BASE + slot), 0,
+                    custom_lan_config.active[slot]
+                        ? war_loc_get("ui.mp_ui.slot_ai", "AI")
+                        : war_loc_get("ui.mp_ui.slot_closed", "Closed"),
+                    0, 0, 100);
+        if (custom_lan_config.active[slot]) {
+            mp_add_item(&custom_game_dialog, data, &used, 104, ry, 32, 13,
+                        (uint16_t)(CUSTOM_SLOT_RACE_BASE + slot), 0,
+                        custom_lan_config.race[slot]
+                            ? war_loc_get("ui.race.orc", "Orc")
+                            : war_loc_get("ui.race.human", "Human"),
+                        0, 0, 105);
+            snprintf(tb, sizeof(tb), "T%u",
+                     (unsigned)(custom_lan_config.team[slot] & 3u) + 1u);
+            mp_add_item(&custom_game_dialog, data, &used, 138, ry, 20, 13,
+                        (uint16_t)(CUSTOM_SLOT_TEAM_BASE + slot), 0, tb, 0, 0,
+                        105);
+            mp_add_item(&custom_game_dialog, data, &used, 160, ry, 36, 13,
+                        (uint16_t)(CUSTOM_SLOT_DIFF_BASE + slot), 0,
+                        lan_diff_short_label(custom_lan_config.slot_diff[slot]),
+                        0, 0, 100);
+        }
+    }
 
     /* Starting Army Panel: Default reset + 7 inline +/- row steppers */
-    mp_add_item(&custom_game_dialog, data, &used, 152, 73, 44, 12,
+    mp_add_item(&custom_game_dialog, data, &used, 152, 97, 44, 10,
                 CUSTOM_ARMY_RESET_CODE, 'R',
-                war_loc_get("ui.custom.army_default", "Default"), 0, 0, 100);
+                war_loc_get("ui.custom.army_default", "Default"), 0, 0, 95);
     for (row = 0; row < 7; row++) {
-        int ry = 89 + row * 14;
+        int ry = 110 + row * 12;
 
-        mp_add_item(&custom_game_dialog, data, &used, 139, ry, 15, 12,
-                    (uint16_t)(CUSTOM_ARMY_DEC_BASE + row), 0, "-", 0, 0, 110);
-        mp_add_item(&custom_game_dialog, data, &used, 179, ry, 15, 12,
-                    (uint16_t)(CUSTOM_ARMY_INC_BASE + row), 0, "+", 0, 0, 110);
+        mp_add_item(&custom_game_dialog, data, &used, 139, ry, 15, 11,
+                    (uint16_t)(CUSTOM_ARMY_DEC_BASE + row), 0, "-", 0, 0, 105);
+        mp_add_item(&custom_game_dialog, data, &used, 179, ry, 15, 11,
+                    (uint16_t)(CUSTOM_ARMY_INC_BASE + row), 0, "+", 0, 0, 105);
     }
 
     /* Right column: Map < / Set Map / >, Mode, Start Game, Back */
@@ -4113,13 +4246,14 @@ static void build_custom_game_dialog(void)
     custom_game_dialog.size = used;
     custom_game_ready = 1;
     fprintf(stderr,
-            "custom game menu: race=%s enemy=%s map=%u:%u army=%d diff=%s\n",
-            custom_config.player_race ? "orc" : "human",
-            custom_config.enemy_race ? "orc" : "human",
-            (unsigned)custom_config.map_group,
-            (unsigned)custom_config.map_index,
-            custom_army_total(custom_config.army),
-            war_ai_difficulty_name(custom_config.difficulty));
+            "custom game menu: slots=%u,%u,%u,%u map=%u:%u army=%d\n",
+            (unsigned)custom_lan_config.active[0],
+            (unsigned)custom_lan_config.active[1],
+            (unsigned)custom_lan_config.active[2],
+            (unsigned)custom_lan_config.active[3],
+            (unsigned)custom_lan_config.map_group,
+            (unsigned)custom_lan_config.map_index,
+            custom_army_total(custom_lan_config.army));
 }
 
 static void build_new_exp_warning_dialog(void)
@@ -4240,7 +4374,7 @@ static void build_custom_army_dialog(void)
     };
     int is_new_exp = (option_gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE);
     int is_orc = (custom_sub_for_lan ? lan_config.race[0]
-                                     : custom_config.player_race) != 0;
+                                     : custom_lan_config.race[0]) != 0;
     int tx_x = is_new_exp ? 128 : 122;
     int dec_x = is_new_exp ? 131 : 126;
     int val_x = is_new_exp ? 154 : 150;
@@ -4419,12 +4553,20 @@ static void draw_custom_map_list(SDL_Renderer *renderer, const WarUiRenderer *ui
 static int start_custom_game_session(WarSession *session, int *session_active,
                                      int *coop_active, WarGameplay *gameplay,
                                      const unsigned char *war, size_t war_size,
-                                     const WarCustomConfig *cfg)
+                                     const WarLanConfig *cfg)
 {
-    WarCustomConfig resolved = *cfg;
+    WarLanConfig resolved = *cfg;
     unsigned int scenario;
     uint32_t seed;
+    int si;
 
+    custom_enforce_map_slot_limits(&resolved);
+    resolved.difficulty = (uint8_t)clamp_difficulty_for_mode(
+        (int)resolved.difficulty, option_gameplay_new);
+    for (si = 0; si < 4; si++) {
+        resolved.slot_diff[si] = (uint8_t)clamp_difficulty_for_mode(
+            (int)resolved.slot_diff[si], option_gameplay_new);
+    }
     if (resolved.seed == 0) {
         seed = (uint32_t)SDL_GetTicks() ^ 0x5a17c391u;
         if (seed == 0) {
@@ -4432,23 +4574,30 @@ static int start_custom_game_session(WarSession *session, int *session_active,
         }
         resolved.seed = seed;
     }
-    scenario = war_custom_resolve_scenario(&resolved, resolved.seed);
+    scenario = war_lan_resolve_scenario(&resolved, resolved.seed);
+    war_session_shutdown(session);
     reset_sim_clock();
-    *session_active = war_session_init_custom(session, war, war_size, scenario,
-                                              1, 0, &resolved);
+    *session_active = war_session_init_lan(session, war, war_size, scenario,
+                                           0, &resolved, 0);
     *coop_active = 0;
+    coop_campaign_session = 0;
+    lan_session_active = 0;
     if (*session_active) {
-        last_custom_config = resolved;
+        last_custom_lan_config = resolved;
         last_session_had_custom = 1;
         snprintf(session->player_names[0], sizeof(session->player_names[0]),
                  "%s", option_player_name);
-        war_sim_set_difficulty(&session->sim, resolved.difficulty);
+        snprintf(session->player_names[1], sizeof(session->player_names[1]),
+                 "AI 1");
+        snprintf(session->player_names[2], sizeof(session->player_names[2]),
+                 "AI 2");
+        snprintf(session->player_names[3], sizeof(session->player_names[3]),
+                 "AI 3");
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(gameplay, session, option_controls_new);
         war_gameplay_set_gameplay_mode(gameplay, option_gameplay_new);
         war_gameplay_set_graphics_mode(gameplay, option_graphics_new);
         war_gameplay_set_scroll_speed(gameplay, option_scroll_speed);
-    war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
         war_gameplay_set_key_scroll_speed(gameplay, option_key_scroll_speed);
         war_gameplay_set_building_keys(gameplay, option_building_keys);
     }
@@ -4457,9 +4606,10 @@ static int start_custom_game_session(WarSession *session, int *session_active,
     campaign_state.pending = 0;
     last_mission_result = WAR_MISSION_NONE;
     fprintf(stderr,
-            "custom game session: scenario=%04x race=%u enemy=%u ok=%d\n",
-            scenario, (unsigned)resolved.player_race,
-            (unsigned)resolved.enemy_race, *session_active);
+            "custom game session: scenario=%04x slots=%u,%u,%u,%u ok=%d\n",
+            scenario, (unsigned)resolved.active[0],
+            (unsigned)resolved.active[1], (unsigned)resolved.active[2],
+            (unsigned)resolved.active[3], *session_active);
     return *session_active;
 }
 
@@ -4631,26 +4781,64 @@ static void ensure_coop_preview(const unsigned char *war, size_t war_size)
     }
 }
 
+static void ensure_mission_preview(const unsigned char *war, size_t war_size,
+                                   unsigned int race, unsigned int mission)
+{
+    unsigned int sc;
+
+    if (!war || mission < 1u || mission > MAX_CAMPAIGN_MISSIONS) {
+        return;
+    }
+    sc = HUMAN_CAMPAIGN_ID + (mission - 1u) * 2u + (race & 1u);
+    if (!mission_map_preview.loaded || mission_map_preview.scenario_id != sc ||
+        mission_map_preview.is_lan != 0) {
+        war_mp_map_preview_load(&mission_map_preview, war, war_size, sc, 0, 0,
+                                NULL);
+    }
+}
+
+static void ensure_load_preview(const unsigned char *war, size_t war_size,
+                                unsigned int sc)
+{
+    if (!war || sc == 0u) {
+        return;
+    }
+    if (!load_map_preview.loaded || load_map_preview.scenario_id != sc ||
+        load_map_preview.is_lan != 0) {
+        war_mp_map_preview_load(&load_map_preview, war, war_size, sc, 0, 0,
+                                NULL);
+    }
+}
+
 static void ensure_custom_preview(const unsigned char *war, size_t war_size)
 {
     unsigned int sc = 0;
-    int is_rnd = (custom_config.map_group >= 3);
+    int is_rnd = (custom_lan_config.map_group >= 3);
     uint32_t key;
 
     if (!war) {
         return;
     }
     if (!is_rnd) {
-        sc = war_custom_resolve_scenario(&custom_config, 1u);
+        sc = war_lan_resolve_scenario(&custom_lan_config, 1u);
     }
     key = ((uint32_t)sc & 0xffffu) |
           ((uint32_t)(is_rnd ? 1u : 0u) << 16) |
-          ((uint32_t)(custom_config.player_race & 1u) << 17) |
-          ((uint32_t)(custom_config.enemy_race & 1u) << 18);
+          ((uint32_t)(custom_lan_config.race[0] & 1u) << 17) |
+          ((uint32_t)(custom_lan_config.race[1] & 1u) << 18) |
+          ((uint32_t)(custom_lan_config.race[2] & 1u) << 19) |
+          ((uint32_t)(custom_lan_config.race[3] & 1u) << 20) |
+          ((uint32_t)(custom_lan_config.active[1] & 1u) << 21) |
+          ((uint32_t)(custom_lan_config.active[2] & 1u) << 22) |
+          ((uint32_t)(custom_lan_config.active[3] & 1u) << 23) |
+          ((uint32_t)(custom_lan_config.team[0] & 3u) << 24) |
+          ((uint32_t)(custom_lan_config.team[1] & 3u) << 26) |
+          ((uint32_t)(custom_lan_config.team[2] & 3u) << 28) |
+          ((uint32_t)(custom_lan_config.team[3] & 3u) << 30);
     if (!custom_map_preview.loaded || custom_preview_key != key) {
         custom_preview_key = key;
-        war_mp_map_preview_load(&custom_map_preview, war, war_size, sc, 0,
-                                is_rnd, NULL);
+        war_mp_map_preview_load(&custom_map_preview, war, war_size, sc, 1,
+                                is_rnd, &custom_lan_config);
     }
 }
 
@@ -8011,10 +8199,13 @@ static void format_save_slot_name(const WarSession *s, char *out, size_t cap)
     }
     if (s->sim.lan_mode) {
         char mname[32];
+        const WarLanConfig *mcfg =
+            lan_session_active ? &lan_config : &last_custom_lan_config;
 
-        custom_map_entry_name(lan_config.map_group, lan_config.map_index,
-                              mname, sizeof(mname));
-        snprintf(out, cap, "LAN %.27s", mname);
+        custom_map_entry_name(mcfg->map_group, mcfg->map_index, mname,
+                              sizeof(mname));
+        snprintf(out, cap, lan_session_active ? "LAN %.27s" : "CUSTOM %.24s",
+                 mname);
     } else if (s->sim.coop_mode) {
         if (s->id >= HUMAN_CAMPAIGN_ID && s->id <= CAMPAIGN_LAST_ORC) {
             unsigned int m = (s->id - HUMAN_CAMPAIGN_ID) / 2u + 1u;
@@ -8725,42 +8916,37 @@ static void build_slot_dialog(WarDialog *dialog, int *ready, int is_save,
         dialog->size = used;
         prepare_game_dialog(dialog);
     } else {
-        option_add_text(dialog, data, &used, 160, 10,
-                        is_save ? war_loc_get("ui.save.title", "Save Game")
-                                : war_loc_get("ui.load.title", "Load Game"));
-        option_add_text_type(dialog, data, &used, 160, 22,
-                             (notice && *notice)
-                                 ? war_loc_translate_en(notice)
-                                 : war_loc_get("ui.save.select_slot",
-                                               "SELECT A SAVE SLOT"),
-                             5);
+        dialog->y = 0;
+        memset(load_slot_meta, 0, sizeof(load_slot_meta));
         for (i = 0; i < WAR_SLOT_COUNT; i++) {
             char path[1024];
             char name[32];
             char label[48];
+            uint32_t sc_id = 0;
+            uint32_t tick = 0;
             int ok = war_slot_path(path, sizeof(path), save_dir(), i) &&
-                     war_slot_probe(path, name, sizeof(name));
-            int col = i >= 4 ? 1 : 0;
-            int row = i >= 4 ? (i - 4) : i;
-            int bx = col ? 172 : 36;
-            int by = 33 + row * 18;
+                     war_slot_probe_meta(path, name, sizeof(name), &sc_id,
+                                         &tick);
+            int by = 44 + i * 21;
 
+            load_slot_meta[i].occupied = ok ? 1 : 0;
+            load_slot_meta[i].scenario_id = sc_id;
+            load_slot_meta[i].tick = tick;
             if (ok) {
+                snprintf(load_slot_meta[i].name, sizeof(load_slot_meta[i].name),
+                         "%s", name);
                 snprintf(label, sizeof(label), "%d. %.17s", i + 1, name);
             } else {
+                load_slot_meta[i].name[0] = '\0';
                 snprintf(label, sizeof(label), "%d. %s", i + 1,
                          war_loc_get("ui.save.empty", "[EMPTY]"));
             }
-            custom_add_art_button(dialog, data, &used, bx, by,
-                                  (uint16_t)(SAVE_SLOT_CODE_BASE + i),
-                                  '1' + i, label, 112, 0xf1u, 0xf2u);
-            if (dialog->count > 0) {
-                dialog->items[dialog->count - 1].text_scale = 145;
-            }
+            mp_add_item(dialog, data, &used, 12, by, 185, 18,
+                        (uint16_t)(SAVE_SLOT_CODE_BASE + i), '1' + i, label, 0,
+                        0, 110);
         }
-        custom_add_art_button(dialog, data, &used, 133, 105, OPTION_BACK_CODE,
-                              'B', war_loc_get("ui.obj.back", "@1B@2ack"), 54,
-                              0xf3u, 0xf4u);
+        mp_add_item(dialog, data, &used, 205, 180, 107, 14, OPTION_BACK_CODE,
+                    'B', war_loc_get("ui.common.back", "@1B@2ack"), 0, 0, 120);
         dialog->size = used;
     }
     if (ready) {
@@ -9862,7 +10048,8 @@ static void restart_game_session(WarSession *session, int *session_active,
                                war_size, scenario);
     } else if (custom_game && last_session_had_custom) {
         start_custom_game_session(session, session_active, coop_active,
-                                  gameplay, war, war_size, &last_custom_config);
+                                  gameplay, war, war_size,
+                                  &last_custom_lan_config);
     } else {
         *session_active = war_session_init(session, war, war_size, scenario,
                                            custom_game, 0);
@@ -10110,8 +10297,7 @@ int main(int argc, char **argv)
         return 1;
     }
     build_multiplayer_dialog(&game_type, &game_type_ready, NULL);
-    campaign_ready = load_menu_dialog(war, war_size, CAMPAIGN_ID,
-                                      "choose campaign", &campaign);
+    build_campaign_dialog(&campaign, &campaign_ready);
 
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "0");
@@ -10629,11 +10815,14 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_OPTIONS_GAMEPLAY &&
                        (options_return_state == UI_STATE_LOBBY ||
                         options_return_state == UI_STATE_LAN_GAME ||
-                        options_return_state == UI_STATE_CUSTOM_GAME)) {
+                        options_return_state == UI_STATE_CUSTOM_GAME ||
+                        options_return_state == UI_STATE_MISSIONS)) {
                 ui_state = options_return_state;
                 sync_new_exp_difficulty_limits(option_gameplay_new);
                 if (ui_state == UI_STATE_CUSTOM_GAME) {
                     build_custom_game_dialog();
+                } else if (ui_state == UI_STATE_MISSIONS) {
+                    build_mission_dialog(&missions, mission_menu_race);
                 } else if (ui_state == UI_STATE_LOBBY) {
                     coop_difficulty = (uint8_t)option_difficulty;
                     if (option_speed != coop_opts_snap_speed ||
@@ -10798,6 +10987,12 @@ int main(int argc, char **argv)
             continue;
         }
         if (ui_state == UI_STATE_GAME_TYPE && !session_active &&
+            input.key == 27) {
+            ui_state = UI_STATE_MAIN;
+            input.key = 0;
+            continue;
+        }
+        if (ui_state == UI_STATE_CAMPAIGN && !session_active &&
             input.key == 27) {
             ui_state = UI_STATE_MAIN;
             input.key = 0;
@@ -11596,7 +11791,7 @@ int main(int argc, char **argv)
                 input.score_page_key = 0;
             }
             if (input.speed_delta != 0) {
-                if (!session.sim.coop_mode && !session.sim.lan_mode &&
+                if (!session.sim.coop_mode && !lan_session_active &&
                     !net_ready && !coop_active) {
                     char sbuf[48];
                     char lbl[32];
@@ -11616,7 +11811,7 @@ int main(int argc, char **argv)
                                              WAR_ORDER_PAUSE);
                     input.key = 0;
                     fprintf(stderr, "co-op pause toggle requested\n");
-                } else if (!coop_active && !net_ready && !session.sim.lan_mode &&
+                } else if (!coop_active && !net_ready && !lan_session_active &&
                            !session.sim.coop_mode && option_gameplay_new) {
                     gameplay.paused = !gameplay.paused;
                     reset_sim_clock();
@@ -11624,7 +11819,7 @@ int main(int argc, char **argv)
                     fprintf(stderr, "gameplay pause: %d\n", gameplay.paused);
                 }
             }
-            if (session.sim.coop_mode || session.sim.lan_mode) {
+            if (session.sim.coop_mode || lan_session_active) {
                 gameplay.paused = session.sim.paused ? 1 : 0;
             }
             control_key_handled = gameplay.paused
@@ -11682,7 +11877,7 @@ int main(int argc, char **argv)
                 war_controls_update(&gameplay.controls, &gameplay, &input,
                                     logical_x, logical_y);
                 if (!gameplay.paused || session.sim.coop_mode ||
-                    session.sim.lan_mode) {
+                    lan_session_active) {
                     if (net_ready && !session.packets.lockstep_enabled) {
                         war_packet_enqueue_idle(&session.packets,
                                                 war_sim_sync_id(&session.sim));
@@ -11719,7 +11914,7 @@ int main(int argc, char **argv)
                 }
                 if (handle_campaign_result(&session, &session_active, frame) &&
                     !campaign_auto_limit()) {
-                    if (session.net_play_flag || session.sim.lan_mode ||
+                    if (session.net_play_flag || lan_session_active ||
                         (session.sim.coop_mode &&
                          net_mode_from_env() != WAR_NET_MODE_NONE)) {
                         enter_end_screen(&session, data_dir, war, war_size,
@@ -11816,10 +12011,10 @@ int main(int argc, char **argv)
                 }
             }
         } else if (session_active &&
-                   (session.sim.coop_mode || session.sim.lan_mode ||
+                   (session.sim.coop_mode || lan_session_active ||
                     session.net_play_flag) &&
                    is_game_dialog_ui_state(ui_state)) {
-            if (session.sim.coop_mode || session.sim.lan_mode) {
+            if (session.sim.coop_mode || lan_session_active) {
                 gameplay.paused = session.sim.paused ? 1 : 0;
             }
             if (net_ready && !session.packets.lockstep_enabled) {
@@ -11840,7 +12035,7 @@ int main(int argc, char **argv)
                 }
                 if (handle_campaign_result(&session, &session_active, frame) &&
                     !campaign_auto_limit()) {
-                    if (session.net_play_flag || session.sim.lan_mode ||
+                    if (session.net_play_flag || lan_session_active ||
                         (session.sim.coop_mode &&
                          net_mode_from_env() != WAR_NET_MODE_NONE)) {
                         enter_end_screen(&session, data_dir, war, war_size,
@@ -12209,6 +12404,7 @@ int main(int argc, char **argv)
             log_activation(current, activate);
             war_audio_play_sfx(war, war_size, 0x1e7u);
             if (ui_state == UI_STATE_MAIN && code == 0) {
+                build_campaign_dialog(&campaign, &campaign_ready);
                 if (campaign_ready) {
                     ui_state = UI_STATE_CAMPAIGN;
                 }
@@ -12409,11 +12605,14 @@ int main(int argc, char **argv)
                        code == OPTION_BACK_CODE) {
                 if (options_return_state == UI_STATE_LOBBY ||
                     options_return_state == UI_STATE_LAN_GAME ||
-                    options_return_state == UI_STATE_CUSTOM_GAME) {
+                    options_return_state == UI_STATE_CUSTOM_GAME ||
+                    options_return_state == UI_STATE_MISSIONS) {
                     ui_state = options_return_state;
                     sync_new_exp_difficulty_limits(option_gameplay_new);
                     if (ui_state == UI_STATE_CUSTOM_GAME) {
                         build_custom_game_dialog();
+                    } else if (ui_state == UI_STATE_MISSIONS) {
+                        build_mission_dialog(&missions, mission_menu_race);
                     } else if (ui_state == UI_STATE_LOBBY) {
                         coop_difficulty = (uint8_t)option_difficulty;
                         if (option_speed != coop_opts_snap_speed ||
@@ -12504,7 +12703,7 @@ int main(int argc, char **argv)
                 if (!mp_gameplay_options_locked()) {
                     option_pop_limit = next_pop_limit(option_pop_limit);
                     if (session_active && !session.sim.coop_mode &&
-                        !session.sim.lan_mode) {
+                        !lan_session_active && !net_ready) {
                         war_sim_set_pop_limit(&session.sim,
                                               (uint16_t)option_pop_limit);
                     }
@@ -13088,6 +13287,49 @@ int main(int argc, char **argv)
                 ui_state = UI_STATE_MISSIONS;
             } else if (ui_state == UI_STATE_MISSIONS && code == MISSION_BACK_CODE) {
                 ui_state = UI_STATE_CAMPAIGN;
+            } else if (ui_state == UI_STATE_MISSIONS &&
+                       code == MISSION_RACE_TOGGLE_CODE) {
+                mission_menu_race ^= 1u;
+                build_mission_dialog(&missions, mission_menu_race);
+                missions_ready = 1;
+            } else if (ui_state == UI_STATE_MISSIONS &&
+                       code == MISSION_OPTIONS_CODE) {
+                options_return_state = UI_STATE_MISSIONS;
+                rebuild_gameplay_options_dialog();
+                ui_state = UI_STATE_OPTIONS_GAMEPLAY;
+            } else if (ui_state == UI_STATE_MISSIONS &&
+                       code == MISSION_DIFF_CODE) {
+                option_difficulty = cycle_difficulty_for_mode(
+                    option_difficulty, 1, option_gameplay_new);
+                save_host_settings();
+                build_mission_dialog(&missions, mission_menu_race);
+            } else if (ui_state == UI_STATE_MISSIONS &&
+                       code == MISSION_MODE_CODE) {
+                option_gameplay_new = cycle_gameplay_mode(option_gameplay_new);
+                sync_new_exp_difficulty_limits(option_gameplay_new);
+                save_host_settings();
+                build_mission_dialog(&missions, mission_menu_race);
+                if (option_gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+                    open_new_exp_warning(&ui_state);
+                }
+            } else if (ui_state == UI_STATE_MISSIONS &&
+                       code == MISSION_PLAY_LATEST_CODE) {
+                unsigned int m_cnt = mission_count(mission_menu_race);
+                unsigned int m_num = m_cnt > 0 ? m_cnt : 1u;
+                unsigned int scenario = HUMAN_CAMPAIGN_ID +
+                                        (m_num - 1u) * 2u +
+                                        mission_menu_race;
+
+                campaign_auto_steps = 0;
+                if (!start_campaign_briefing(data_dir, war, war_size, scenario)) {
+                    if (!start_campaign_session(&session, &session_active,
+                                                &coop_active, war, war_size,
+                                                scenario)) {
+                        fprintf(stderr, "campaign session: %04x failed\n",
+                                scenario);
+                    }
+                    issue_test_command(&session);
+                }
             } else if (ui_state == UI_STATE_MISSION_OBJECTIVES &&
                        code == MISSION_OBJ_START_CODE) {
                 if (coop_briefing_pending) {
@@ -13158,6 +13400,7 @@ int main(int argc, char **argv)
                 }
             } else if (ui_state == UI_STATE_CAMPAIGN && code == 2) {
                 custom_army_zero_warn = 0;
+                custom_enemy_warn = 0;
                 build_custom_game_dialog();
                 if (custom_game_ready) {
                     ui_state = UI_STATE_CUSTOM_GAME;
@@ -13168,14 +13411,58 @@ int main(int argc, char **argv)
                 rebuild_gameplay_options_dialog();
                 ui_state = UI_STATE_OPTIONS_GAMEPLAY;
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
+                       code >= CUSTOM_SLOT_MODE_BASE + 1 &&
+                       code < CUSTOM_SLOT_MODE_BASE + 4) {
+                int slot = (int)(code - CUSTOM_SLOT_MODE_BASE);
+
+                if (!(slot == 3 && custom_is_dungeon_map(&custom_lan_config))) {
+                    custom_lan_config.active[slot] =
+                        custom_lan_config.active[slot] ? 0u : 1u;
+                    custom_lan_config.is_ai[slot] = 1u;
+                    custom_enemy_warn = 0;
+                    build_custom_game_dialog();
+                }
+            } else if (ui_state == UI_STATE_CUSTOM_GAME &&
+                       code >= CUSTOM_SLOT_RACE_BASE &&
+                       code < CUSTOM_SLOT_RACE_BASE + 4) {
+                int slot = (int)(code - CUSTOM_SLOT_RACE_BASE);
+
+                custom_lan_config.race[slot] ^= 1u;
+                build_custom_game_dialog();
+            } else if (ui_state == UI_STATE_CUSTOM_GAME &&
+                       code >= CUSTOM_SLOT_TEAM_BASE &&
+                       code < CUSTOM_SLOT_TEAM_BASE + 4) {
+                int slot = (int)(code - CUSTOM_SLOT_TEAM_BASE);
+
+                custom_lan_config.team[slot] =
+                    (uint8_t)((custom_lan_config.team[slot] + 1u) & 3u);
+                custom_enemy_warn = 0;
+                build_custom_game_dialog();
+            } else if (ui_state == UI_STATE_CUSTOM_GAME &&
+                       code >= CUSTOM_SLOT_DIFF_BASE + 1 &&
+                       code < CUSTOM_SLOT_DIFF_BASE + 4) {
+                int slot = (int)(code - CUSTOM_SLOT_DIFF_BASE);
+
+                custom_lan_config.slot_diff[slot] =
+                    (uint8_t)cycle_difficulty_for_mode(
+                        (int)custom_lan_config.slot_diff[slot], 1,
+                        option_gameplay_new);
+                if (slot == 1) {
+                    option_difficulty = (int)custom_lan_config.slot_diff[1];
+                    custom_lan_config.difficulty =
+                        custom_lan_config.slot_diff[1];
+                    save_host_settings();
+                }
+                build_custom_game_dialog();
+            } else if (ui_state == UI_STATE_CUSTOM_GAME &&
                        (code == CUSTOM_RACE_PLAYER_PREV ||
                         code == CUSTOM_RACE_PLAYER_NEXT)) {
-                custom_config.player_race ^= 1u;
+                custom_lan_config.race[0] ^= 1u;
                 build_custom_game_dialog();
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
                        (code == CUSTOM_RACE_ENEMY_PREV ||
                         code == CUSTOM_RACE_ENEMY_NEXT)) {
-                custom_config.enemy_race ^= 1u;
+                custom_lan_config.race[1] ^= 1u;
                 build_custom_game_dialog();
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
                        (code == CUSTOM_RACE_DIFF_PREV ||
@@ -13183,7 +13470,8 @@ int main(int argc, char **argv)
                 option_difficulty = cycle_difficulty_for_mode(
                     option_difficulty, code == CUSTOM_RACE_DIFF_PREV ? -1 : 1,
                     option_gameplay_new);
-                custom_config.difficulty = (uint8_t)option_difficulty;
+                custom_lan_config.difficulty = (uint8_t)option_difficulty;
+                custom_lan_config.slot_diff[1] = (uint8_t)option_difficulty;
                 save_host_settings();
                 build_custom_game_dialog();
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
@@ -13191,10 +13479,11 @@ int main(int argc, char **argv)
                 static const uint8_t def_army[7] = {3, 2, 1, 1, 1, 1, 1};
                 static const uint8_t min_army[7] = {2, 0, 0, 0, 0, 0, 0};
 
-                if (memcmp(custom_config.army, def_army, sizeof(def_army)) == 0) {
-                    memcpy(custom_config.army, min_army, sizeof(min_army));
+                if (memcmp(custom_lan_config.army, def_army, sizeof(def_army)) ==
+                    0) {
+                    memcpy(custom_lan_config.army, min_army, sizeof(min_army));
                 } else {
-                    memcpy(custom_config.army, def_army, sizeof(def_army));
+                    memcpy(custom_lan_config.army, def_army, sizeof(def_army));
                 }
                 custom_army_zero_warn = 0;
                 build_custom_game_dialog();
@@ -13203,9 +13492,10 @@ int main(int argc, char **argv)
                        code < CUSTOM_ARMY_DEC_BASE + 7) {
                 int row = (int)(code - CUSTOM_ARMY_DEC_BASE);
 
-                custom_config.army[row] =
-                    custom_config.army[row] == 0 ? 7u
-                                                 : (uint8_t)(custom_config.army[row] - 1u);
+                custom_lan_config.army[row] =
+                    custom_lan_config.army[row] == 0
+                        ? 7u
+                        : (uint8_t)(custom_lan_config.army[row] - 1u);
                 custom_army_zero_warn = 0;
                 build_custom_game_dialog();
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
@@ -13213,16 +13503,16 @@ int main(int argc, char **argv)
                        code < CUSTOM_ARMY_INC_BASE + 7) {
                 int row = (int)(code - CUSTOM_ARMY_INC_BASE);
 
-                custom_config.army[row] =
-                    (uint8_t)((custom_config.army[row] + 1u) % 8u);
+                custom_lan_config.army[row] =
+                    (uint8_t)((custom_lan_config.army[row] + 1u) % 8u);
                 custom_army_zero_warn = 0;
                 build_custom_game_dialog();
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
                        (code == CUSTOM_MAP_PREV_CODE ||
                         code == CUSTOM_MAP_NEXT_CODE)) {
                 int dir = (code == CUSTOM_MAP_NEXT_CODE) ? 1 : -1;
-                int g = (int)(custom_config.map_group & 3u);
-                int idx = (int)custom_config.map_index;
+                int g = (int)(custom_lan_config.map_group & 3u);
+                int idx = (int)custom_lan_config.map_index;
                 int cnt = custom_map_group_count((uint8_t)g);
 
                 idx += dir;
@@ -13233,14 +13523,15 @@ int main(int argc, char **argv)
                     g = (g + 3) & 3;
                     idx = custom_map_group_count((uint8_t)g) - 1;
                 }
-                custom_config.map_group = (uint8_t)g;
-                custom_config.map_index = (uint8_t)idx;
+                custom_lan_config.map_group = (uint8_t)g;
+                custom_lan_config.map_index = (uint8_t)idx;
+                custom_enemy_warn = 0;
                 build_custom_game_dialog();
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
                        code == CUSTOM_GAME_RACE_CODE) {
-                custom_temp_player_race = custom_config.player_race;
-                custom_temp_enemy_race = custom_config.enemy_race;
-                custom_temp_difficulty = (uint8_t)option_difficulty;
+                custom_temp_player_race = custom_lan_config.race[0];
+                custom_temp_enemy_race = custom_lan_config.race[1];
+                custom_temp_difficulty = custom_lan_config.slot_diff[1];
                 build_custom_race_dialog();
                 if (custom_race_ready) {
                     ui_state = UI_STATE_CUSTOM_RACE;
@@ -13248,7 +13539,7 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
                        code == CUSTOM_GAME_ARMY_CODE) {
                 custom_sub_for_lan = 0;
-                memcpy(custom_temp_army, custom_config.army,
+                memcpy(custom_temp_army, custom_lan_config.army,
                        sizeof(custom_temp_army));
                 custom_army_zero_warn = 0;
                 build_custom_army_dialog();
@@ -13258,8 +13549,8 @@ int main(int argc, char **argv)
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
                        code == CUSTOM_GAME_MAP_CODE) {
                 custom_sub_for_lan = 0;
-                custom_temp_map_group = custom_config.map_group;
-                custom_temp_map_index = custom_config.map_index;
+                custom_temp_map_group = custom_lan_config.map_group;
+                custom_temp_map_index = custom_lan_config.map_index;
                 build_custom_map_dialog();
                 if (custom_map_ready) {
                     ui_state = UI_STATE_CUSTOM_MAP;
@@ -13280,14 +13571,17 @@ int main(int argc, char **argv)
                 ui_state = new_exp_warn_return_state;
             } else if (ui_state == UI_STATE_CUSTOM_GAME &&
                        code == CUSTOM_OK_CODE) {
-                if (custom_army_total(custom_config.army) <= 0) {
+                if (custom_army_total(custom_lan_config.army) <= 0) {
                     custom_army_zero_warn = 1;
+                } else if (!custom_has_enemy_ai(&custom_lan_config)) {
+                    custom_enemy_warn = 1;
                 } else {
                     custom_army_zero_warn = 0;
-                    custom_config.difficulty = (uint8_t)option_difficulty;
+                    custom_enemy_warn = 0;
+                    custom_lan_config.difficulty = (uint8_t)option_difficulty;
                     start_custom_game_session(&session, &session_active,
                                               &coop_active, &gameplay, war,
-                                              war_size, &custom_config);
+                                              war_size, &custom_lan_config);
                     issue_test_command(&session);
                     ui_state = UI_STATE_MAIN;
                     if (session_active) {
@@ -13323,9 +13617,10 @@ int main(int argc, char **argv)
                 build_custom_race_dialog();
             } else if (ui_state == UI_STATE_CUSTOM_RACE &&
                        code == CUSTOM_OK_CODE) {
-                custom_config.player_race = custom_temp_player_race;
-                custom_config.enemy_race = custom_temp_enemy_race;
-                custom_config.difficulty = custom_temp_difficulty;
+                custom_lan_config.race[0] = custom_temp_player_race;
+                custom_lan_config.race[1] = custom_temp_enemy_race;
+                custom_lan_config.slot_diff[1] = custom_temp_difficulty;
+                custom_lan_config.difficulty = custom_temp_difficulty;
                 option_difficulty = (int)custom_temp_difficulty;
                 save_host_settings();
                 build_custom_game_dialog();
@@ -13382,8 +13677,8 @@ int main(int argc, char **argv)
                                                &lan_lobby_ready);
                         ui_state = UI_STATE_LAN_GAME;
                     } else {
-                        memcpy(custom_config.army, custom_temp_army,
-                               sizeof(custom_config.army));
+                        memcpy(custom_lan_config.army, custom_temp_army,
+                               sizeof(custom_lan_config.army));
                         build_custom_game_dialog();
                         ui_state = UI_STATE_CUSTOM_GAME;
                     }
@@ -13438,8 +13733,9 @@ int main(int argc, char **argv)
                     build_lan_lobby_dialog(&lan_lobby_dialog, &lan_lobby_ready);
                     ui_state = UI_STATE_LAN_GAME;
                 } else {
-                    custom_config.map_group = custom_temp_map_group;
-                    custom_config.map_index = custom_temp_map_index;
+                    custom_lan_config.map_group = custom_temp_map_group;
+                    custom_lan_config.map_index = custom_temp_map_index;
+                    custom_enemy_warn = 0;
                     build_custom_game_dialog();
                     ui_state = UI_STATE_CUSTOM_GAME;
                 }
@@ -14424,18 +14720,161 @@ int main(int argc, char **argv)
                 desired_logical_width(ui_state, session_active),
                 &session, session_active);
             ensure_custom_preview(war, war_size);
-            custom_map_entry_name(custom_config.map_group,
-                                  custom_config.map_index, mname,
+            custom_map_entry_name(custom_lan_config.map_group,
+                                  custom_lan_config.map_index, mname,
                                   sizeof(mname));
             for (mk = 0; mname[mk]; mk++) {
                 mname[mk] = (char)toupper((unsigned char)mname[mk]);
             }
             war_mp_render_custom_game(
                 renderer, &ui, &mp_assets, current, hover, highlight,
-                &custom_map_preview, &custom_config, option_player_name,
-                mname, custom_army_total(custom_config.army),
-                custom_army_zero_warn, option_pop_limit, option_speed,
-                option_gameplay_new, UI_SCALE);
+                &custom_map_preview, &custom_lan_config, option_player_name,
+                mname, custom_army_total(custom_lan_config.army),
+                custom_army_zero_warn, custom_enemy_warn,
+                custom_is_dungeon_map(&custom_lan_config), option_pop_limit,
+                option_speed, option_gameplay_new, UI_SCALE);
+        } else if (ui_state == UI_STATE_MISSIONS && missions_ready) {
+            unsigned int unlocked_n = mission_count(mission_menu_race);
+            unsigned int preview_m = unlocked_n > 0 ? unlocked_n : 1u;
+            const char *mnames[MAX_CAMPAIGN_MISSIONS];
+            int mi;
+
+            if (hover >= 0 && hover < current->count &&
+                current->items[hover].code >= 1u &&
+                current->items[hover].code <= MAX_CAMPAIGN_MISSIONS) {
+                preview_m = (unsigned int)current->items[hover].code;
+            } else if (highlight >= 0 && highlight < current->count &&
+                       current->items[highlight].code >= 1u &&
+                       current->items[highlight].code <= MAX_CAMPAIGN_MISSIONS) {
+                preview_m = (unsigned int)current->items[highlight].code;
+            }
+            for (mi = 0; mi < MAX_CAMPAIGN_MISSIONS; mi++) {
+                mnames[mi] = campaign_mission_name(mission_menu_race,
+                                                   (unsigned int)(mi + 1));
+            }
+            sync_logical_frame_size(
+                window, &renderer,
+                desired_logical_width(ui_state, session_active),
+                &session, session_active);
+            ensure_mission_preview(war, war_size, mission_menu_race, preview_m);
+            war_mp_render_missions(
+                renderer, &ui, current, hover, highlight, &mission_map_preview,
+                mission_menu_race, unlocked_n, mission_unlock_all(), preview_m,
+                campaign_mission_name(mission_menu_race, preview_m), mnames,
+                option_pop_limit, option_speed, option_gameplay_new, UI_SCALE);
+        } else if (ui_state == UI_STATE_CAMPAIGN && campaign_ready) {
+            sync_logical_frame_size(
+                window, &renderer,
+                desired_logical_width(ui_state, session_active),
+                &session, session_active);
+            war_mp_render_campaign_select(
+                renderer, &ui, &mp_assets, current, hover, highlight,
+                option_player_name, mission_count(0), mission_count(1),
+                mission_unlock_all(), UI_SCALE);
+        } else if (ui_state == UI_STATE_GAME_LOAD && game_load_ready) {
+            int preview_slot = 0;
+            int si;
+
+            for (si = 0; si < WAR_SLOT_COUNT; si++) {
+                if (load_slot_meta[si].occupied) {
+                    preview_slot = si;
+                    break;
+                }
+            }
+            if (hover >= 0 && hover < current->count &&
+                current->items[hover].code >= SAVE_SLOT_CODE_BASE &&
+                current->items[hover].code <
+                    SAVE_SLOT_CODE_BASE + WAR_SLOT_COUNT) {
+                preview_slot =
+                    (int)(current->items[hover].code - SAVE_SLOT_CODE_BASE);
+            } else if (highlight >= 0 && highlight < current->count &&
+                       current->items[highlight].code >= SAVE_SLOT_CODE_BASE &&
+                       current->items[highlight].code <
+                           SAVE_SLOT_CODE_BASE + WAR_SLOT_COUNT) {
+                preview_slot = (int)(current->items[highlight].code -
+                                     SAVE_SLOT_CODE_BASE);
+            }
+            if (load_slot_meta[preview_slot].occupied &&
+                load_slot_meta[preview_slot].scenario_id > 0u) {
+                ensure_load_preview(war, war_size,
+                                    load_slot_meta[preview_slot].scenario_id);
+            }
+            sync_logical_frame_size(
+                window, &renderer,
+                desired_logical_width(ui_state, session_active),
+                &session, session_active);
+            war_mp_render_load_game(
+                renderer, &ui, current, hover, highlight, load_slot_meta,
+                preview_slot,
+                load_slot_meta[preview_slot].occupied ? &load_map_preview
+                                                      : NULL,
+                save_status_notice, option_player_name, UI_SCALE);
+        } else if (is_options_state(ui_state) && !options_use_game_layout()) {
+            WarMpOptionsSummary opt_sum;
+            int k;
+
+            memset(&opt_sum, 0, sizeof(opt_sum));
+            switch (ui_state) {
+            case UI_STATE_OPTIONS_GRAPHICS:
+                opt_sum.kind = WAR_MP_OPT_GRAPHICS;
+                break;
+            case UI_STATE_OPTIONS_RESOLUTION:
+                opt_sum.kind = WAR_MP_OPT_RESOLUTION;
+                break;
+            case UI_STATE_OPTIONS_AUDIO:
+                opt_sum.kind = WAR_MP_OPT_AUDIO;
+                break;
+            case UI_STATE_OPTIONS_GAMEPLAY:
+                opt_sum.kind = WAR_MP_OPT_GAMEPLAY;
+                break;
+            case UI_STATE_OPTIONS_LANGUAGE:
+                opt_sum.kind = WAR_MP_OPT_LANGUAGE;
+                break;
+            case UI_STATE_OPTIONS_MISC:
+                opt_sum.kind = WAR_MP_OPT_MISC;
+                break;
+            case UI_STATE_OPTIONS_KEYS:
+                opt_sum.kind = WAR_MP_OPT_KEYS;
+                break;
+            case UI_STATE_COOP_ROLES:
+                opt_sum.kind = WAR_MP_OPT_COOP_ROLES;
+                break;
+            default:
+                opt_sum.kind = WAR_MP_OPT_HUB;
+                break;
+            }
+            opt_sum.player_name = option_player_name;
+            opt_sum.display_mode = option_mode;
+            opt_sum.res_w = option_sizes[option_size].w;
+            opt_sum.res_h = option_sizes[option_size].h;
+            opt_sum.graphics_new = option_graphics_new;
+            opt_sum.graphics_scale = option_graphics_scale;
+            for (k = 0; k < 4; k++) {
+                opt_sum.volumes[k] = option_volumes[k];
+            }
+            opt_sum.gameplay_mode = option_gameplay_new;
+            opt_sum.difficulty = option_difficulty;
+            opt_sum.pop_limit = option_pop_limit;
+            opt_sum.speed = option_speed;
+            opt_sum.language = option_language;
+            opt_sum.controls_new = option_controls_new;
+            opt_sum.scroll_speed = option_scroll_speed;
+            opt_sum.key_scroll_speed = option_key_scroll_speed;
+            opt_sum.keys_capturing_slot = keys_capturing_slot;
+            opt_sum.show_coop_roles =
+                (options_return_state == UI_STATE_LOBBY) ||
+                (gameplay.session && gameplay.session->sim.coop_mode);
+            opt_sum.coop_host_can_edit = (coop_role == COOP_ROLE_HOST);
+            opt_sum.mp_locked = mp_gameplay_options_locked();
+            opt_sum.mode_locked = gameplay_mode_locked();
+            opt_sum.diff_locked = difficulty_option_locked();
+            opt_sum.res_dropdown_open = res_dropdown_open;
+            sync_logical_frame_size(
+                window, &renderer,
+                desired_logical_width(ui_state, session_active),
+                &session, session_active);
+            war_mp_render_options(renderer, &ui, &mp_assets, current, hover,
+                                  highlight, &opt_sum, UI_SCALE);
         } else {
             sync_logical_frame_size(
                 window, &renderer,

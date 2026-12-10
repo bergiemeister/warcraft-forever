@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define WAR_DIALOG_MAX_ITEMS 32
+#define WAR_DIALOG_MAX_ITEMS 48
 #define WAR_DIALOG_MAX_ARTS 16
 #define WAR_DIALOG_MAX_TEXTS 32
 

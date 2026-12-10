@@ -1536,9 +1536,10 @@ void war_mp_render_lan_lobby(
 void war_mp_render_custom_game(
     SDL_Renderer *renderer, const WarUiRenderer *ui, const WarMpAssets *assets,
     const WarDialog *dialog, int hover, int highlight,
-    const WarMpMapPreview *prev, const WarCustomConfig *cfg,
+    const WarMpMapPreview *prev, const WarLanConfig *cfg,
     const char *player_name, const char *map_name, int army_total,
-    int zero_warn, int pop_limit, int speed, int gameplay_mode, int scale)
+    int zero_warn, int enemy_warn, int is_dungeon, int pop_limit, int speed,
+    int gameplay_mode, int scale)
 {
     static const uint8_t hum_icons[7] = {0x04, 0x00, 0x0a, 0x08, 0x06, 0x0c, 0x02};
     static const uint8_t orc_icons[7] = {0x05, 0x01, 0x0b, 0x09, 0x07, 0x0d, 0x03};
@@ -1557,60 +1558,111 @@ void war_mp_render_custom_game(
     char sub1[32];
     char sub2[32];
     char buf[48];
+    int slot;
     int row;
     int i;
+    int active_slots = 0;
 
     if (!renderer || !ui || !dialog || !cfg || scale < 1) {
         return;
+    }
+    for (slot = 0; slot < 4; slot++) {
+        if (cfg->active[slot]) {
+            active_slots++;
+        }
     }
     draw_frame_header(renderer, ui,
                       war_loc_get("ui.custom.title_short", "CUSTOM GAME"),
                       war_loc_get("ui.custom.singleplayer", "SINGLEPLAYER"),
                       140, 104, scale);
 
-    /* Matchup Panel (x=8, y=26, w=193, h=41) */
-    draw_bevel_panel(renderer, 8, 26, 193, 41, scale, 18, 16, 13, 152, 122, 56);
+    /* 4-Slot Matchup Panel (x=8, y=26, w=193, h=68) */
+    draw_bevel_panel(renderer, 8, 26, 193, 68, scale, 18, 16, 13, 152, 122, 56);
+    for (slot = 0; slot < 4; slot++) {
+        int ry = 29 + slot * 16;
+        int slot_active = cfg->active[slot] != 0;
+        int is_ally = slot_active && slot > 0 &&
+                      (cfg->team[slot] & 3u) == (cfg->team[0] & 3u);
+        uint8_t cr = 90, cg = 80, cb = 72;
+        unsigned int icon_id = slot_active ? (cfg->race[slot] ? 1u : 0u) : 0x0au;
+        const char *sname;
 
-    /* Row 0: Player (Green) */
-    fill_rect(renderer, 10, 30, 2, 11, scale, 48, 224, 80);
-    draw_unit_icon_box(renderer, assets, 13, 29, cfg->player_race ? 1u : 0u,
-                       48, 224, 80, scale);
-    draw_score_fit(renderer, ui, 32, 32, 56, pname, 1, scale);
-    fill_rect_alpha(renderer, 144, 29, 52, 13, scale, 22, 50, 28, 220);
-    draw_rect(renderer, 144, 29, 52, 13, scale, 72, 200, 92);
-    draw_score_centered_fit(renderer, ui, 170, 32, 48,
-                            war_loc_get("ui.custom.player_badge", "PLAYER"),
-                            1, scale);
+        if (slot == 0) {
+            cr = 48;
+            cg = 224;
+            cb = 80;
+            sname = pname;
+        } else if (slot_active && is_ally) {
+            cr = 48;
+            cg = 212;
+            cb = 244;
+        } else if (slot_active) {
+            cr = 224;
+            cg = 80;
+            cb = 64;
+        }
+        if (slot == 1) {
+            sname = "AI 1";
+        } else if (slot == 2) {
+            sname = "AI 2";
+        } else if (slot == 3) {
+            sname = "AI 3";
+        }
+        fill_rect(renderer, 10, ry + 1, 2, 11, scale, cr, cg, cb);
+        draw_unit_icon_box(renderer, assets, 13, ry, icon_id, cr, cg, cb,
+                           scale);
+        draw_score_fit(renderer, ui, 31, ry + 3, 41, sname, slot == 0, scale);
+        if (slot == 0) {
+            draw_score_centered_fit(
+                renderer, ui, 88, ry + 3, 28,
+                war_loc_get("ui.custom.player_badge", "PLAYER"), 1, scale);
+            fill_rect_alpha(renderer, 160, ry, 36, 13, scale, 22, 50, 28, 220);
+            draw_rect(renderer, 160, ry, 36, 13, scale, 72, 200, 92);
+            draw_score_centered_fit(renderer, ui, 178, ry + 3, 32,
+                                    war_loc_get("hud.badge.you", "YOU"), 1,
+                                    scale);
+        } else if (slot == 3 && is_dungeon) {
+            draw_score_centered_fit(renderer, ui, 88, ry + 3, 28, "CLSD", 0,
+                                    scale);
+            draw_score_centered_fit(renderer, ui, 148, ry + 3, 72,
+                                    "3P MAX (DUNGEON)", 0, scale);
+        } else if (!slot_active) {
+            draw_score_centered_fit(renderer, ui, 120, ry + 3, 30, "---", 0,
+                                    scale);
+            draw_score_centered_fit(renderer, ui, 148, ry + 3, 18, "-", 0,
+                                    scale);
+            draw_score_centered_fit(renderer, ui, 178, ry + 3, 36, "---", 0,
+                                    scale);
+        }
+    }
 
-    /* Row 1: Enemy AI (Red) */
-    fill_rect(renderer, 10, 48, 2, 11, scale, 224, 80, 64);
-    draw_unit_icon_box(renderer, assets, 13, 47, cfg->enemy_race ? 1u : 0u,
-                       224, 80, 64, scale);
-    draw_score_fit(renderer, ui, 32, 50, 56,
-                   war_loc_get("ui.custom.enemy_ai", "ENEMY AI"), 0, scale);
-
-    /* Starting Army Panel (x=8, y=70, w=193, h=123) */
-    draw_bevel_panel(renderer, 8, 70, 193, 123, scale, 18, 16, 13, 152, 122, 56);
-    draw_score_fit(renderer, ui, 13, 75, 86,
+    /* Starting Army Panel (x=8, y=96, w=193, h=98) */
+    draw_bevel_panel(renderer, 8, 96, 193, 98, scale, 18, 16, 13, 152, 122, 56);
+    draw_score_fit(renderer, ui, 13, 99, 86,
                    war_loc_get("ui.custom.starting_army", "STARTING ARMY"),
                    1, scale);
     if (army_total <= 0 || zero_warn) {
-        draw_score_centered_fit(renderer, ui, 124, 75, 48,
+        draw_score_centered_fit(renderer, ui, 124, 99, 48,
                                 war_loc_get("ui.custom.need_unit_short",
                                             "NEED >= 1"),
+                                2, scale);
+    } else if (enemy_warn) {
+        draw_score_centered_fit(renderer, ui, 124, 99, 48,
+                                war_loc_get("ui.custom.need_enemy_short",
+                                            "NEED ENEMY"),
                                 2, scale);
     } else {
         snprintf(buf, sizeof(buf),
                  war_loc_get("ui.custom.total_short_fmt", "TOTAL: %d"),
                  army_total);
-        draw_score_centered_fit(renderer, ui, 124, 75, 48, buf, 0, scale);
+        draw_score_centered_fit(renderer, ui, 124, 99, 48, buf, 0, scale);
     }
-    fill_rect(renderer, 12, 86, 185, 1, scale, 96, 78, 40);
+    fill_rect(renderer, 12, 108, 185, 1, scale, 96, 78, 40);
 
     for (row = 0; row < 7; row++) {
-        int ry = 89 + row * 14;
+        int ry = 110 + row * 12;
         uint8_t val = cfg->army[row];
-        uint8_t icon_id = cfg->player_race ? orc_icons[row] : hum_icons[row];
+        uint8_t icon_id = cfg->race[0] ? orc_icons[row] : hum_icons[row];
         const char *label;
         char nexp_buf[48];
         char akey[40];
@@ -1619,18 +1671,17 @@ void war_mp_render_custom_game(
                            scale);
         if (gameplay_mode == WAR_GAMEPLAY_NEW_EXPERIENCE &&
             row != 0 && row != 4) {
-            uint8_t utype =
-                cfg->player_race ? orc_types[row] : hum_types[row];
+            uint8_t utype = cfg->race[0] ? orc_types[row] : hum_types[row];
 
             war_exp_format_unit_name(utype, 0, 0, nexp_buf, sizeof(nexp_buf));
             label = nexp_buf[0] ? nexp_buf
-                                : (cfg->player_race ? orc_names[row]
-                                                    : hum_names[row]);
+                                : (cfg->race[0] ? orc_names[row]
+                                                : hum_names[row]);
         } else {
             snprintf(akey, sizeof(akey), "ui.custom.army_%s_%d",
-                     cfg->player_race ? "orc" : "human", row);
-            label = war_loc_get(akey, cfg->player_race ? orc_names[row]
-                                                       : hum_names[row]);
+                     cfg->race[0] ? "orc" : "human", row);
+            label = war_loc_get(akey, cfg->race[0] ? orc_names[row]
+                                                   : hum_names[row]);
         }
         draw_score_fit(renderer, ui, 32, ry + 3, 104, label, 0, scale);
 
@@ -1652,8 +1703,8 @@ void war_mp_render_custom_game(
         snprintf(sub1, sizeof(sub1), "%s  MINES:%d", terrain_str,
                  prev->mine_count);
     } else {
-        snprintf(sub1, sizeof(sub1), "ARMY:%d  DIFF:%s", army_total,
-                 mp_diff_short(cfg->difficulty));
+        snprintf(sub1, sizeof(sub1), "ARMY:%d  SLOTS:%d", army_total,
+                 active_slots);
     }
     if (pop_limit <= 0) {
         snprintf(sub2, sizeof(sub2), "%s  SPD:%d",
@@ -1662,7 +1713,7 @@ void war_mp_render_custom_game(
         snprintf(sub2, sizeof(sub2), "%s  POP:%d",
                  mp_gameplay_short(gameplay_mode), pop_limit);
     }
-    draw_map_preview_box(renderer, ui, prev, 205, 26, 107, 104, 0, NULL,
+    draw_map_preview_box(renderer, ui, prev, 205, 26, 107, 104, 1, cfg,
                          map_name ? map_name : "", sub1, sub2, scale);
 
     /* Interactive Buttons */
@@ -1670,11 +1721,857 @@ void war_mp_render_custom_game(
         const WarDialogItem *it = &dialog->items[i];
         int active_toggle = 0;
 
-        if (it->code == 0u && army_total > 0) {
+        if (it->code == 0u && army_total > 0 && !enemy_warn) {
             active_toggle = 1;
         } else if (it->code == 5u &&
                    gameplay_mode >= WAR_GAMEPLAY_NEW_EXPERIENCE) {
             active_toggle = 1;
+        }
+        draw_styled_btn(renderer, ui, dialog, i, hover, highlight,
+                        active_toggle, scale);
+    }
+}
+
+void war_mp_render_missions(
+    SDL_Renderer *renderer, const WarUiRenderer *ui, const WarDialog *dialog,
+    int hover, int highlight, const WarMpMapPreview *prev, unsigned int race,
+    unsigned int unlocked_count, int unlock_all, unsigned int preview_mission,
+    const char *preview_name, const char *const mission_names[12],
+    int pop_limit, int speed, int gameplay_mode, int scale)
+{
+    char hdr[48];
+    char title_buf[48];
+    char sub1[32];
+    char sub2[32];
+    const char *terrain_str = "FOREST";
+    int m;
+    int i;
+
+    if (!renderer || !ui || !dialog || scale < 1) {
+        return;
+    }
+    if (unlock_all) {
+        snprintf(hdr, sizeof(hdr),
+                 war_loc_get("ui.missions.all_open", "12/12 ALL OPEN"));
+    } else {
+        snprintf(hdr, sizeof(hdr),
+                 war_loc_get("ui.missions.unlocked_fmt", "UNLOCKED: %u/12"),
+                 unlocked_count > 12u ? 12u : unlocked_count);
+    }
+    draw_frame_header(renderer, ui,
+                      race ? war_loc_get("ui.missions.orc_title",
+                                         "ORC CAMPAIGN")
+                           : war_loc_get("ui.missions.human_title",
+                                         "HUMAN CAMPAIGN"),
+                      hdr, 130, 74, scale);
+
+    /* Left 12-Mission List Panel (x=8, y=26, w=193, h=168) */
+    draw_bevel_panel(renderer, 8, 26, 193, 168, scale, 18, 16, 13, 152, 122, 56);
+    draw_score_fit(renderer, ui, 13, 30, 96,
+                   war_loc_get("ui.missions.select", "SELECT MISSION"), 1,
+                   scale);
+    draw_score_right_fit(
+        renderer, ui, 196, 30, 86,
+        unlock_all ? war_loc_get("ui.missions.unlock_on", "[U] ALL OPEN")
+                   : war_loc_get("ui.missions.unlock_hint", "[U] UNLOCK ALL"),
+        0, scale);
+    fill_rect(renderer, 12, 41, 185, 1, scale, 96, 78, 40);
+
+    for (m = 1; m <= 12; m++) {
+        int ry = 44 + (m - 1) * 12;
+        int unlocked = (m <= (int)unlocked_count);
+        int is_latest = (unlocked && m == (int)unlocked_count && !unlock_all);
+        int is_selected = ((unsigned int)m == preview_mission);
+        int item_idx = -1;
+        int focus = 0;
+        char row_lbl[48];
+        const char *mname =
+            (mission_names && mission_names[m - 1]) ? mission_names[m - 1] : "";
+
+        if (unlocked) {
+            item_idx = find_item_by_code(dialog, (uint16_t)m);
+            focus = (item_idx >= 0 && (item_idx == hover || item_idx == highlight));
+        }
+        snprintf(row_lbl, sizeof(row_lbl), "%02d  %s", m, mname);
+        if (unlocked) {
+            uint8_t br = focus ? 52 : (is_selected ? 34 : 24);
+            uint8_t bg = focus ? 44 : (is_latest ? 42 : 21);
+            uint8_t bb = focus ? 24 : (is_latest ? 26 : 16);
+            uint8_t er = focus ? 240 : (is_latest ? 72 : 140);
+            uint8_t eg = focus ? 204 : (is_latest ? 204 : 114);
+            uint8_t eb = focus ? 92 : (is_latest ? 96 : 54);
+            const char *tag =
+                is_latest ? war_loc_get("ui.missions.tag_next", "NEXT")
+                          : (unlock_all
+                                 ? war_loc_get("ui.missions.tag_play", "PLAY")
+                                 : war_loc_get("ui.missions.tag_done", "DONE"));
+
+            fill_rect_alpha(renderer, 12, ry, 185, 11, scale, br, bg, bb, 224);
+            draw_rect(renderer, 12, ry, 185, 11, scale, er, eg, eb);
+            fill_rect(renderer, 13, ry + 1, 2, 9, scale,
+                      is_latest ? 48 : 212, is_latest ? 224 : 176,
+                      is_latest ? 80 : 72);
+            draw_score_fit(renderer, ui, 19, ry + 3, 140, row_lbl,
+                           focus || is_latest || is_selected, scale);
+            draw_score_right_fit(renderer, ui, 193, ry + 3, 32, tag,
+                                 is_latest || focus, scale);
+        } else {
+            fill_rect_alpha(renderer, 12, ry, 185, 11, scale, 16, 14, 12, 180);
+            draw_rect(renderer, 12, ry, 185, 11, scale, 64, 54, 42);
+            draw_score_fit(renderer, ui, 19, ry + 3, 132, row_lbl, 0, scale);
+            draw_score_right_fit(
+                renderer, ui, 193, ry + 3, 40,
+                war_loc_get("ui.missions.tag_locked", "LOCKED"), 0, scale);
+        }
+    }
+
+    /* Right Column: Live 64x64 Map Preview (x=205, y=26, w=107, h=104) */
+    if (prev && prev->loaded) {
+        terrain_str = prev->terrain_kind == 1
+                          ? "SWAMP"
+                          : (prev->terrain_kind == 2 ? "DUNGEON" : "FOREST");
+        snprintf(sub1, sizeof(sub1), "%s  MINES:%d", terrain_str,
+                 prev->mine_count);
+    } else {
+        snprintf(sub1, sizeof(sub1), "MISSION %02u", preview_mission);
+    }
+    if (pop_limit <= 0) {
+        snprintf(sub2, sizeof(sub2), "%s  SPD:%d",
+                 mp_gameplay_short(gameplay_mode), speed);
+    } else {
+        snprintf(sub2, sizeof(sub2), "%s  POP:%d",
+                 mp_gameplay_short(gameplay_mode), pop_limit);
+    }
+    snprintf(title_buf, sizeof(title_buf), "%02u %s", preview_mission,
+             preview_name ? preview_name : "");
+    draw_map_preview_box(renderer, ui, prev, 205, 26, 107, 104, 0, NULL,
+                         title_buf, sub1, sub2, scale);
+
+    /* Interactive right-column & header buttons (skipping 1..12 custom rows) */
+    for (i = 0; i < dialog->count; i++) {
+        const WarDialogItem *it = &dialog->items[i];
+        int active_toggle = 0;
+
+        if (it->code >= 1u && it->code <= 12u) {
+            continue;
+        }
+        if (it->code == 104u) {
+            active_toggle = 1;
+        } else if (it->code == 103u &&
+                   gameplay_mode >= WAR_GAMEPLAY_NEW_EXPERIENCE) {
+            active_toggle = 1;
+        }
+        draw_styled_btn(renderer, ui, dialog, i, hover, highlight,
+                        active_toggle, scale);
+    }
+}
+
+void war_mp_render_campaign_select(
+    SDL_Renderer *renderer, const WarUiRenderer *ui, const WarMpAssets *assets,
+    const WarDialog *dialog, int hover, int highlight, const char *player_name,
+    unsigned int unlocked_human, unsigned int unlocked_orc, int unlock_all,
+    int scale)
+{
+    char sub_buf[32];
+    int i;
+
+    if (!renderer || !ui || !dialog || scale < 1) {
+        return;
+    }
+    draw_frame_header(renderer, ui,
+                      war_loc_get("ui.campaign.title", "SINGLEPLAYER"),
+                      player_name && *player_name ? player_name : "PLAYER",
+                      160, 130, scale);
+
+    for (i = 0; i < dialog->count; i++) {
+        const WarDialogItem *it = &dialog->items[i];
+        int focus = (i == hover || i == highlight);
+
+        if (it->code == 1u || it->code == 0u) {
+            int is_orc = (it->code == 0u);
+            uint8_t br = focus ? 44 : 22;
+            uint8_t bg = focus ? 40 : 20;
+            uint8_t bb = focus ? 24 : 16;
+            uint8_t er = focus ? 240 : 186;
+            uint8_t eg = focus ? 204 : 152;
+            uint8_t eb = focus ? 92 : 68;
+            unsigned int unl = is_orc ? unlocked_orc : unlocked_human;
+
+            if (unl > 12u) {
+                unl = 12u;
+            }
+            draw_bevel_panel(renderer, it->x, it->y, it->w, it->h, scale, br,
+                             bg, bb, er, eg, eb);
+            if (!is_orc) {
+                fill_rect(renderer, it->x + 1, it->y + 1, it->w - 2, 2, scale,
+                          72, 160, 240);
+                draw_unit_icon_box(renderer, assets, it->x + 8, it->y + 8, 0u,
+                                   72, 160, 240, scale);
+                draw_text_fit(renderer, ui, it->x + 28, it->y + 8, it->w - 36,
+                              war_loc_get("ui.campaign.human_title", "HUMAN"),
+                              1, scale, 140);
+                draw_score_fit(renderer, ui, it->x + 28, it->y + 19, it->w - 36,
+                               war_loc_get("ui.campaign.human_badge",
+                                           "ALLIANCE"),
+                               1, scale);
+            } else {
+                fill_rect(renderer, it->x + 1, it->y + 1, it->w - 2, 2, scale,
+                          224, 80, 64);
+                draw_unit_icon_box(renderer, assets, it->x + 8, it->y + 8, 1u,
+                                   224, 80, 64, scale);
+                draw_text_fit(renderer, ui, it->x + 28, it->y + 8, it->w - 36,
+                              war_loc_get("ui.campaign.orc_title", "ORCS"),
+                              1, scale, 140);
+                draw_score_fit(renderer, ui, it->x + 28, it->y + 19, it->w - 36,
+                               war_loc_get("ui.campaign.orc_badge", "HORDE"),
+                               1, scale);
+            }
+            fill_rect(renderer, it->x + 8, it->y + 32, it->w - 16, 1, scale,
+                      96, 78, 40);
+            if (unlock_all) {
+                snprintf(sub_buf, sizeof(sub_buf), "%s",
+                         war_loc_get("ui.missions.all_open", "12/12 ALL OPEN"));
+            } else {
+                snprintf(sub_buf, sizeof(sub_buf),
+                         war_loc_get("ui.missions.unlocked_fmt",
+                                     "UNLOCKED: %u/12"),
+                         unl);
+            }
+            draw_score_fit(renderer, ui, it->x + 10, it->y + 40, it->w - 20,
+                           sub_buf, 1, scale);
+            draw_score_fit(
+                renderer, ui, it->x + 10, it->y + 54, it->w - 20,
+                is_orc ? war_loc_get("ui.campaign.orc_d1", "CONQUER AZEROTH")
+                       : war_loc_get("ui.campaign.human_d1",
+                                     "DEFEND THE KINGDOM"),
+                0, scale);
+            draw_score_fit(renderer, ui, it->x + 10, it->y + 67, it->w - 20,
+                           war_loc_get("ui.campaign.missions_12",
+                                       "12 STORY MISSIONS"),
+                           0, scale);
+        } else if (it->code == 2u) {
+            draw_bevel_panel(renderer, it->x, it->y, it->w, it->h, scale,
+                             focus ? 44 : 20, focus ? 38 : 18, focus ? 24 : 15,
+                             focus ? 240 : 168, focus ? 204 : 136,
+                             focus ? 92 : 62);
+            draw_unit_icon_box(renderer, assets, it->x + 8, it->y + 10, 0x08u,
+                               232, 184, 56, scale);
+            draw_text_fit(renderer, ui, it->x + 30, it->y + 7, 150,
+                          war_loc_get("ui.campaign.custom_title",
+                                      "CUSTOM GAME"),
+                          1, scale, 125);
+            draw_score_fit(renderer, ui, it->x + 30, it->y + 19, 175,
+                           war_loc_get("ui.campaign.custom_d1",
+                                       "4-SLOT SKIRMISH (1P + UP TO 3 AI)"),
+                           0, scale);
+            draw_score_right_fit(
+                renderer, ui, it->x + it->w - 10, it->y + 13, 88,
+                war_loc_get("ui.campaign.custom_d2", "TEAMS & MAPS"), 0, scale);
+        } else {
+            draw_styled_btn(renderer, ui, dialog, i, hover, highlight, 0,
+                            scale);
+        }
+    }
+}
+
+static const char *mp_display_mode_label(int mode)
+{
+    if (mode == 1) {
+        return war_loc_get("ui.options.fullscreen", "FULLSCREEN");
+    }
+    if (mode == 2) {
+        return war_loc_get("ui.options.borderless", "BORDERLESS");
+    }
+    return war_loc_get("ui.options.windowed", "WINDOWED");
+}
+
+static const char *mp_scale_mode_label(int mode)
+{
+    if (mode == 1) {
+        return war_loc_get("ui.options.scale_integer", "INTEGER");
+    }
+    if (mode == 2) {
+        return war_loc_get("ui.options.scale_sharp", "SHARP");
+    }
+    return war_loc_get("ui.options.scale_off", "OFF");
+}
+
+static const char *mp_gameplay_full_label(int mode)
+{
+    if (mode == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+        return "NEW EXPERIENCE";
+    }
+    if (mode == WAR_GAMEPLAY_CLASSIC) {
+        return "CLASSIC";
+    }
+    return "NEW";
+}
+
+void war_mp_render_load_game(
+    SDL_Renderer *renderer, const WarUiRenderer *ui, const WarDialog *dialog,
+    int hover, int highlight, const WarMpLoadSlotInfo slots[7],
+    int preview_slot, const WarMpMapPreview *prev, const char *notice,
+    const char *player_name, int scale)
+{
+    int i;
+    int occupied_count = 0;
+    char hdr_r[48];
+    char title_buf[32];
+    char sub1[32];
+    char sub2[32];
+    const WarMpLoadSlotInfo *sel;
+
+    if (!renderer || !ui || !dialog || !slots || scale < 1) {
+        return;
+    }
+    for (i = 0; i < 7; i++) {
+        if (slots[i].occupied) {
+            occupied_count++;
+        }
+    }
+    if (preview_slot < 0 || preview_slot >= 7) {
+        preview_slot = 0;
+    }
+    sel = &slots[preview_slot];
+
+    if (notice && *notice) {
+        snprintf(hdr_r, sizeof(hdr_r), "%s", war_loc_translate_en(notice));
+    } else if (player_name && *player_name) {
+        snprintf(hdr_r, sizeof(hdr_r), "%d/7  %s", occupied_count, player_name);
+    } else {
+        snprintf(hdr_r, sizeof(hdr_r), "%d/7 SAVED", occupied_count);
+    }
+    draw_frame_header(renderer, ui,
+                      war_loc_get("ui.load.title_upper", "LOAD GAME"), hdr_r,
+                      150, 140, scale);
+
+    /* Left 7-Slot List Panel (x=8, y=26, w=193, h=168) */
+    draw_bevel_panel(renderer, 8, 26, 193, 168, scale, 18, 16, 13, 152, 122, 56);
+    draw_score_fit(renderer, ui, 13, 30, 114,
+                   war_loc_get("ui.save.select_slot", "SELECT A SAVE SLOT"), 1,
+                   scale);
+    draw_score_right_fit(renderer, ui, 196, 30, 68,
+                         war_loc_get("ui.load.hint_keys", "CLICK OR 1-7"), 0,
+                         scale);
+    fill_rect(renderer, 12, 41, 185, 1, scale, 96, 78, 40);
+
+    for (i = 0; i < 7; i++) {
+        int ry = 44 + i * 21;
+        int item_idx = find_item_by_code(dialog, (uint16_t)(260u + i));
+        int focus = (item_idx >= 0 && (item_idx == hover || item_idx == highlight));
+        int is_sel = (i == preview_slot);
+        int occ = slots[i].occupied;
+        char row_lbl[48];
+        char tag_buf[24];
+
+        if (occ) {
+            unsigned int secs = slots[i].tick / 30u;
+            uint8_t br = focus ? 52 : (is_sel ? 34 : 24);
+            uint8_t bg = focus ? 44 : (is_sel ? 38 : 22);
+            uint8_t bb = focus ? 24 : (is_sel ? 24 : 16);
+            uint8_t er = focus ? 240 : (is_sel ? 204 : 140);
+            uint8_t eg = focus ? 204 : (is_sel ? 172 : 114);
+            uint8_t eb = focus ? 92 : (is_sel ? 76 : 54);
+
+            snprintf(row_lbl, sizeof(row_lbl), "%d. %s", i + 1,
+                     slots[i].name[0] ? slots[i].name : "SAVED GAME");
+            snprintf(tag_buf, sizeof(tag_buf), "%02u:%02u", secs / 60u,
+                     secs % 60u);
+            fill_rect_alpha(renderer, 12, ry, 185, 18, scale, br, bg, bb, 226);
+            draw_rect(renderer, 12, ry, 185, 18, scale, er, eg, eb);
+            fill_rect(renderer, 13, ry + 1, 2, 16, scale, 48, 224, 80);
+            draw_score_fit(renderer, ui, 19, ry + 6, 132, row_lbl,
+                           focus || is_sel, scale);
+            draw_score_right_fit(renderer, ui, 193, ry + 6, 40, tag_buf,
+                                 focus, scale);
+        } else {
+            uint8_t br = focus ? 38 : 16;
+            uint8_t bg = focus ? 32 : 14;
+            uint8_t bb = focus ? 22 : 12;
+            uint8_t er = focus ? 184 : 68;
+            uint8_t eg = focus ? 152 : 58;
+            uint8_t eb = focus ? 72 : 44;
+
+            snprintf(row_lbl, sizeof(row_lbl), "%d. %s", i + 1,
+                     war_loc_get("ui.save.empty", "[EMPTY]"));
+            fill_rect_alpha(renderer, 12, ry, 185, 18, scale, br, bg, bb, 190);
+            draw_rect(renderer, 12, ry, 185, 18, scale, er, eg, eb);
+            draw_score_fit(renderer, ui, 19, ry + 6, 132, row_lbl, focus, scale);
+            draw_score_right_fit(renderer, ui, 193, ry + 6, 40, "---", 0, scale);
+        }
+    }
+
+    /* Right Column: Map Preview / Slot Details (x=205, y=26, w=107, h=104) */
+    if (sel->occupied) {
+        const char *terrain_str = "FOREST";
+        unsigned int secs = sel->tick / 30u;
+
+        if (prev && prev->loaded) {
+            terrain_str = prev->terrain_kind == 1
+                              ? "SWAMP"
+                              : (prev->terrain_kind == 2 ? "DUNGEON" : "FOREST");
+            snprintf(sub1, sizeof(sub1), "%s  MINES:%d", terrain_str,
+                     prev->mine_count);
+        } else {
+            snprintf(sub1, sizeof(sub1), "SCENARIO %02X",
+                     (unsigned)sel->scenario_id);
+        }
+        snprintf(title_buf, sizeof(title_buf), "SLOT %d", preview_slot + 1);
+        snprintf(sub2, sizeof(sub2), "TIME %02u:%02u", secs / 60u, secs % 60u);
+        draw_map_preview_box(renderer, ui, prev, 205, 26, 107, 104, 0, NULL,
+                             title_buf, sub1, sub2, scale);
+    } else {
+        draw_bevel_panel(renderer, 205, 26, 107, 104, scale, 20, 17, 13, 168,
+                         136, 62);
+        snprintf(title_buf, sizeof(title_buf), "SLOT %d", preview_slot + 1);
+        draw_score_centered(renderer, ui, 258, 32, title_buf, 1, scale);
+        fill_rect(renderer, 212, 43, 93, 1, scale, 96, 78, 40);
+        draw_score_centered_fit(renderer, ui, 258, 66, 95,
+                                war_loc_get("ui.save.empty", "[EMPTY]"), 0,
+                                scale);
+        draw_score_centered_fit(renderer, ui, 258, 82, 95,
+                                war_loc_get("ui.load.no_save", "NO SAVED GAME"),
+                                0, scale);
+    }
+
+    /* Slot Status / Notice Box (x=205, y=133, w=107, h=43) */
+    draw_bevel_panel(renderer, 205, 133, 107, 43, scale, 18, 16, 13, 136, 110,
+                     54);
+    if (notice && *notice) {
+        draw_score_centered_fit(renderer, ui, 258, 144, 98,
+                                war_loc_translate_en(notice), 2, scale);
+        draw_score_centered_fit(renderer, ui, 258, 158, 98,
+                                sel->occupied ? sel->name : "CHOOSE SLOT 1-7",
+                                0, scale);
+    } else if (sel->occupied) {
+        draw_score_centered_fit(renderer, ui, 258, 140, 98, sel->name, 1,
+                                scale);
+        draw_score_centered_fit(
+            renderer, ui, 258, 154, 98,
+            war_loc_get("ui.load.click_ready", "CLICK TO LOAD"), 0, scale);
+    } else {
+        draw_score_centered_fit(
+            renderer, ui, 258, 146, 98,
+            war_loc_get("ui.load.select_occupied", "SELECT SAVED SLOT"), 0,
+            scale);
+    }
+
+    /* Interactive Back button (and any non-slot items) */
+    for (i = 0; i < dialog->count; i++) {
+        const WarDialogItem *it = &dialog->items[i];
+
+        if (it->code >= 260u && it->code < 267u) {
+            continue;
+        }
+        draw_styled_btn(renderer, ui, dialog, i, hover, highlight, 0, scale);
+    }
+}
+
+void war_mp_render_options(SDL_Renderer *renderer, const WarUiRenderer *ui,
+                           const WarMpAssets *assets, const WarDialog *dialog,
+                           int hover, int highlight,
+                           const WarMpOptionsSummary *opt, int scale)
+{
+    int i;
+    const char *pname;
+    const char *right_hdr;
+
+    if (!renderer || !ui || !dialog || !opt || scale < 1) {
+        return;
+    }
+    pname = (opt->player_name && *opt->player_name) ? opt->player_name : "PLAYER";
+
+    if (opt->kind == WAR_MP_OPT_HUB) {
+        char s1[48];
+        char s2[48];
+
+        draw_frame_header(renderer, ui,
+                          war_loc_get("ui.options.title", "OPTIONS"), pname,
+                          160, 120, scale);
+
+        for (i = 0; i < dialog->count; i++) {
+            const WarDialogItem *it = &dialog->items[i];
+            int focus = (i == hover || i == highlight);
+
+            if (it->code == 0x200u) {
+                draw_styled_btn(renderer, ui, dialog, i, hover, highlight, 0,
+                                scale);
+                continue;
+            }
+            {
+                uint8_t br = focus ? 44 : 20;
+                uint8_t bg = focus ? 38 : 18;
+                uint8_t bb = focus ? 24 : 14;
+                uint8_t er = focus ? 240 : 168;
+                uint8_t eg = focus ? 204 : 136;
+                uint8_t eb = focus ? 92 : 62;
+                unsigned int icon_id = 0x04u;
+                uint8_t ar = 212, ag = 176, ab = 72;
+                const char *title = war_loc_translate_en(
+                    war_dialog_item_text(dialog, i));
+
+                s1[0] = '\0';
+                s2[0] = '\0';
+                if (it->code == 1u) {
+                    icon_id = 0x02u;
+                    ar = 96;
+                    ag = 180;
+                    ab = 240;
+                    snprintf(s1, sizeof(s1), "%s",
+                             mp_display_mode_label(opt->display_mode));
+                    snprintf(s2, sizeof(s2), "%dX%d  %s  %s", opt->res_w,
+                             opt->res_h,
+                             opt->graphics_new ? "NEW" : "CLASSIC",
+                             mp_scale_mode_label(opt->graphics_scale));
+                } else if (it->code == 2u) {
+                    icon_id = 0x0cu;
+                    ar = 104;
+                    ag = 216;
+                    ab = 128;
+                    snprintf(s1, sizeof(s1), "MASTER %d%%  MUSIC %d%%",
+                             opt->volumes[0], opt->volumes[1]);
+                    snprintf(s2, sizeof(s2), "SOUNDS %d%%  VOICE %d%%",
+                             opt->volumes[2], opt->volumes[3]);
+                } else if (it->code == 6u) {
+                    icon_id = 0x00u;
+                    ar = 232;
+                    ag = 184;
+                    ab = 64;
+                    snprintf(s1, sizeof(s1), "MODE: %s",
+                             mp_gameplay_full_label(opt->gameplay_mode));
+                    if (opt->pop_limit <= 0) {
+                        snprintf(s2, sizeof(s2), "AI:%s  POP:OFF  SPD:%d",
+                                 war_ai_difficulty_name((uint8_t)opt->difficulty),
+                                 opt->speed);
+                    } else {
+                        snprintf(s2, sizeof(s2), "AI:%s  POP:%d  SPD:%d",
+                                 war_ai_difficulty_name((uint8_t)opt->difficulty),
+                                 opt->pop_limit, opt->speed);
+                    }
+                } else if (it->code == 3u) {
+                    icon_id = 0x0du;
+                    ar = 196;
+                    ag = 148;
+                    ab = 232;
+                    snprintf(s1, sizeof(s1), "%s",
+                             opt->language == 1 ? "DEUTSCH (DE)"
+                                                : "ENGLISH (EN)");
+                    snprintf(s2, sizeof(s2), "%s",
+                             war_loc_get("ui.options.loc_active",
+                                         "INTERFACE LANGUAGE"));
+                } else if (it->code == 4u) {
+                    icon_id = 0x04u;
+                    ar = 212;
+                    ag = 176;
+                    ab = 72;
+                    snprintf(s1, sizeof(s1), "CONTROLS: %s",
+                             opt->controls_new ? "NEW" : "CLASSIC");
+                    snprintf(s2, sizeof(s2), "SCROLL %d/%d  HOTKEYS",
+                             opt->scroll_speed, opt->key_scroll_speed);
+                } else if (it->code == 0x57u) {
+                    icon_id = 0x06u;
+                    ar = 72;
+                    ag = 212;
+                    ab = 232;
+                    snprintf(s1, sizeof(s1), "%s",
+                             war_loc_get("ui.coop.roles_btn", "CO-OP UNITS"));
+                    snprintf(s2, sizeof(s2), "P1 / P2 / BOTH");
+                }
+                draw_bevel_panel(renderer, it->x, it->y, it->w, it->h, scale,
+                                 br, bg, bb, er, eg, eb);
+                fill_rect(renderer, it->x + 1, it->y + 1, it->w - 2, 2, scale,
+                          ar, ag, ab);
+                draw_unit_icon_box(renderer, assets, it->x + 7, it->y + 7,
+                                   icon_id, ar, ag, ab, scale);
+                draw_text_fit(renderer, ui, it->x + 27, it->y + 7, it->w - 34,
+                              title, 1, scale, 120);
+                draw_score_fit(renderer, ui, it->x + 8, it->y + 22, it->w - 16,
+                               s1, focus, scale);
+                draw_score_fit(renderer, ui, it->x + 8, it->y + 32, it->w - 16,
+                               s2, 0, scale);
+            }
+        }
+        if (!opt->show_coop_roles) {
+            draw_bevel_panel(renderer, 162, 122, 148, 42, scale, 16, 15, 12,
+                             104, 86, 44);
+            draw_score_fit(renderer, ui, 170, 129, 132,
+                           war_loc_get("ui.options.profile_hdr", "PROFILE"), 1,
+                           scale);
+            draw_score_fit(renderer, ui, 170, 141, 132, pname, 0, scale);
+            snprintf(s1, sizeof(s1), "%s  |  %dX%d",
+                     mp_gameplay_short(opt->gameplay_mode), opt->res_w,
+                     opt->res_h);
+            draw_score_fit(renderer, ui, 170, 151, 132, s1, 0, scale);
+        }
+        return;
+    }
+
+    switch (opt->kind) {
+    case WAR_MP_OPT_GRAPHICS:
+        right_hdr = war_loc_get("ui.options.graphics", "GRAPHICS");
+        break;
+    case WAR_MP_OPT_RESOLUTION:
+        right_hdr = war_loc_get("ui.options.resolution", "RESOLUTION");
+        break;
+    case WAR_MP_OPT_AUDIO:
+        right_hdr = war_loc_get("ui.options.audio", "AUDIO");
+        break;
+    case WAR_MP_OPT_GAMEPLAY:
+        right_hdr = war_loc_get("ui.options.gameplay", "GAMEPLAY");
+        break;
+    case WAR_MP_OPT_LANGUAGE:
+        right_hdr = war_loc_get("ui.options.language", "LANGUAGE");
+        break;
+    case WAR_MP_OPT_MISC:
+        right_hdr = war_loc_get("ui.options.other", "OTHER");
+        break;
+    case WAR_MP_OPT_KEYS:
+        right_hdr = war_loc_get("ui.options.keybindings", "KEYBINDINGS");
+        break;
+    case WAR_MP_OPT_COOP_ROLES:
+        right_hdr = war_loc_get("ui.coop.roles_title", "CO-OP UNITS");
+        break;
+    default:
+        right_hdr = pname;
+        break;
+    }
+    draw_frame_header(renderer, ui,
+                      war_loc_get("ui.options.title", "OPTIONS"), right_hdr,
+                      150, 140, scale);
+
+    /* Left Main Settings Panel (x=8, y=26, w=193, h=168) */
+    draw_bevel_panel(renderer, 8, 26, 193, 168, scale, 18, 16, 13, 152, 122, 56);
+    draw_score_fit(renderer, ui, 13, 30, 180, right_hdr, 1, scale);
+    fill_rect(renderer, 12, 41, 185, 1, scale, 96, 78, 40);
+
+    /* Right Info / Summary Panel (x=205, y=26, w=107, h=146) */
+    draw_bevel_panel(renderer, 205, 26, 107, 146, scale, 20, 17, 13, 168, 136,
+                     62);
+    draw_score_centered(renderer, ui, 258, 30,
+                        war_loc_get("ui.options.summary", "SUMMARY"), 1, scale);
+    fill_rect(renderer, 211, 41, 95, 1, scale, 96, 78, 40);
+
+    if (opt->kind == WAR_MP_OPT_GRAPHICS) {
+        char buf[32];
+
+        draw_score_fit(renderer, ui, 14, 46, 180,
+                       war_loc_get("ui.options.display_mode", "DISPLAY MODE"),
+                       0, scale);
+        draw_score_fit(renderer, ui, 14, 102, 180,
+                       war_loc_get("ui.options.resolution", "RESOLUTION"), 0,
+                       scale);
+        draw_score_fit(renderer, ui, 14, 132, 180,
+                       war_loc_get("ui.options.graphics_mode", "GRAPHICS MODE"),
+                       0, scale);
+
+        draw_score_fit(renderer, ui, 211, 48, 95, "MODE:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 58, 95,
+                       mp_display_mode_label(opt->display_mode), 0, scale);
+        draw_score_fit(renderer, ui, 211, 74, 95, "SIZE:", 1, scale);
+        snprintf(buf, sizeof(buf), "%d X %d", opt->res_w, opt->res_h);
+        draw_score_fit(renderer, ui, 211, 84, 95, buf, 0, scale);
+        draw_score_fit(renderer, ui, 211, 100, 95, "STYLE:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 110, 95,
+                       opt->graphics_new ? "NEW (WIDESCREEN)" : "CLASSIC", 0,
+                       scale);
+        draw_score_fit(renderer, ui, 211, 126, 95, "SCALE:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 136, 95,
+                       mp_scale_mode_label(opt->graphics_scale), 0, scale);
+    } else if (opt->kind == WAR_MP_OPT_AUDIO) {
+        static const char *const vdef[4] = {"MASTER", "MUSIC", "SOUNDS", "VOICE"};
+        int v;
+
+        for (v = 0; v < 4; v++) {
+            int ry = 46 + v * 35;
+            char vkey[32];
+            char pct[16];
+            int focus = (hover == v || highlight == v);
+
+            snprintf(vkey, sizeof(vkey), "ui.audio.vol_%d", v);
+            fill_rect_alpha(renderer, 12, ry, 185, 30, scale,
+                            focus ? 38 : 24, focus ? 33 : 21, focus ? 21 : 16,
+                            224);
+            draw_rect(renderer, 12, ry, 185, 30, scale, focus ? 240 : 120,
+                      focus ? 204 : 98, focus ? 92 : 48);
+            draw_score_fit(renderer, ui, 17, ry + 5, 110,
+                           war_loc_get(vkey, vdef[v]), focus ? 1 : 0, scale);
+            snprintf(pct, sizeof(pct), "%3d%%", opt->volumes[v]);
+            draw_score_right_fit(renderer, ui, 191, ry + 5, 42, pct, 1, scale);
+        }
+        draw_score_fit(renderer, ui, 211, 48, 95, "LEFT CLICK:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 58, 95, "DRAG SLIDER", 0, scale);
+        draw_score_fit(renderer, ui, 211, 76, 95, "RIGHT CLICK:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 86, 95, "-10% VOLUME", 0, scale);
+        draw_score_fit(renderer, ui, 211, 104, 95, "SCROLL WHEEL:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 114, 95, "ADJUST +/-10%", 0, scale);
+    } else if (opt->kind == WAR_MP_OPT_GAMEPLAY) {
+        char spd[24];
+        int focus = 0;
+        int spd_idx = find_item_by_code(dialog, 0x70u);
+
+        if (spd_idx >= 0 && (spd_idx == hover || spd_idx == highlight)) {
+            focus = 1;
+        }
+        fill_rect_alpha(renderer, 14, 134, 181, 34, scale,
+                        focus ? 38 : 24, focus ? 33 : 21, focus ? 21 : 16,
+                        224);
+        draw_rect(renderer, 14, 134, 181, 34, scale, focus ? 240 : 120,
+                  focus ? 204 : 98, focus ? 92 : 48);
+        draw_score_fit(renderer, ui, 19, 139, 90,
+                       war_loc_get("ui.options.speed", "SPEED"), focus, scale);
+        if (opt->speed == 30) {
+            snprintf(spd, sizeof(spd), "%s",
+                     war_loc_get("ui.options.speed_normal", "30 (NORMAL)"));
+        } else {
+            snprintf(spd, sizeof(spd), "%d", opt->speed);
+        }
+        draw_score_right_fit(renderer, ui, 190, 139, 86, spd, 1, scale);
+
+        draw_score_fit(renderer, ui, 211, 48, 95, "ACTIVE MODE:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 58, 95,
+                       mp_gameplay_full_label(opt->gameplay_mode), 1, scale);
+        if (opt->gameplay_mode == WAR_GAMEPLAY_NEW_EXPERIENCE) {
+            draw_score_fit(renderer, ui, 211, 74, 95, "RPG RANKS & XP", 0,
+                           scale);
+            draw_score_fit(renderer, ui, 211, 84, 95, "UNIT SPECS/CASTS", 0,
+                           scale);
+            draw_score_fit(renderer, ui, 211, 94, 95, "NO CLASSIC AI", 0,
+                           scale);
+        } else if (opt->gameplay_mode == WAR_GAMEPLAY_NEW) {
+            draw_score_fit(renderer, ui, 211, 74, 95, "MODERN HUD & AI", 0,
+                           scale);
+            draw_score_fit(renderer, ui, 211, 84, 95, "FORMATIONS & PING", 0,
+                           scale);
+            draw_score_fit(renderer, ui, 211, 94, 95, "NO RPG CLASSES", 0,
+                           scale);
+        } else {
+            draw_score_fit(renderer, ui, 211, 74, 95, "ORIGINAL 1994", 0,
+                           scale);
+            draw_score_fit(renderer, ui, 211, 84, 95, "DOS BALANCE", 0, scale);
+            draw_score_fit(renderer, ui, 211, 94, 95, "CLASSIC AI", 0, scale);
+        }
+        if (opt->mp_locked) {
+            draw_score_fit(renderer, ui, 211, 118, 95, "MP: HOST CONTROLS", 2,
+                           scale);
+        } else if (opt->mode_locked) {
+            draw_score_fit(renderer, ui, 211, 118, 95, "IN-GAME LOCKED", 0,
+                           scale);
+        }
+    } else if (opt->kind == WAR_MP_OPT_LANGUAGE) {
+        draw_score_fit(renderer, ui, 211, 48, 95, "ACTIVE:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 58, 95,
+                       opt->language == 1 ? "DEUTSCH (DE)" : "ENGLISH (EN)", 1,
+                       scale);
+        draw_score_fit(renderer, ui, 211, 76, 95, "APPLIES INSTANTLY", 0,
+                       scale);
+        draw_score_fit(renderer, ui, 211, 86, 95, "TO MENUS & HUD", 0, scale);
+    } else if (opt->kind == WAR_MP_OPT_MISC) {
+        char buf1[24];
+        char buf2[24];
+        int s1_idx = find_item_by_code(dialog, 0x55u);
+        int s2_idx = find_item_by_code(dialog, 0x58u);
+        int f1 = (s1_idx >= 0 && (s1_idx == hover || s1_idx == highlight));
+        int f2 = (s2_idx >= 0 && (s2_idx == hover || s2_idx == highlight));
+
+        fill_rect_alpha(renderer, 14, 102, 181, 34, scale,
+                        f1 ? 38 : 24, f1 ? 33 : 21, f1 ? 21 : 16, 224);
+        draw_rect(renderer, 14, 102, 181, 34, scale, f1 ? 240 : 120,
+                  f1 ? 204 : 98, f1 ? 92 : 48);
+        draw_score_fit(renderer, ui, 19, 107, 92,
+                       war_loc_get("ui.options.scroll_speed", "SCROLL"), f1,
+                       scale);
+        if (opt->scroll_speed == 50) {
+            snprintf(buf1, sizeof(buf1), "%s",
+                     war_loc_get("ui.options.scroll_normal", "50 (NORMAL)"));
+        } else {
+            snprintf(buf1, sizeof(buf1), "%d", opt->scroll_speed);
+        }
+        draw_score_right_fit(renderer, ui, 190, 107, 82, buf1, 1, scale);
+
+        fill_rect_alpha(renderer, 14, 140, 181, 34, scale,
+                        f2 ? 38 : 24, f2 ? 33 : 21, f2 ? 21 : 16, 224);
+        draw_rect(renderer, 14, 140, 181, 34, scale, f2 ? 240 : 120,
+                  f2 ? 204 : 98, f2 ? 92 : 48);
+        draw_score_fit(renderer, ui, 19, 145, 92,
+                       war_loc_get("ui.options.key_scroll_speed", "KEY SCROLL"),
+                       f2, scale);
+        if (opt->key_scroll_speed == 50) {
+            snprintf(buf2, sizeof(buf2), "%s",
+                     war_loc_get("ui.options.scroll_normal", "50 (NORMAL)"));
+        } else {
+            snprintf(buf2, sizeof(buf2), "%d", opt->key_scroll_speed);
+        }
+        draw_score_right_fit(renderer, ui, 190, 145, 82, buf2, 1, scale);
+
+        draw_score_fit(renderer, ui, 211, 48, 95, "CONTROLS:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 58, 95,
+                       opt->controls_new ? "NEW (MODERN)" : "CLASSIC", 1,
+                       scale);
+        if (opt->controls_new) {
+            draw_score_fit(renderer, ui, 211, 74, 95, "LMB: SELECT / BOX", 0,
+                           scale);
+            draw_score_fit(renderer, ui, 211, 84, 95, "RMB: MOVE / ATTACK", 0,
+                           scale);
+        } else {
+            draw_score_fit(renderer, ui, 211, 74, 95, "DOS 1994 INPUT", 0,
+                           scale);
+            draw_score_fit(renderer, ui, 211, 84, 95, "LMB ORDERS", 0, scale);
+        }
+    } else if (opt->kind == WAR_MP_OPT_KEYS) {
+        draw_score_fit(renderer, ui, 211, 48, 95, "REBIND:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 58, 95, "CLICK ROW + KEY", 0, scale);
+        draw_score_fit(renderer, ui, 211, 74, 95, "CLEAR:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 84, 95, "RMB OR BACKSPACE", 0,
+                       scale);
+        draw_score_fit(renderer, ui, 211, 100, 95, "CANCEL:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 110, 95, "PRESS ESC", 0, scale);
+    } else if (opt->kind == WAR_MP_OPT_COOP_ROLES) {
+        draw_score_fit(renderer, ui, 211, 48, 95, "ACCESS:", 1, scale);
+        draw_score_fit(renderer, ui, 211, 58, 95,
+                       opt->coop_host_can_edit ? "HOST EDITABLE"
+                                               : "HOST ONLY (VIEW)",
+                       1, scale);
+        draw_score_fit(renderer, ui, 211, 76, 95, "CLICK TO CYCLE", 0, scale);
+        draw_score_fit(renderer, ui, 211, 86, 95, "BOTH / P1 / P2", 0, scale);
+    } else if (opt->kind == WAR_MP_OPT_RESOLUTION) {
+        draw_score_fit(renderer, ui, 211, 48, 95, "SELECT WINDOW", 0, scale);
+        draw_score_fit(renderer, ui, 211, 58, 95, "OR SCREEN SIZE", 0, scale);
+    }
+
+    for (i = 0; i < dialog->count; i++) {
+        const WarDialogItem *it = &dialog->items[i];
+        int active_toggle = 0;
+
+        if ((opt->kind == WAR_MP_OPT_AUDIO &&
+             it->code >= 0x30u && it->code < 0x34u) ||
+            (opt->kind == WAR_MP_OPT_GAMEPLAY && it->code == 0x70u) ||
+            (opt->kind == WAR_MP_OPT_MISC &&
+             (it->code == 0x55u || it->code == 0x58u))) {
+            continue;
+        }
+        if (opt->kind == WAR_MP_OPT_GRAPHICS) {
+            if (it->code >= 0x10u && it->code <= 0x12u &&
+                opt->display_mode == (int)(it->code - 0x10u)) {
+                active_toggle = 1;
+            } else if (it->code == 0x54u && opt->graphics_new) {
+                active_toggle = 1;
+            } else if (it->code == 0x56u && opt->graphics_scale != 0) {
+                active_toggle = 1;
+            }
+        } else if (opt->kind == WAR_MP_OPT_LANGUAGE) {
+            if (it->code >= 0x40u && it->code < 0x42u &&
+                opt->language == (int)(it->code - 0x40u)) {
+                active_toggle = 1;
+            }
+        } else if (opt->kind == WAR_MP_OPT_MISC) {
+            if (it->code == 0x50u && opt->controls_new) {
+                active_toggle = 1;
+            }
+        } else if (opt->kind == WAR_MP_OPT_KEYS) {
+            if (it->code >= 0x60u && it->code < 0x66u &&
+                opt->keys_capturing_slot == (int)(it->code - 0x60u)) {
+                active_toggle = 1;
+            }
         }
         draw_styled_btn(renderer, ui, dialog, i, hover, highlight,
                         active_toggle, scale);

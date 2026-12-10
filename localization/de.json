@@ -4,7 +4,7 @@
     "language": "de",
     "language_name": "Deutsch (Test)",
     "notes": "Vollstaendige deutsche Test-Lokalisierung fuer Warcraft - Forever (ASCII-kompatibel fuer die Original-Bitmap-Fonts 0xd7/0xd8). Leere Felder fallen automatisch auf 'en' zurueck.",
-    "entry_count": 726
+    "entry_count": 758
   },
   "entries": {
     "cmd.short.move": {
@@ -7256,6 +7256,299 @@
         "@1..@2"
       ],
       "notes": "Primary Start Game button in Custom Game"
+    },
+    "ui.custom.need_enemy_short": {
+      "category": "ui_dialog",
+      "en": "NEED ENEMY",
+      "translation": "FEIND NOETIG",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Short red warning when no opposing AI slot is active"
+    },
+    "ui.missions.all_open": {
+      "category": "ui_dialog",
+      "en": "12/12 ALL OPEN",
+      "translation": "12/12 FREI",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Header badge when all 12 missions are unlocked"
+    },
+    "ui.missions.unlocked_fmt": {
+      "category": "ui_dialog",
+      "en": "UNLOCKED: %u/12",
+      "translation": "FREI: %u/12",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [
+        "%u"
+      ],
+      "notes": "Header badge showing unlocked mission count"
+    },
+    "ui.missions.orc_title": {
+      "category": "ui_dialog",
+      "en": "ORC CAMPAIGN",
+      "translation": "ORC-KAMPAGNE",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Header title for Orc campaign mission select"
+    },
+    "ui.missions.human_title": {
+      "category": "ui_dialog",
+      "en": "HUMAN CAMPAIGN",
+      "translation": "MENSCHEN-KAMPAGNE",
+      "max_chars": 20,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Header title for Human campaign mission select"
+    },
+    "ui.missions.select": {
+      "category": "ui_dialog",
+      "en": "SELECT MISSION",
+      "translation": "MISSION WAEHLEN",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Mission list section header"
+    },
+    "ui.missions.unlock_on": {
+      "category": "ui_dialog",
+      "en": "[U] ALL OPEN",
+      "translation": "[U] ALLE FREI",
+      "max_chars": 16,
+      "hotkey": "U",
+      "placeholders": [],
+      "notes": "Hint when unlock-all is active"
+    },
+    "ui.missions.unlock_hint": {
+      "category": "ui_dialog",
+      "en": "[U] UNLOCK ALL",
+      "translation": "[U] ALLE FREI",
+      "max_chars": 18,
+      "hotkey": "U",
+      "placeholders": [],
+      "notes": "Hint for pressing U to unlock all missions"
+    },
+    "ui.missions.tag_next": {
+      "category": "ui_dialog",
+      "en": "NEXT",
+      "translation": "NEU",
+      "max_chars": 8,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Tag for latest unlocked campaign mission"
+    },
+    "ui.missions.tag_play": {
+      "category": "ui_dialog",
+      "en": "PLAY",
+      "translation": "SPIEL",
+      "max_chars": 8,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Tag for unlocked mission in unlock-all mode"
+    },
+    "ui.missions.tag_done": {
+      "category": "ui_dialog",
+      "en": "DONE",
+      "translation": "KLAR",
+      "max_chars": 8,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Tag for completed earlier mission"
+    },
+    "ui.missions.tag_locked": {
+      "category": "ui_dialog",
+      "en": "LOCKED",
+      "translation": "SPERRE",
+      "max_chars": 10,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Tag for locked campaign mission"
+    },
+    "ui.missions.play_fmt": {
+      "category": "ui_button",
+      "en": "@1P@2lay %02u",
+      "translation": "@1S@2tart %02u",
+      "max_chars": 14,
+      "hotkey": "S",
+      "placeholders": [
+        "@1..@2",
+        "%02u"
+      ],
+      "notes": "Primary button to play latest unlocked mission"
+    },
+    "ui.campaign.title": {
+      "category": "ui_dialog",
+      "en": "SINGLEPLAYER",
+      "translation": "EINZELSPIELER",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Header title of Singleplayer faction/mode select"
+    },
+    "ui.campaign.human_title": {
+      "category": "ui_dialog",
+      "en": "HUMAN",
+      "translation": "MENSCHEN",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Left faction card title in Singleplayer"
+    },
+    "ui.campaign.human_badge": {
+      "category": "ui_dialog",
+      "en": "ALLIANCE",
+      "translation": "ALLIANZ",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Left faction card subtitle in Singleplayer"
+    },
+    "ui.campaign.human_d1": {
+      "category": "ui_dialog",
+      "en": "DEFEND THE KINGDOM",
+      "translation": "VERTEIDIGE DAS REICH",
+      "max_chars": 24,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Human campaign card description line"
+    },
+    "ui.campaign.orc_title": {
+      "category": "ui_dialog",
+      "en": "ORCS",
+      "translation": "ORCS",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Right faction card title in Singleplayer"
+    },
+    "ui.campaign.orc_badge": {
+      "category": "ui_dialog",
+      "en": "HORDE",
+      "translation": "HORDE",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Right faction card subtitle in Singleplayer"
+    },
+    "ui.campaign.orc_d1": {
+      "category": "ui_dialog",
+      "en": "CONQUER AZEROTH",
+      "translation": "EROBERE AZEROTH",
+      "max_chars": 24,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Orc campaign card description line"
+    },
+    "ui.campaign.missions_12": {
+      "category": "ui_dialog",
+      "en": "12 STORY MISSIONS",
+      "translation": "12 KAMPAGNEN-MISSIONEN",
+      "max_chars": 24,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Story mission count subtitle"
+    },
+    "ui.campaign.custom_title": {
+      "category": "ui_dialog",
+      "en": "CUSTOM GAME",
+      "translation": "EIGENES SPIEL",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Custom Game card title in Singleplayer"
+    },
+    "ui.campaign.custom_d1": {
+      "category": "ui_dialog",
+      "en": "4-SLOT SKIRMISH (1P + UP TO 3 AI)",
+      "translation": "4-SLOT-GEFECHT (1P + BIS 3 KI)",
+      "max_chars": 36,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Custom Game card description in Singleplayer"
+    },
+    "ui.campaign.custom_d2": {
+      "category": "ui_dialog",
+      "en": "TEAMS & MAPS",
+      "translation": "TEAMS & KARTEN",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Custom Game card right detail in Singleplayer"
+    },
+    "ui.load.hint_keys": {
+      "category": "ui_dialog",
+      "en": "CLICK OR 1-7",
+      "translation": "KLICK ODER 1-7",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Hint in Load Game save slot list header"
+    },
+    "ui.load.no_save": {
+      "category": "ui_dialog",
+      "en": "NO SAVED GAME",
+      "translation": "KEIN SPIELSTAND",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Empty slot detail message in Load Game"
+    },
+    "ui.load.click_ready": {
+      "category": "ui_dialog",
+      "en": "CLICK TO LOAD",
+      "translation": "KLICK ZUM LADEN",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Occupied slot action prompt in Load Game"
+    },
+    "ui.load.select_occupied": {
+      "category": "ui_dialog",
+      "en": "SELECT SAVED SLOT",
+      "translation": "SLOT WAEHLEN",
+      "max_chars": 20,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Hint when empty slot is highlighted in Load Game"
+    },
+    "ui.options.loc_active": {
+      "category": "ui_dialog",
+      "en": "INTERFACE LANGUAGE",
+      "translation": "MENUESPRACHE",
+      "max_chars": 22,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Language card subtitle in Options hub"
+    },
+    "ui.options.profile_hdr": {
+      "category": "ui_dialog",
+      "en": "PROFILE",
+      "translation": "PROFIL",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Profile summary card header in Options hub"
+    },
+    "ui.options.summary": {
+      "category": "ui_dialog",
+      "en": "SUMMARY",
+      "translation": "UEBERSICHT",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Right summary panel header in Options submenus"
+    },
+    "ui.options.display_mode": {
+      "category": "ui_dialog",
+      "en": "DISPLAY MODE",
+      "translation": "ANZEIGEMODUS",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Display mode section label in Graphics options"
     }
   }
 }

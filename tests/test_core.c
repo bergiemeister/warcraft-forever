@@ -7098,14 +7098,14 @@ int main(int argc, char **argv)
                     }
                 }
                 if (!check(war_loc_init(argv[1], "de") &&
-                               war_loc_entry_count() == 726 &&
+                               war_loc_entry_count() == 758 &&
                                strcmp(war_loc_get("ui.online.title", ""),
                                       "ONLINE-MEHRSPIELER") == 0 &&
                                strcmp(war_loc_get("ui.mp.online", ""),
                                       "@1O@2nline") == 0 &&
                                strcmp(war_loc_get("ui.mp.lan", ""),
                                       "@1L@2AN") == 0,
-                           "online localization entries (726) load in de.json")) {
+                           "online localization entries (758) load in de.json")) {
                     war_loc_shutdown();
                     war_gameplay_leave(&pt_gp);
                     war_session_shutdown(&pt_sess);
@@ -13163,6 +13163,61 @@ int main(int argc, char **argv)
                     }
                     war_gameplay_leave(&cg);
                     war_session_shutdown(&cs);
+                }
+
+                /* 10u. Singleplayer 4-slot Custom Game (1P + 3x AI): Random Map picks 4-start Forest/Swamp & initializes 4 owners */
+                {
+                    static WarSession sp4;
+                    WarLanConfig cfg4;
+                    int all_4_ok = 1;
+                    int owner_seen[4] = {0, 0, 0, 0};
+
+                    memset(&cfg4, 0, sizeof(cfg4));
+                    for (int sl = 0; sl < 4; sl++) {
+                        cfg4.active[sl] = 1;
+                        cfg4.is_ai[sl] = (sl > 0) ? 1u : 0u;
+                        cfg4.race[sl] = (uint8_t)(sl & 1);
+                        cfg4.team[sl] = (uint8_t)sl;
+                        cfg4.slot_diff[sl] = WAR_AI_EASY;
+                    }
+                    cfg4.army[0] = 2; /* 1 worker */
+                    cfg4.army[1] = 2; /* 1 footman/grunt */
+                    cfg4.map_group = 3;
+                    cfg4.map_index = 1; /* Random Map */
+                    cfg4.difficulty = WAR_AI_EASY;
+                    for (uint32_t sd = 1; sd <= 30; sd++) {
+                        unsigned int sc_id = war_lan_resolve_scenario(&cfg4, sd * 0x10001u);
+
+                        if (sc_id < 0x95u || sc_id >= 0xa3u) {
+                            all_4_ok = 0;
+                        }
+                    }
+                    cfg4.map_group = 0;
+                    cfg4.map_index = 0; /* Forest 1 (4 starts) */
+                    cfg4.seed = 42u;
+                    if (!check(all_4_ok &&
+                                   war_session_init_lan(&sp4, war, war_size,
+                                                        war_lan_resolve_scenario(&cfg4, cfg4.seed),
+                                                        0, &cfg4, 0),
+                               "new experience / custom: 4-slot SP Custom Game resolves 4-start maps & initializes offline session")) {
+                        free(war);
+                        return 1;
+                    }
+                    for (int k = 0; k < sp4.sim.count; k++) {
+                        if (sp4.sim.units[k].active && sp4.sim.units[k].owner < 4) {
+                            owner_seen[sp4.sim.units[k].owner] = 1;
+                        }
+                    }
+                    if (!check(owner_seen[0] && owner_seen[1] &&
+                                   owner_seen[2] && owner_seen[3] &&
+                                   sp4.sim.ai_player_mask == 0x0eu &&
+                                   !sp4.packets.lockstep_enabled,
+                               "4-slot SP Custom Game spawns Player + AI 1 + AI 2 + AI 3 offline")) {
+                        war_session_shutdown(&sp4);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&sp4);
                 }
             }
         }
