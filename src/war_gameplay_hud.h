@@ -35,5 +35,7 @@ int war_gameplay_hud_idle_worker_hit(const WarGameplay *gameplay, int x, int y);
 int war_gameplay_hud_exp_spec_hit(const WarGameplay *gameplay, int x, int y);
 int war_gameplay_hud_exp_autocast_slot_at(const WarGameplay *gameplay, int x,
                                            int y);
+int war_gameplay_hud_exp_portrait_spec_icon(int gameplay_mode,
+                                            const WarSimUnit *unit);
 
 #endif

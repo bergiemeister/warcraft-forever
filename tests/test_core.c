@@ -13220,6 +13220,62 @@ int main(int argc, char **argv)
                     war_session_shutdown(&sp4);
                 }
             }
+            /* 10v. NewExp portrait spec mini-icon badge helper */
+            {
+                WarSimUnit u;
+
+                memset(&u, 0, sizeof(u));
+                u.active = 1;
+                u.type = 0x00; /* Footman / Warrior */
+                u.exp_spec = 1; /* Protection */
+                if (!check(war_gameplay_hud_exp_portrait_spec_icon(
+                               WAR_GAMEPLAY_NEW, &u) == WAR_EXP_ICON_NONE &&
+                           war_gameplay_hud_exp_portrait_spec_icon(
+                               WAR_GAMEPLAY_CLASSIC, &u) == WAR_EXP_ICON_NONE &&
+                           war_gameplay_hud_exp_portrait_spec_icon(
+                               WAR_GAMEPLAY_NEW_EXPERIENCE, &u) ==
+                               WAR_EXP_ICON_WARRIOR_PROT,
+                           "NewExp portrait spec badge resolves only in NewExp mode for specced Warrior(Prot)")) {
+                    free(war);
+                    return 1;
+                }
+                u.exp_spec = 2; /* Fury */
+                if (!check(war_gameplay_hud_exp_portrait_spec_icon(
+                               WAR_GAMEPLAY_NEW_EXPERIENCE, &u) ==
+                               WAR_EXP_ICON_WARRIOR_FURY,
+                           "NewExp portrait spec badge distinguishes Warrior(Fury)")) {
+                    free(war);
+                    return 1;
+                }
+                u.exp_spec = 0; /* Unskilled */
+                if (!check(war_gameplay_hud_exp_portrait_spec_icon(
+                               WAR_GAMEPLAY_NEW_EXPERIENCE, &u) ==
+                               WAR_EXP_ICON_NONE,
+                           "NewExp portrait spec badge hidden when unit has not skilled a spec")) {
+                    free(war);
+                    return 1;
+                }
+                u.type = 0x1a; /* Skeleton */
+                u.exp_is_skeleton = 1;
+                u.exp_spec = 1;
+                if (!check(war_gameplay_hud_exp_portrait_spec_icon(
+                               WAR_GAMEPLAY_NEW_EXPERIENCE, &u) ==
+                               WAR_EXP_ICON_NONE,
+                           "NewExp portrait spec badge hidden for Skeleton")) {
+                    free(war);
+                    return 1;
+                }
+                u.exp_is_skeleton = 0;
+                u.type = 0x08; /* Archer (fixed Marksmanship) */
+                u.exp_spec = 1;
+                if (!check(war_gameplay_hud_exp_portrait_spec_icon(
+                               WAR_GAMEPLAY_NEW_EXPERIENCE, &u) ==
+                               WAR_EXP_ICON_NONE,
+                           "NewExp portrait spec badge hidden for fixed-spec units")) {
+                    free(war);
+                    return 1;
+                }
+            }
         }
         free(war);
     }

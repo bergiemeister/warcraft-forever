@@ -247,8 +247,8 @@ static void draw_formation_button_icon(SDL_Renderer *renderer,
     }
 }
 
-static int draw_exp_custom_icon(SDL_Renderer *renderer, int icon_id,
-                                int ix, int iy)
+static int draw_exp_custom_icon_scaled(SDL_Renderer *renderer, int icon_id,
+                                       int ix, int iy, int iw, int ih)
 {
     const uint8_t *rgb = war_exp_icon_rgb(icon_id);
     Uint32 pixels[WAR_EXP_ICON_W * WAR_EXP_ICON_H];
@@ -256,7 +256,7 @@ static int draw_exp_custom_icon(SDL_Renderer *renderer, int icon_id,
     SDL_Rect dst;
     int i;
 
-    if (!renderer || !rgb) {
+    if (!renderer || !rgb || iw < 1 || ih < 1) {
         return 0;
     }
     for (i = 0; i < WAR_EXP_ICON_W * WAR_EXP_ICON_H; i++) {
@@ -272,14 +272,111 @@ static int draw_exp_custom_icon(SDL_Renderer *renderer, int icon_id,
     if (!tex) {
         return 0;
     }
+    if (iw != WAR_EXP_ICON_W || ih != WAR_EXP_ICON_H) {
+        SDL_SetTextureScaleMode(tex, SDL_ScaleModeBest);
+    }
     SDL_UpdateTexture(tex, NULL, pixels, WAR_EXP_ICON_W * (int)sizeof(Uint32));
     dst.x = ix;
     dst.y = iy;
-    dst.w = WAR_EXP_ICON_W;
-    dst.h = WAR_EXP_ICON_H;
+    dst.w = iw;
+    dst.h = ih;
     SDL_RenderCopy(renderer, tex, NULL, &dst);
     SDL_DestroyTexture(tex);
     return 1;
+}
+
+static int draw_exp_custom_icon(SDL_Renderer *renderer, int icon_id,
+                                int ix, int iy)
+{
+    return draw_exp_custom_icon_scaled(renderer, icon_id, ix, iy,
+                                       WAR_EXP_ICON_W, WAR_EXP_ICON_H);
+}
+
+int war_gameplay_hud_exp_portrait_spec_icon(int gameplay_mode,
+                                            const WarSimUnit *unit)
+{
+    WarExpClass cls;
+
+    if (gameplay_mode != WAR_GAMEPLAY_NEW_EXPERIENCE || !unit ||
+        war_sim_is_building(unit) || !war_exp_is_eligible_type(unit->type) ||
+        unit->exp_is_skeleton || unit->type == 0x1a) {
+        return WAR_EXP_ICON_NONE;
+    }
+    cls = war_exp_class_for_type(unit->type);
+    if (!war_exp_class_has_spec_choice(cls) || unit->exp_spec == 0) {
+        return WAR_EXP_ICON_NONE;
+    }
+    return war_exp_spec_custom_icon(cls, unit->exp_spec);
+}
+
+static void draw_exp_portrait_spec_badge(SDL_Renderer *renderer,
+                                         const WarGameplay *gameplay,
+                                         const WarSimUnit *unit, int px, int py,
+                                         int pw, int ph)
+{
+    int icon_id;
+    int bw;
+    int bh;
+    int bx;
+    int by;
+    SDL_Rect frame;
+
+    if (!renderer || !gameplay || !unit || pw < 10 || ph < 7) {
+        return;
+    }
+    icon_id = war_gameplay_hud_exp_portrait_spec_icon(gameplay->gameplay_new,
+                                                      unit);
+    if (icon_id == WAR_EXP_ICON_NONE) {
+        return;
+    }
+    if (pw >= 50 && ph >= 34) {
+        bw = 20;
+        bh = 14;
+    } else if (pw >= 36 && ph >= 24) {
+        bw = 16;
+        bh = 12;
+    } else if (pw >= 26 && ph >= 14) {
+        bw = 13;
+        bh = 10;
+    } else if (pw >= 18 && ph >= 10) {
+        bw = 10;
+        bh = 8;
+    } else {
+        bw = (pw * 5) / 9;
+        bh = (ph * 3) / 4;
+        if (bw < 6) {
+            bw = 6;
+        }
+        if (bh < 5) {
+            bh = 5;
+        }
+    }
+    bx = px + pw - bw;
+    by = py + ph - bh;
+    if (bw >= 10 && bh >= 8) {
+        frame.x = bx - 1;
+        frame.y = by - 1;
+        frame.w = bw + 1;
+        frame.h = bh + 1;
+        SDL_SetRenderDrawColor(renderer, 16, 12, 8, 255);
+        SDL_RenderFillRect(renderer, &frame);
+        draw_exp_custom_icon_scaled(renderer, icon_id, bx + 1, by + 1, bw - 2,
+                                    bh - 2);
+        frame.x = bx;
+        frame.y = by;
+        frame.w = bw;
+        frame.h = bh;
+        SDL_SetRenderDrawColor(renderer, 240, 204, 88, 255);
+        SDL_RenderDrawRect(renderer, &frame);
+    } else {
+        draw_exp_custom_icon_scaled(renderer, icon_id, bx, by, bw, bh);
+        frame.x = bx;
+        frame.y = by;
+        frame.w = bw;
+        frame.h = bh;
+        SDL_SetRenderDrawColor(renderer, 240, 204, 88, 255);
+        SDL_RenderDrawRect(renderer, &frame);
+    }
 }
 
 static void draw_exp_ability_button(SDL_Renderer *renderer,
@@ -1658,6 +1755,9 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             war_grp_draw(renderer, &session->command_icons, unit_face[unit->type],
                          STATUS_X + 6 * HUD_SCALE, STATUS_Y + 4 * HUD_SCALE,
                          session->palette, 0, HUD_SCALE);
+            draw_exp_portrait_spec_badge(
+                renderer, gameplay, unit, STATUS_X + 6 * HUD_SCALE,
+                STATUS_Y + 4 * HUD_SCALE, 27 * HUD_SCALE, 19 * HUD_SCALE);
             grp = war_controls_unit_group(&gameplay->controls,
                                           session->sim.selected[0]);
             if (grp > 0) {
@@ -1979,6 +2079,11 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                              STATUS_X + icon_x[slot] * HUD_SCALE,
                              STATUS_Y + icon_y[slot] * HUD_SCALE,
                              session->palette, 0, HUD_SCALE);
+                draw_exp_portrait_spec_badge(
+                    renderer, gameplay, slot_unit,
+                    STATUS_X + icon_x[slot] * HUD_SCALE,
+                    STATUS_Y + icon_y[slot] * HUD_SCALE, 27 * HUD_SCALE,
+                    19 * HUD_SCALE);
                 grp = war_controls_unit_group(&gameplay->controls,
                                               session->sim.selected[slot]);
                 if (grp > 0) {
@@ -2077,6 +2182,8 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                                           unit_face[slot_unit->type],
                                           cx + 1, cy + 1, iw, ih,
                                           session->palette, 255);
+                draw_exp_portrait_spec_badge(renderer, gameplay, slot_unit,
+                                             cx + 1, cy + 1, iw, ih);
                 if (cw >= 24) {
                     grp = war_controls_unit_group(&gameplay->controls,
                                                   session->sim.selected[slot]);
