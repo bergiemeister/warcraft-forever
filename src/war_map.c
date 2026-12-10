@@ -47,6 +47,220 @@ static unsigned char palette_color(const WarTerrain *terrain,
     return (unsigned char)(terrain->palette[i] << 2);
 }
 
+#define TERRAIN_TEX_W (WAR_MAP_SIZE * 16)
+#define TERRAIN_TEX_H (WAR_MAP_SIZE * 16)
+#define TERRAIN_CACHE_SLOTS 4
+
+typedef struct {
+    const WarTerrain *terrain;
+    SDL_Renderer *renderer;
+    SDL_Texture *tex;
+    uint32_t *pixels;
+    uint16_t tiles[WAR_MAP_TILES];
+    int initialized;
+} TerrainRenderCache;
+
+static TerrainRenderCache terrain_caches[TERRAIN_CACHE_SLOTS];
+
+static void terrain_cache_clear_slot(TerrainRenderCache *c, int destroy_tex)
+{
+    if (c->tex && destroy_tex) {
+        SDL_DestroyTexture(c->tex);
+    }
+    free(c->pixels);
+    memset(c, 0, sizeof(*c));
+}
+
+void war_terrain_invalidate_renderer(SDL_Renderer *renderer)
+{
+    int i;
+
+    if (!renderer) {
+        return;
+    }
+    for (i = 0; i < TERRAIN_CACHE_SLOTS; i++) {
+        if (terrain_caches[i].renderer == renderer) {
+            terrain_cache_clear_slot(&terrain_caches[i], 1);
+        }
+    }
+}
+
+static void terrain_cache_drop_terrain(const WarTerrain *terrain)
+{
+    int i;
+
+    if (!terrain) {
+        return;
+    }
+    for (i = 0; i < TERRAIN_CACHE_SLOTS; i++) {
+        if (terrain_caches[i].terrain == terrain) {
+            terrain_cache_clear_slot(&terrain_caches[i], 1);
+        }
+    }
+}
+
+static void raster_minitile_argb(uint32_t *buf, int stride,
+                                 const WarTerrain *terrain,
+                                 const uint32_t pal32[256], uint16_t id, int x,
+                                 int y)
+{
+    size_t base = ((id & 0xffe0u) >> 5) * 64;
+    unsigned flip_x = (id & 2u) != 0;
+    unsigned flip_y = (id & 1u) != 0;
+    int row;
+    int col;
+
+    if (!terrain->pixels || base + 64 > terrain->pixels_size) {
+        return;
+    }
+    for (row = 0; row < 8; row++) {
+        int source_row = flip_y ? 7 - row : row;
+        const unsigned char *src = terrain->pixels + base + source_row * 8;
+        uint32_t *dst = buf + (size_t)(y + row) * (size_t)stride + (size_t)x;
+
+        for (col = 0; col < 8; col++) {
+            int source_col = flip_x ? (7 - col) : col;
+
+            dst[col] = pal32[src[source_col]];
+        }
+    }
+}
+
+static void raster_tile_argb(uint32_t *buf, int stride,
+                             const WarTerrain *terrain,
+                             const uint32_t pal32[256], uint16_t tile_word,
+                             int tx, int ty)
+{
+    size_t quad = (tile_word & 0x7ffu) * 8;
+    uint16_t ids[4];
+    int px = tx * 16;
+    int py = ty * 16;
+    int i;
+
+    if (!terrain->quads || quad + 8 > terrain->quads_size) {
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        ids[i] = rd16(terrain->quads + quad + i * 2);
+    }
+    raster_minitile_argb(buf, stride, terrain, pal32, ids[0], px, py);
+    raster_minitile_argb(buf, stride, terrain, pal32, ids[1], px + 8, py);
+    raster_minitile_argb(buf, stride, terrain, pal32, ids[2], px, py + 8);
+    raster_minitile_argb(buf, stride, terrain, pal32, ids[3], px + 8, py + 8);
+}
+
+static TerrainRenderCache *terrain_cache_acquire(SDL_Renderer *renderer,
+                                                 const WarTerrain *terrain)
+{
+    int i;
+    int free_idx = -1;
+    TerrainRenderCache *c;
+    uint32_t pal32[256];
+
+    for (i = 0; i < TERRAIN_CACHE_SLOTS; i++) {
+        if (terrain_caches[i].terrain == terrain &&
+            terrain_caches[i].renderer == renderer &&
+            terrain_caches[i].tex && terrain_caches[i].pixels) {
+            return &terrain_caches[i];
+        }
+        if (free_idx < 0 && !terrain_caches[i].tex) {
+            free_idx = i;
+        }
+    }
+    if (free_idx < 0) {
+        free_idx = 0;
+        terrain_cache_clear_slot(&terrain_caches[free_idx], 1);
+    }
+    c = &terrain_caches[free_idx];
+    c->pixels = (uint32_t *)calloc((size_t)TERRAIN_TEX_W * TERRAIN_TEX_H,
+                                   sizeof(uint32_t));
+    if (!c->pixels) {
+        return NULL;
+    }
+    c->tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                               SDL_TEXTUREACCESS_STREAMING, TERRAIN_TEX_W,
+                               TERRAIN_TEX_H);
+    if (!c->tex) {
+        free(c->pixels);
+        c->pixels = NULL;
+        return NULL;
+    }
+    c->terrain = terrain;
+    c->renderer = renderer;
+    c->initialized = 0;
+    for (i = 0; i < 256; i++) {
+        uint8_t r = palette_color(terrain, (unsigned char)i, 0);
+        uint8_t g = palette_color(terrain, (unsigned char)i, 1);
+        uint8_t b = palette_color(terrain, (unsigned char)i, 2);
+
+        pal32[i] = 0xff000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+    }
+    for (i = 0; i < WAR_MAP_TILES; i++) {
+        c->tiles[i] = terrain->tiles[i];
+        raster_tile_argb(c->pixels, TERRAIN_TEX_W, terrain, pal32,
+                         terrain->tiles[i], i % WAR_MAP_SIZE, i / WAR_MAP_SIZE);
+    }
+    SDL_UpdateTexture(c->tex, NULL, c->pixels,
+                      TERRAIN_TEX_W * (int)sizeof(uint32_t));
+    c->initialized = 1;
+    return c;
+}
+
+static void terrain_cache_sync(TerrainRenderCache *c, const WarTerrain *terrain)
+{
+    int i;
+    int dirty = 0;
+    int min_tx = WAR_MAP_SIZE;
+    int min_ty = WAR_MAP_SIZE;
+    int max_tx = -1;
+    int max_ty = -1;
+    uint32_t pal32[256];
+
+    if (!c || !c->initialized) {
+        return;
+    }
+    for (i = 0; i < WAR_MAP_TILES; i++) {
+        if (c->tiles[i] != terrain->tiles[i]) {
+            if (!dirty) {
+                int p;
+
+                for (p = 0; p < 256; p++) {
+                    uint8_t r = palette_color(terrain, (unsigned char)p, 0);
+                    uint8_t g = palette_color(terrain, (unsigned char)p, 1);
+                    uint8_t b = palette_color(terrain, (unsigned char)p, 2);
+
+                    pal32[p] = 0xff000000u | ((uint32_t)r << 16) |
+                               ((uint32_t)g << 8) | b;
+                }
+                dirty = 1;
+            }
+            {
+                int tx = i % WAR_MAP_SIZE;
+                int ty = i / WAR_MAP_SIZE;
+
+                c->tiles[i] = terrain->tiles[i];
+                raster_tile_argb(c->pixels, TERRAIN_TEX_W, terrain, pal32,
+                                 terrain->tiles[i], tx, ty);
+                if (tx < min_tx) min_tx = tx;
+                if (tx > max_tx) max_tx = tx;
+                if (ty < min_ty) min_ty = ty;
+                if (ty > max_ty) max_ty = ty;
+            }
+        }
+    }
+    if (dirty) {
+        SDL_Rect r;
+
+        r.x = min_tx * 16;
+        r.y = min_ty * 16;
+        r.w = (max_tx - min_tx + 1) * 16;
+        r.h = (max_ty - min_ty + 1) * 16;
+        SDL_UpdateTexture(c->tex, &r,
+                          c->pixels + (size_t)r.y * TERRAIN_TEX_W + r.x,
+                          TERRAIN_TEX_W * (int)sizeof(uint32_t));
+    }
+}
+
 static void draw_minitile(SDL_Renderer *renderer, const WarTerrain *terrain,
                           uint16_t id, int x, int y, int scale)
 {
@@ -259,6 +473,7 @@ void war_terrain_free(WarTerrain *terrain)
     if (!terrain) {
         return;
     }
+    terrain_cache_drop_terrain(terrain);
     free(terrain->quads);
     free(terrain->pixels);
     free(terrain->palette);
@@ -660,6 +875,34 @@ void war_terrain_render_px_scaled(SDL_Renderer *renderer,
         scroll_py = 0;
     } else if (scroll_py > max_py) {
         scroll_py = max_py;
+    }
+    {
+        TerrainRenderCache *c = terrain_cache_acquire(renderer, terrain);
+
+        if (c) {
+            SDL_Rect src;
+            SDL_Rect dst;
+
+            terrain_cache_sync(c, terrain);
+            src.x = scroll_px;
+            src.y = scroll_py;
+            src.w = world_w;
+            src.h = world_h;
+            if (src.x + src.w > TERRAIN_TEX_W) {
+                src.w = TERRAIN_TEX_W - src.x;
+            }
+            if (src.y + src.h > TERRAIN_TEX_H) {
+                src.h = TERRAIN_TEX_H - src.y;
+            }
+            dst.x = origin_x;
+            dst.y = origin_y;
+            dst.w = src.w * scale;
+            dst.h = src.h * scale;
+            if (src.w > 0 && src.h > 0) {
+                SDL_RenderCopy(renderer, c->tex, &src, &dst);
+            }
+            return;
+        }
     }
     start_tx = scroll_px / 16;
     start_ty = scroll_py / 16;

@@ -247,17 +247,80 @@ static void draw_formation_button_icon(SDL_Renderer *renderer,
     }
 }
 
-static int draw_exp_custom_icon_scaled(SDL_Renderer *renderer, int icon_id,
-                                       int ix, int iy, int iw, int ih)
+#define EXP_ICON_CACHE_OWNERS 2
+
+typedef struct {
+    SDL_Renderer *renderer;
+    SDL_Texture *tex_near[WAR_EXP_ICON_COUNT + 1];
+    SDL_Texture *tex_best[WAR_EXP_ICON_COUNT + 1];
+} ExpIconOwnerCache;
+
+static ExpIconOwnerCache exp_icon_caches[EXP_ICON_CACHE_OWNERS];
+
+void war_gameplay_hud_invalidate_renderer(SDL_Renderer *renderer)
 {
-    const uint8_t *rgb = war_exp_icon_rgb(icon_id);
-    Uint32 pixels[WAR_EXP_ICON_W * WAR_EXP_ICON_H];
-    SDL_Texture *tex;
-    SDL_Rect dst;
+    int s;
     int i;
 
-    if (!renderer || !rgb || iw < 1 || ih < 1) {
-        return 0;
+    if (!renderer) {
+        return;
+    }
+    for (s = 0; s < EXP_ICON_CACHE_OWNERS; s++) {
+        if (exp_icon_caches[s].renderer == renderer) {
+            for (i = 0; i <= WAR_EXP_ICON_COUNT; i++) {
+                if (exp_icon_caches[s].tex_near[i]) {
+                    SDL_DestroyTexture(exp_icon_caches[s].tex_near[i]);
+                }
+                if (exp_icon_caches[s].tex_best[i]) {
+                    SDL_DestroyTexture(exp_icon_caches[s].tex_best[i]);
+                }
+            }
+            memset(&exp_icon_caches[s], 0, sizeof(exp_icon_caches[s]));
+        }
+    }
+}
+
+static SDL_Texture *acquire_exp_icon_texture(SDL_Renderer *renderer,
+                                             int icon_id, int best_scale)
+{
+    const uint8_t *rgb;
+    int s;
+    int slot = -1;
+    int free_slot = -1;
+    SDL_Texture **table;
+    Uint32 pixels[WAR_EXP_ICON_W * WAR_EXP_ICON_H];
+    SDL_Texture *tex;
+    int i;
+
+    if (!renderer || icon_id <= 0 || icon_id > WAR_EXP_ICON_COUNT) {
+        return NULL;
+    }
+    for (s = 0; s < EXP_ICON_CACHE_OWNERS; s++) {
+        if (exp_icon_caches[s].renderer == renderer) {
+            slot = s;
+            break;
+        }
+        if (free_slot < 0 && !exp_icon_caches[s].renderer) {
+            free_slot = s;
+        }
+    }
+    if (slot < 0) {
+        if (free_slot >= 0) {
+            slot = free_slot;
+        } else {
+            slot = 0;
+            war_gameplay_hud_invalidate_renderer(exp_icon_caches[0].renderer);
+        }
+        exp_icon_caches[slot].renderer = renderer;
+    }
+    table = best_scale ? exp_icon_caches[slot].tex_best
+                       : exp_icon_caches[slot].tex_near;
+    if (table[icon_id]) {
+        return table[icon_id];
+    }
+    rgb = war_exp_icon_rgb(icon_id);
+    if (!rgb) {
+        return NULL;
     }
     for (i = 0; i < WAR_EXP_ICON_W * WAR_EXP_ICON_H; i++) {
         Uint32 r = rgb[i * 3 + 0];
@@ -270,18 +333,35 @@ static int draw_exp_custom_icon_scaled(SDL_Renderer *renderer, int icon_id,
                             SDL_TEXTUREACCESS_STATIC, WAR_EXP_ICON_W,
                             WAR_EXP_ICON_H);
     if (!tex) {
-        return 0;
+        return NULL;
     }
-    if (iw != WAR_EXP_ICON_W || ih != WAR_EXP_ICON_H) {
+    if (best_scale) {
         SDL_SetTextureScaleMode(tex, SDL_ScaleModeBest);
     }
     SDL_UpdateTexture(tex, NULL, pixels, WAR_EXP_ICON_W * (int)sizeof(Uint32));
+    table[icon_id] = tex;
+    return tex;
+}
+
+static int draw_exp_custom_icon_scaled(SDL_Renderer *renderer, int icon_id,
+                                       int ix, int iy, int iw, int ih)
+{
+    int best_scale = (iw != WAR_EXP_ICON_W || ih != WAR_EXP_ICON_H);
+    SDL_Texture *tex;
+    SDL_Rect dst;
+
+    if (!renderer || iw < 1 || ih < 1) {
+        return 0;
+    }
+    tex = acquire_exp_icon_texture(renderer, icon_id, best_scale);
+    if (!tex) {
+        return 0;
+    }
     dst.x = ix;
     dst.y = iy;
     dst.w = iw;
     dst.h = ih;
     SDL_RenderCopy(renderer, tex, NULL, &dst);
-    SDL_DestroyTexture(tex);
     return 1;
 }
 

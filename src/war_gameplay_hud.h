@@ -37,5 +37,6 @@ int war_gameplay_hud_exp_autocast_slot_at(const WarGameplay *gameplay, int x,
                                            int y);
 int war_gameplay_hud_exp_portrait_spec_icon(int gameplay_mode,
                                             const WarSimUnit *unit);
+void war_gameplay_hud_invalidate_renderer(SDL_Renderer *renderer);
 
 #endif

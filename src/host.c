@@ -16,6 +16,7 @@
 #include "war_experience.h"
 #include "war_font.h"
 #include "war_gameplay.h"
+#include "war_gameplay_hud.h"
 #include "war_graphics.h"
 #include "war_icon_data.h"
 #include "war_input.h"
@@ -79,7 +80,7 @@
 #define OPTION_COOP_ROLE_RESET 0x85
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.6.1"
+#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.6.2"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -2667,6 +2668,11 @@ static void sync_logical_frame_size(SDL_Window *window,
 
         if (new_surf && new_rend) {
             if (*renderer_ptr) {
+                war_graphics_invalidate_renderer(*renderer_ptr);
+                war_terrain_invalidate_renderer(*renderer_ptr);
+                war_fog_invalidate_renderer(*renderer_ptr);
+                war_hud_invalidate_renderer(*renderer_ptr);
+                war_gameplay_hud_invalidate_renderer(*renderer_ptr);
                 SDL_DestroyRenderer(*renderer_ptr);
             }
             if (vk_frame_surface) {
@@ -2772,6 +2778,15 @@ static void option_present(SDL_Renderer *renderer)
     if (option_screen_texture) {
         SDL_SetRenderTarget(renderer, option_screen_texture);
         SDL_RenderSetLogicalSize(renderer, current_logical_w, current_logical_h);
+    }
+}
+
+static void pace_frame(Uint32 frame_start_ms)
+{
+    Uint32 spent = SDL_GetTicks() - frame_start_ms;
+
+    if (spent < 16u) {
+        SDL_Delay(16u - spent);
     }
 }
 
@@ -10476,6 +10491,7 @@ int main(int argc, char **argv)
     }
 
     while (running) {
+        Uint32 frame_start_ms = SDL_GetTicks();
         if (exit_frame >= 0 && frame >= exit_frame) {
             break;
         }
@@ -11022,7 +11038,7 @@ int main(int argc, char **argv)
             if (session_active && is_gameplay_ui_state(ui_state)) {
                 render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                 option_present(renderer);
-                SDL_Delay(16);
+                pace_frame(frame_start_ms);
                 frame++;
                 continue;
             }
@@ -11268,7 +11284,7 @@ int main(int argc, char **argv)
                 issue_test_command(&session);
                 render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                 option_present(renderer);
-                SDL_Delay(16);
+                pace_frame(frame_start_ms);
                 frame++;
                 continue;
             }
@@ -11285,7 +11301,7 @@ int main(int argc, char **argv)
                 issue_test_command(&session);
                 render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                 option_present(renderer);
-                SDL_Delay(16);
+                pace_frame(frame_start_ms);
                 frame++;
                 continue;
             }
@@ -11414,7 +11430,7 @@ int main(int argc, char **argv)
                 issue_test_command(&session);
                 render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                 option_present(renderer);
-                SDL_Delay(16);
+                pace_frame(frame_start_ms);
                 frame++;
                 continue;
             }
@@ -11480,7 +11496,7 @@ int main(int argc, char **argv)
             } else {
                 intro_frame_count++;
             }
-            SDL_Delay(16);
+            pace_frame(frame_start_ms);
             frame++;
             continue;
         }
@@ -11493,7 +11509,7 @@ int main(int argc, char **argv)
                 render_gameplay_synced(window, &renderer, &gameplay, ui_state,
                                        &session, session_active);
                 option_present(renderer);
-                SDL_Delay(16);
+                pace_frame(frame_start_ms);
                 frame++;
                 continue;
             }
@@ -11674,7 +11690,7 @@ int main(int argc, char **argv)
             } else {
                 briefing_frame_count++;
             }
-            SDL_Delay(16);
+            pace_frame(frame_start_ms);
             frame++;
             continue;
         }
@@ -11687,7 +11703,7 @@ int main(int argc, char **argv)
                                               &coop_active, &gameplay, &net,
                                               war, war_size, &ui_state);
                 if (ui_state != UI_STATE_END_SCREEN || !end_screen.active) {
-                    SDL_Delay(16);
+                    pace_frame(frame_start_ms);
                     frame++;
                     continue;
                 }
@@ -11714,7 +11730,7 @@ int main(int argc, char **argv)
                                   &net, &net_ready, war, war_size, data_dir,
                                   &ui_state);
             }
-            SDL_Delay(16);
+            pace_frame(frame_start_ms);
             frame++;
             continue;
         }
@@ -11853,7 +11869,7 @@ int main(int argc, char **argv)
                                         game_ui.palette, UI_SCALE);
                     }
                     option_present(renderer);
-                    SDL_Delay(16);
+                    pace_frame(frame_start_ms);
                     frame++;
                     continue;
                 }
@@ -11939,7 +11955,7 @@ int main(int argc, char **argv)
                     if (!is_gameplay_ui_state(ui_state)) {
                         render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                         option_present(renderer);
-                        SDL_Delay(16);
+                        pace_frame(frame_start_ms);
                         frame++;
                         continue;
                     }
@@ -12005,7 +12021,7 @@ int main(int argc, char **argv)
                         fprintf(stderr, "net tick: sent=%d received=%d sync_error=%d\n",
                                 net.sent, net.received, session.packets.sync_error);
                     }
-                    SDL_Delay(16);
+                    pace_frame(frame_start_ms);
                     frame++;
                     continue;
                 }
@@ -12058,7 +12074,7 @@ int main(int argc, char **argv)
                 render_gameplay_synced(window, &renderer, &gameplay, ui_state,
                                        &session, session_active);
                 option_present(renderer);
-                SDL_Delay(16);
+                pace_frame(frame_start_ms);
                 frame++;
                 continue;
             }
@@ -12843,7 +12859,7 @@ int main(int argc, char **argv)
                                          cursors, cursors_ready, ui.palette,
                                          logical_x, logical_y);
                     option_present(renderer);
-                    SDL_Delay(16);
+                    pace_frame(frame_start_ms);
                     frame++;
                     continue;
                 }
@@ -12899,7 +12915,7 @@ int main(int argc, char **argv)
                                          cursors, cursors_ready, ui.palette,
                                          logical_x, logical_y);
                     option_present(renderer);
-                    SDL_Delay(16);
+                    pace_frame(frame_start_ms);
                     frame++;
                     continue;
                 }
@@ -12912,7 +12928,7 @@ int main(int argc, char **argv)
                                          cursors, cursors_ready, ui.palette,
                                          logical_x, logical_y);
                     option_present(renderer);
-                    SDL_Delay(16);
+                    pace_frame(frame_start_ms);
                     frame++;
                     continue;
                 }
@@ -12938,7 +12954,7 @@ int main(int argc, char **argv)
                                          cursors, cursors_ready, ui.palette,
                                          logical_x, logical_y);
                     option_present(renderer);
-                    SDL_Delay(16);
+                    pace_frame(frame_start_ms);
                     frame++;
                     continue;
                 }
@@ -13019,7 +13035,7 @@ int main(int argc, char **argv)
                     issue_test_command(&session);
                     render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     option_present(renderer);
-                    SDL_Delay(16);
+                    pace_frame(frame_start_ms);
                     frame++;
                     continue;
                 } else {
@@ -13084,7 +13100,7 @@ int main(int argc, char **argv)
                                                    ui_state, &session,
                                                    session_active);
                             option_present(renderer);
-                            SDL_Delay(16);
+                            pace_frame(frame_start_ms);
                             frame++;
                             continue;
                         }
@@ -13360,7 +13376,7 @@ int main(int argc, char **argv)
                     if (session_active) {
                         render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                         option_present(renderer);
-                        SDL_Delay(16);
+                        pace_frame(frame_start_ms);
                         frame++;
                         continue;
                     }
@@ -13587,7 +13603,7 @@ int main(int argc, char **argv)
                     if (session_active) {
                         render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                         option_present(renderer);
-                        SDL_Delay(16);
+                        pace_frame(frame_start_ms);
                         frame++;
                         continue;
                     }
@@ -13987,7 +14003,7 @@ int main(int argc, char **argv)
                                                        &session,
                                                        session_active);
                                 option_present(renderer);
-                                SDL_Delay(16);
+                                pace_frame(frame_start_ms);
                                 frame++;
                                 continue;
                             }
@@ -14447,7 +14463,7 @@ int main(int argc, char **argv)
                     issue_test_command(&session);
                     render_gameplay_synced(window, &renderer, &gameplay, ui_state, &session, session_active);
                     option_present(renderer);
-                    SDL_Delay(16);
+                    pace_frame(frame_start_ms);
                     frame++;
                     continue;
                 }
@@ -14479,7 +14495,7 @@ int main(int argc, char **argv)
                                                        &session,
                                                        session_active);
                                 option_present(renderer);
-                                SDL_Delay(16);
+                                pace_frame(frame_start_ms);
                                 frame++;
                                 continue;
                             }
@@ -14609,7 +14625,7 @@ int main(int argc, char **argv)
                     &session, session_active);
                 draw_end_screen(renderer);
                 option_present(renderer);
-                SDL_Delay(16);
+                pace_frame(frame_start_ms);
                 frame++;
                 continue;
             }
@@ -14621,7 +14637,7 @@ int main(int argc, char **argv)
                                  cursors_ready, ui.palette, logical_x,
                                  logical_y);
             option_present(renderer);
-            SDL_Delay(16);
+            pace_frame(frame_start_ms);
             frame++;
             continue;
         }
@@ -14926,7 +14942,7 @@ int main(int argc, char **argv)
                 fprintf(stderr, "screenshot: failed %s\n", screenshot_path);
             }
         }
-        SDL_Delay(16);
+        pace_frame(frame_start_ms);
         frame++;
     }
 
@@ -14937,6 +14953,11 @@ int main(int argc, char **argv)
         SDL_DestroyTexture(option_screen_texture);
         option_screen_texture = NULL;
     }
+    war_graphics_invalidate_renderer(renderer);
+    war_terrain_invalidate_renderer(renderer);
+    war_fog_invalidate_renderer(renderer);
+    war_hud_invalidate_renderer(renderer);
+    war_gameplay_hud_invalidate_renderer(renderer);
     SDL_DestroyRenderer(renderer);
     if (vk_frame_surface) {
         SDL_FreeSurface(vk_frame_surface);

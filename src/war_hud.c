@@ -91,11 +91,91 @@ int war_hud_init(WarHud *hud, const unsigned char *war, size_t war_size,
                              rd16(scenario + 0x84) & 1u);
 }
 
+#define HUD_MINIMAP_CACHE_SLOTS 4
+
+typedef struct {
+    const WarHud *hud;
+    SDL_Renderer *renderer;
+    SDL_Texture *tex;
+} HudMinimapCache;
+
+static HudMinimapCache minimap_caches[HUD_MINIMAP_CACHE_SLOTS];
+
+void war_hud_invalidate_renderer(SDL_Renderer *renderer)
+{
+    int i;
+
+    if (!renderer) {
+        return;
+    }
+    for (i = 0; i < HUD_MINIMAP_CACHE_SLOTS; i++) {
+        if (minimap_caches[i].renderer == renderer) {
+            if (minimap_caches[i].tex) {
+                SDL_DestroyTexture(minimap_caches[i].tex);
+            }
+            memset(&minimap_caches[i], 0, sizeof(minimap_caches[i]));
+        }
+    }
+}
+
+static void hud_minimap_drop_hud(const WarHud *hud)
+{
+    int i;
+
+    if (!hud) {
+        return;
+    }
+    for (i = 0; i < HUD_MINIMAP_CACHE_SLOTS; i++) {
+        if (minimap_caches[i].hud == hud) {
+            if (minimap_caches[i].tex) {
+                SDL_DestroyTexture(minimap_caches[i].tex);
+            }
+            memset(&minimap_caches[i], 0, sizeof(minimap_caches[i]));
+        }
+    }
+}
+
+static SDL_Texture *hud_minimap_tex_acquire(SDL_Renderer *renderer,
+                                            const WarHud *hud)
+{
+    int i;
+    int free_idx = -1;
+    SDL_Texture *tex;
+
+    for (i = 0; i < HUD_MINIMAP_CACHE_SLOTS; i++) {
+        if (minimap_caches[i].hud == hud &&
+            minimap_caches[i].renderer == renderer && minimap_caches[i].tex) {
+            return minimap_caches[i].tex;
+        }
+        if (free_idx < 0 && !minimap_caches[i].tex) {
+            free_idx = i;
+        }
+    }
+    if (free_idx < 0) {
+        free_idx = 0;
+        if (minimap_caches[0].tex) {
+            SDL_DestroyTexture(minimap_caches[0].tex);
+        }
+        memset(&minimap_caches[0], 0, sizeof(minimap_caches[0]));
+    }
+    tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                            SDL_TEXTUREACCESS_STREAMING, MINIMAP_SIZE,
+                            MINIMAP_SIZE);
+    if (!tex) {
+        return NULL;
+    }
+    minimap_caches[free_idx].hud = hud;
+    minimap_caches[free_idx].renderer = renderer;
+    minimap_caches[free_idx].tex = tex;
+    return tex;
+}
+
 void war_hud_free(WarHud *hud)
 {
     if (!hud) {
         return;
     }
+    hud_minimap_drop_hud(hud);
     war_bitmap_free(&hud->minimap_panel);
     war_bitmap_free(&hud->score_panel);
     war_bitmap_free(&hud->status_panel);
@@ -168,17 +248,56 @@ static void draw_minimap(SDL_Renderer *renderer, const WarHud *hud,
         return;
     }
     war_bitmap_draw(renderer, &hud->minimap_panel, 0, 0, palette, HUD_SCALE);
-    for (row = 0; row < MINIMAP_SIZE; row++) {
-        for (col = 0; col < MINIMAP_SIZE; col++) {
-            int tile = row * 64 + col;
-            unsigned char index = terrain_minimap_color(terrain, tile);
-            uint16_t fog_mask = (fog->viewer_owner == 1) ? 0x1f00u : 0x001fu;
+    {
+        SDL_Texture *mm_tex = hud_minimap_tex_acquire(renderer, hud);
 
-            if ((fog->map[tile] & fog_mask) != 0) {
-                index = 0x60;
+        if (mm_tex) {
+            uint32_t pal32[256];
+            uint32_t pixels[MINIMAP_SIZE * MINIMAP_SIZE];
+            uint16_t fog_mask = (fog->viewer_owner == 1) ? 0x1f00u : 0x001fu;
+            SDL_Rect dst = {MINIMAP_ORIGIN_X * HUD_SCALE,
+                            MINIMAP_ORIGIN_Y * HUD_SCALE,
+                            MINIMAP_SIZE * HUD_SCALE,
+                            MINIMAP_SIZE * HUD_SCALE};
+            int p;
+
+            for (p = 0; p < 256; p++) {
+                uint8_t r = color_channel(palette, (unsigned char)p, 0);
+                uint8_t g = color_channel(palette, (unsigned char)p, 1);
+                uint8_t b = color_channel(palette, (unsigned char)p, 2);
+
+                pal32[p] = 0xff000000u | ((uint32_t)r << 16) |
+                           ((uint32_t)g << 8) | b;
             }
-            draw_rect(renderer, palette, index,
-                      MINIMAP_ORIGIN_X + col, MINIMAP_ORIGIN_Y + row, 1, 1);
+            for (row = 0; row < MINIMAP_SIZE; row++) {
+                for (col = 0; col < MINIMAP_SIZE; col++) {
+                    int tile = row * 64 + col;
+                    unsigned char index = terrain_minimap_color(terrain, tile);
+
+                    if ((fog->map[tile] & fog_mask) != 0) {
+                        index = 0x60;
+                    }
+                    pixels[tile] = pal32[index];
+                }
+            }
+            SDL_UpdateTexture(mm_tex, NULL, pixels,
+                              MINIMAP_SIZE * (int)sizeof(uint32_t));
+            SDL_RenderCopy(renderer, mm_tex, NULL, &dst);
+        } else {
+            for (row = 0; row < MINIMAP_SIZE; row++) {
+                for (col = 0; col < MINIMAP_SIZE; col++) {
+                    int tile = row * 64 + col;
+                    unsigned char index = terrain_minimap_color(terrain, tile);
+                    uint16_t fog_mask =
+                        (fog->viewer_owner == 1) ? 0x1f00u : 0x001fu;
+
+                    if ((fog->map[tile] & fog_mask) != 0) {
+                        index = 0x60;
+                    }
+                    draw_rect(renderer, palette, index, MINIMAP_ORIGIN_X + col,
+                              MINIMAP_ORIGIN_Y + row, 1, 1);
+                }
+            }
         }
     }
     for (int i = 0; i < sim->count; i++) {

@@ -250,6 +250,10 @@ typedef struct {
     int16_t path_cur_x;
     int16_t path_cur_y;
     uint8_t path_ttl;
+    uint8_t path_wp_len;
+    uint8_t path_wp_idx;
+    int8_t path_wp_x[8];
+    int8_t path_wp_y[8];
     uint8_t yield_active;
     uint8_t yield_ticks;
     uint8_t group_speed_q10;
@@ -341,6 +345,8 @@ typedef struct {
     int tick_mobile_count;
     int tick_mobile_idx[WAR_SIM_MAX_UNITS];
     uint8_t tick_penalty[WAR_MAP_SIZE][WAR_MAP_SIZE];
+    uint8_t tick_unit_blk_stat[WAR_MAP_SIZE][WAR_MAP_SIZE];
+    uint8_t tick_unit_blk_all[WAR_MAP_SIZE][WAR_MAP_SIZE];
     uint8_t explored[WAR_MAP_TILES];
     uint8_t wall_owner[WAR_MAP_TILES];
 } WarSim;

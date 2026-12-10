@@ -183,8 +183,9 @@ void war_ai_reset(WarSim *sim)
     sim->ai_attack_y = -1;
     for (i = 0; i < 4; i++) {
         sim->ai_wave_timers[i] =
-            difficulty_wave_interval(war_sim_ai_difficulty(sim, (uint8_t)i));
-        sim->ai_macro_timers[i] = 40;
+            (uint16_t)(difficulty_wave_interval(war_sim_ai_difficulty(sim, (uint8_t)i)) +
+                       i * 19);
+        sim->ai_macro_timers[i] = (uint16_t)(40 + i * 17);
     }
     for (i = 0; i < 5; i++) {
         sim->ai_home_x[i] = -1;

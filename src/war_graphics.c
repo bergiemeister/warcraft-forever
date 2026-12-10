@@ -566,11 +566,179 @@ int war_bitmap_load(WarBitmap *bitmap, const unsigned char *war, size_t war_size
     return 1;
 }
 
+#define BITMAP_TEX_CACHE_SLOTS 32
+
+typedef struct {
+    const WarBitmap *bitmap;
+    SDL_Renderer *renderer;
+    const uint8_t *palette;
+    SDL_Texture *tex;
+    uint32_t last_use;
+} BitmapTexCache;
+
+static BitmapTexCache bitmap_caches[BITMAP_TEX_CACHE_SLOTS];
+static uint32_t bitmap_cache_clock = 0;
+
+#define GRP_TEX_CACHE_SLOTS 192
+
+typedef struct {
+    const WarGrp *grp;
+    int frame;
+    SDL_Renderer *renderer;
+    const uint8_t *palette;
+    SDL_Texture *tex;
+    uint32_t last_use;
+} GrpTexCache;
+
+static GrpTexCache grp_caches[GRP_TEX_CACHE_SLOTS];
+static uint32_t grp_cache_clock = 0;
+
+void war_graphics_invalidate_renderer(SDL_Renderer *renderer)
+{
+    int i;
+
+    if (!renderer) {
+        return;
+    }
+    for (i = 0; i < BITMAP_TEX_CACHE_SLOTS; i++) {
+        if (bitmap_caches[i].renderer == renderer) {
+            if (bitmap_caches[i].tex) {
+                SDL_DestroyTexture(bitmap_caches[i].tex);
+            }
+            memset(&bitmap_caches[i], 0, sizeof(bitmap_caches[i]));
+        }
+    }
+    for (i = 0; i < GRP_TEX_CACHE_SLOTS; i++) {
+        if (grp_caches[i].renderer == renderer) {
+            if (grp_caches[i].tex) {
+                SDL_DestroyTexture(grp_caches[i].tex);
+            }
+            memset(&grp_caches[i], 0, sizeof(grp_caches[i]));
+        }
+    }
+}
+
+static void grp_cache_drop(const WarGrp *grp)
+{
+    int i;
+
+    if (!grp) {
+        return;
+    }
+    for (i = 0; i < GRP_TEX_CACHE_SLOTS; i++) {
+        if (grp_caches[i].grp == grp) {
+            if (grp_caches[i].tex) {
+                SDL_DestroyTexture(grp_caches[i].tex);
+            }
+            memset(&grp_caches[i], 0, sizeof(grp_caches[i]));
+        }
+    }
+}
+
+static void bitmap_cache_drop(const WarBitmap *bitmap)
+{
+    int i;
+
+    if (!bitmap) {
+        return;
+    }
+    for (i = 0; i < BITMAP_TEX_CACHE_SLOTS; i++) {
+        if (bitmap_caches[i].bitmap == bitmap) {
+            if (bitmap_caches[i].tex) {
+                SDL_DestroyTexture(bitmap_caches[i].tex);
+            }
+            memset(&bitmap_caches[i], 0, sizeof(bitmap_caches[i]));
+        }
+    }
+}
+
+static SDL_Texture *bitmap_tex_acquire(SDL_Renderer *renderer,
+                                       const WarBitmap *bitmap,
+                                       const uint8_t *palette)
+{
+    int i;
+    int free_idx = -1;
+    int oldest_idx = 0;
+    uint32_t oldest_use = 0xffffffffu;
+    SDL_Texture *tex;
+    uint32_t *pixels;
+    uint32_t pal32[256];
+    int has_alpha = 0;
+    size_t count;
+    size_t k;
+
+    if (!renderer || !bitmap || !bitmap->data || !palette) {
+        return NULL;
+    }
+    bitmap_cache_clock++;
+    for (i = 0; i < BITMAP_TEX_CACHE_SLOTS; i++) {
+        if (bitmap_caches[i].bitmap == bitmap &&
+            bitmap_caches[i].renderer == renderer &&
+            bitmap_caches[i].palette == palette && bitmap_caches[i].tex) {
+            bitmap_caches[i].last_use = bitmap_cache_clock;
+            return bitmap_caches[i].tex;
+        }
+        if (free_idx < 0 && !bitmap_caches[i].tex) {
+            free_idx = i;
+        }
+        if (bitmap_caches[i].tex && bitmap_caches[i].last_use < oldest_use) {
+            oldest_use = bitmap_caches[i].last_use;
+            oldest_idx = i;
+        }
+    }
+    if (free_idx < 0) {
+        free_idx = oldest_idx;
+        if (bitmap_caches[free_idx].tex) {
+            SDL_DestroyTexture(bitmap_caches[free_idx].tex);
+        }
+        memset(&bitmap_caches[free_idx], 0, sizeof(bitmap_caches[free_idx]));
+    }
+    count = (size_t)bitmap->w * bitmap->h;
+    pixels = (uint32_t *)malloc(count * sizeof(uint32_t));
+    if (!pixels) {
+        return NULL;
+    }
+    for (i = 0; i < 256; i++) {
+        uint8_t r = palette_channel(palette, (unsigned char)i, 0);
+        uint8_t g = palette_channel(palette, (unsigned char)i, 1);
+        uint8_t b = palette_channel(palette, (unsigned char)i, 2);
+
+        pal32[i] = 0xff000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+    }
+    for (k = 0; k < count; k++) {
+        unsigned char idx = bitmap->data[4 + k];
+
+        if (idx == 0) {
+            pixels[k] = 0x00000000u;
+            has_alpha = 1;
+        } else {
+            pixels[k] = pal32[idx];
+        }
+    }
+    tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                            SDL_TEXTUREACCESS_STATIC, bitmap->w, bitmap->h);
+    if (!tex) {
+        free(pixels);
+        return NULL;
+    }
+    SDL_SetTextureBlendMode(tex, has_alpha ? SDL_BLENDMODE_BLEND
+                                           : SDL_BLENDMODE_NONE);
+    SDL_UpdateTexture(tex, NULL, pixels, (int)bitmap->w * (int)sizeof(uint32_t));
+    free(pixels);
+    bitmap_caches[free_idx].bitmap = bitmap;
+    bitmap_caches[free_idx].renderer = renderer;
+    bitmap_caches[free_idx].palette = palette;
+    bitmap_caches[free_idx].tex = tex;
+    bitmap_caches[free_idx].last_use = bitmap_cache_clock;
+    return tex;
+}
+
 void war_bitmap_free(WarBitmap *bitmap)
 {
     if (!bitmap) {
         return;
     }
+    bitmap_cache_drop(bitmap);
     free(bitmap->data);
     memset(bitmap, 0, sizeof(*bitmap));
 }
@@ -614,6 +782,20 @@ void war_bitmap_draw_part(SDL_Renderer *renderer, const WarBitmap *bitmap,
     }
     if (y_end > (int)bitmap->h) {
         y_end = (int)bitmap->h;
+    }
+    if (palette) {
+        SDL_Texture *tex = bitmap_tex_acquire(renderer, bitmap, palette);
+
+        if (tex) {
+            SDL_Rect src = {src_x, src_y, x_end - src_x, y_end - src_y};
+            SDL_Rect dst = {dst_x, dst_y, (x_end - src_x) * scale,
+                            (y_end - src_y) * scale};
+
+            if (src.w > 0 && src.h > 0) {
+                SDL_RenderCopy(renderer, tex, &src, &dst);
+            }
+            return;
+        }
     }
     for (row = src_y; row < y_end; row++) {
         for (col = src_x; col < x_end; col++) {
@@ -720,6 +902,7 @@ void war_grp_free(WarGrp *grp)
     if (!grp) {
         return;
     }
+    grp_cache_drop(grp);
     free(grp->data);
     memset(grp, 0, sizeof(*grp));
 }
@@ -816,6 +999,92 @@ static Uint8 ui_palette_channel(const uint8_t *palette, unsigned char index,
                    (palette[(size_t)index * 3 + channel] >> 4));
 }
 
+static SDL_Texture *grp_tex_acquire(SDL_Renderer *renderer, const WarGrp *grp,
+                                    int frame, const uint8_t *palette)
+{
+    const WarGrpFrame *f;
+    int i;
+    int free_idx = -1;
+    int oldest_idx = 0;
+    uint32_t oldest_use = 0xffffffffu;
+    SDL_Texture *tex;
+    uint32_t *pixels;
+    uint32_t pal32[256];
+    int has_alpha = 0;
+    size_t count;
+    size_t k;
+
+    if (!renderer || !grp || !palette || frame < 0 || frame >= grp->frame_count) {
+        return NULL;
+    }
+    f = &grp->frames[frame];
+    if (f->w == 0 || f->h == 0 || !f->pixels) {
+        return NULL;
+    }
+    grp_cache_clock++;
+    for (i = 0; i < GRP_TEX_CACHE_SLOTS; i++) {
+        if (grp_caches[i].grp == grp && grp_caches[i].frame == frame &&
+            grp_caches[i].renderer == renderer &&
+            grp_caches[i].palette == palette && grp_caches[i].tex) {
+            grp_caches[i].last_use = grp_cache_clock;
+            return grp_caches[i].tex;
+        }
+        if (free_idx < 0 && !grp_caches[i].tex) {
+            free_idx = i;
+        }
+        if (grp_caches[i].tex && grp_caches[i].last_use < oldest_use) {
+            oldest_use = grp_caches[i].last_use;
+            oldest_idx = i;
+        }
+    }
+    if (free_idx < 0) {
+        free_idx = oldest_idx;
+        if (grp_caches[free_idx].tex) {
+            SDL_DestroyTexture(grp_caches[free_idx].tex);
+        }
+        memset(&grp_caches[free_idx], 0, sizeof(grp_caches[free_idx]));
+    }
+    count = (size_t)f->w * f->h;
+    pixels = (uint32_t *)malloc(count * sizeof(uint32_t));
+    if (!pixels) {
+        return NULL;
+    }
+    for (i = 0; i < 256; i++) {
+        uint8_t r = palette_channel(palette, (unsigned char)i, 0);
+        uint8_t g = palette_channel(palette, (unsigned char)i, 1);
+        uint8_t b = palette_channel(palette, (unsigned char)i, 2);
+
+        pal32[i] = 0xff000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+    }
+    for (k = 0; k < count; k++) {
+        unsigned char idx = f->pixels[k];
+
+        if (idx == 0) {
+            pixels[k] = 0x00000000u;
+            has_alpha = 1;
+        } else {
+            pixels[k] = pal32[idx];
+        }
+    }
+    tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                            SDL_TEXTUREACCESS_STATIC, f->w, f->h);
+    if (!tex) {
+        free(pixels);
+        return NULL;
+    }
+    SDL_SetTextureBlendMode(tex, has_alpha ? SDL_BLENDMODE_BLEND
+                                           : SDL_BLENDMODE_NONE);
+    SDL_UpdateTexture(tex, NULL, pixels, (int)f->w * (int)sizeof(uint32_t));
+    free(pixels);
+    grp_caches[free_idx].grp = grp;
+    grp_caches[free_idx].frame = frame;
+    grp_caches[free_idx].renderer = renderer;
+    grp_caches[free_idx].palette = palette;
+    grp_caches[free_idx].tex = tex;
+    grp_caches[free_idx].last_use = grp_cache_clock;
+    return tex;
+}
+
 void war_grp_draw(SDL_Renderer *renderer, const WarGrp *grp, int frame,
                   int x, int y, const uint8_t *palette, int flip_x, int scale)
 {
@@ -827,6 +1096,17 @@ void war_grp_draw(SDL_Renderer *renderer, const WarGrp *grp, int frame,
         return;
     }
     f = &grp->frames[frame];
+    if (palette && scale > 0) {
+        SDL_Texture *tex = grp_tex_acquire(renderer, grp, frame, palette);
+
+        if (tex) {
+            SDL_Rect dst = {x, y, (int)f->w * scale, (int)f->h * scale};
+
+            SDL_RenderCopyEx(renderer, tex, NULL, &dst, 0.0, NULL,
+                             flip_x ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+            return;
+        }
+    }
     for (py = 0; py < f->h; py++) {
         for (px = 0; px < f->w; px++) {
             unsigned char index = f->pixels[py * f->w + px];
@@ -863,6 +1143,23 @@ void war_grp_draw_scaled_alpha(SDL_Renderer *renderer, const WarGrp *grp,
     f = &grp->frames[frame];
     if (f->w == 0 || f->h == 0) {
         return;
+    }
+    if (palette) {
+        SDL_Texture *tex = grp_tex_acquire(renderer, grp, frame, palette);
+
+        if (tex) {
+            SDL_Rect dst = {x, y, dst_w, dst_h};
+
+            if (alpha < 255) {
+                SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureAlphaMod(tex, alpha);
+            }
+            SDL_RenderCopy(renderer, tex, NULL, &dst);
+            if (alpha < 255) {
+                SDL_SetTextureAlphaMod(tex, 255);
+            }
+            return;
+        }
     }
     if (alpha < 255) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);

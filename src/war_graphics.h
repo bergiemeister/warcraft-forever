@@ -78,6 +78,7 @@ void war_flic_clip_draw_at(SDL_Renderer *renderer, WarFlicClip *clip,
 int war_bitmap_load(WarBitmap *bitmap, const unsigned char *war, size_t war_size,
                     unsigned int id);
 void war_bitmap_free(WarBitmap *bitmap);
+void war_graphics_invalidate_renderer(SDL_Renderer *renderer);
 void war_bitmap_draw(SDL_Renderer *renderer, const WarBitmap *bitmap,
                      int x, int y, const uint8_t *palette, int scale);
 void war_bitmap_draw_part(SDL_Renderer *renderer, const WarBitmap *bitmap,

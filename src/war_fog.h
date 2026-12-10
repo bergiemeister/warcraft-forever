@@ -43,5 +43,6 @@ void war_fog_render_px_scaled(SDL_Renderer *renderer, const WarFog *fog,
                               int scroll_px, int scroll_py, int origin_x,
                               int origin_y, int world_w, int world_h,
                               int scale);
+void war_fog_invalidate_renderer(SDL_Renderer *renderer);
 
 #endif

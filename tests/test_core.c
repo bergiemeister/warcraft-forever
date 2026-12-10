@@ -6258,6 +6258,10 @@ int main(int argc, char **argv)
                 sw_rend = sw_surf ? SDL_CreateSoftwareRenderer(sw_surf) : NULL;
                 if (sw_rend) {
                     war_gameplay_render(sw_rend, &ws_gp);
+                    war_graphics_invalidate_renderer(sw_rend);
+                    war_terrain_invalidate_renderer(sw_rend);
+                    war_hud_invalidate_renderer(sw_rend);
+                    war_gameplay_hud_invalidate_renderer(sw_rend);
                     SDL_DestroyRenderer(sw_rend);
                 }
                 if (sw_surf) {

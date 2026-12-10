@@ -65,5 +65,6 @@ void war_hud_render_ex(SDL_Renderer *renderer, const WarHud *hud,
                        int zoom_percent);
 int war_hud_minimap_tile(int screen_x, int screen_y, int *tile_x, int *tile_y);
 int war_hud_score_panel_hit(int screen_x, int screen_y);
+void war_hud_invalidate_renderer(SDL_Renderer *renderer);
 
 #endif

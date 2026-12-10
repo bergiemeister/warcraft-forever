@@ -29,6 +29,11 @@ static void free_zoom_buffers(void)
     }
     zoom_tex_owner = NULL;
     if (zoom_sw_renderer) {
+        war_graphics_invalidate_renderer(zoom_sw_renderer);
+        war_terrain_invalidate_renderer(zoom_sw_renderer);
+        war_fog_invalidate_renderer(zoom_sw_renderer);
+        war_hud_invalidate_renderer(zoom_sw_renderer);
+        war_gameplay_hud_invalidate_renderer(zoom_sw_renderer);
         SDL_DestroyRenderer(zoom_sw_renderer);
         zoom_sw_renderer = NULL;
     }

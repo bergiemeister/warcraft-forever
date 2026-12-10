@@ -73,6 +73,7 @@ void war_terrain_render_px_scaled(SDL_Renderer *renderer,
                                   const WarTerrain *terrain, int scroll_px,
                                   int scroll_py, int origin_x, int origin_y,
                                   int world_w, int world_h, int scale);
+void war_terrain_invalidate_renderer(SDL_Renderer *renderer);
 int war_scenario_units_parse(WarScenarioUnits *out,
                              const unsigned char *scenario,
                              size_t scenario_size, int custom);

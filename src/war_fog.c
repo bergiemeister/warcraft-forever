@@ -162,6 +162,11 @@ int war_fog_init(WarFog *fog, const unsigned char *war, size_t war_size,
     return 1;
 }
 
+void war_fog_invalidate_renderer(SDL_Renderer *renderer)
+{
+    (void)renderer;
+}
+
 void war_fog_free(WarFog *fog)
 {
     if (!fog) {
@@ -505,13 +510,13 @@ void war_fog_render_px_scaled(SDL_Renderer *renderer, const WarFog *fog,
     if (scroll_py < 0) {
         scroll_py = 0;
     }
+    shift = (fog->viewer_owner == 1) ? 8 : 0;
     start_tx = scroll_px / 16;
     start_ty = scroll_py / 16;
     off_x = scroll_px % 16;
     off_y = scroll_py % 16;
     span_x = (off_x + world_w + 15) / 16;
     span_y = (off_y + world_h + 15) / 16;
-    shift = (fog->viewer_owner == 1) ? 8 : 0;
     for (row = 0; row < span_y; row++) {
         for (col = 0; col < span_x; col++) {
             int tx = start_tx + col;
