@@ -12,6 +12,8 @@
 #include "war_commands.h"
 #include "war_controls.h"
 #include "war_dialog.h"
+#include "war_exp_icons.h"
+#include "war_experience.h"
 #include "war_font.h"
 #include "war_fog.h"
 #include "war_gameplay_hud.h"
@@ -12299,7 +12301,7 @@ int main(int argc, char **argv)
                     }
                 }
 
-                /* 10j. New Experience 6-slot cards (Move/Stop/Attack/Explore/Spec|Form/Specs) & 2-col Specs submenu (0x3c) + 0x16b icons */
+                /* 10j. New Experience 6-slot cards (Move/Stop/Attack/Explore/Spec|Form/Casts) & single-col Casts submenu (0x3c) + 0x16b icons */
                 {
                     const WarCommandCard *hc = war_command_card_ex(
                         0x00, 0, 0, 0, WAR_GAMEPLAY_NEW_EXPERIENCE);
@@ -12339,22 +12341,19 @@ int main(int argc, char **argv)
                                    sc->count == 6 &&
                                    sc->buttons[0].kind == WAR_COMMAND_EXP_ABILITY &&
                                    sc->buttons[0].arg == 0 &&
-                                   sc->buttons[1].kind == WAR_COMMAND_EXP_AUTOCAST &&
-                                   sc->buttons[1].arg == 0 &&
+                                   sc->buttons[1].kind == WAR_COMMAND_NONE &&
                                    sc->buttons[2].kind == WAR_COMMAND_EXP_ABILITY &&
                                    sc->buttons[2].arg == 1 &&
-                                   sc->buttons[3].kind == WAR_COMMAND_EXP_AUTOCAST &&
-                                   sc->buttons[3].arg == 1 &&
+                                   sc->buttons[3].kind == WAR_COMMAND_NONE &&
                                    sc->buttons[4].kind == WAR_COMMAND_EXP_ABILITY &&
                                    sc->buttons[4].arg == 2 &&
-                                   sc->buttons[5].kind == WAR_COMMAND_EXP_AUTOCAST &&
-                                   sc->buttons[5].arg == 2 &&
+                                   sc->buttons[5].kind == WAR_COMMAND_CANCEL &&
                                    sp->buttons[0].kind == WAR_COMMAND_EXP_SPEC_PICK &&
                                    all_icons_ok && all_hotkeys_123 &&
                                    war_exp_spec_icon(WAR_EXP_CLASS_MAGE, 2, 0) <= 0x5c &&
                                    strstr(stip, "FURY") != NULL &&
                                    strstr(stip, "Enrage") != NULL,
-                               "new experience: Move/Stop/Attack/Explore/Spec|Form/Specs main card, 2-col Abilities+AutoCast submenu, 1/2/3 hotkeys & 0x16b icons")) {
+                               "new experience: Move/Stop/Attack/Explore/Spec|Form/Casts main card, single-col Casts submenu, 1/2/3 hotkeys & 0x16b icons")) {
                         free(war);
                         return 1;
                     }
@@ -12952,6 +12951,147 @@ int main(int argc, char **argv)
                     }
                     war_session_shutdown(&o7);
                     war_session_shutdown(&o8);
+                }
+
+                /* 10t. New Experience: Casts menu rename, custom Spec! class icons & Class(Spec) unit names */
+                {
+                    static WarSession cs;
+                    static WarGameplay cg;
+                    char ubuf[32];
+                    char sbuf[128];
+                    WarCommandButton train_btn = {0x0b, 'S', WAR_COMMAND_TRAIN, 9};
+                    int all_custom_icons = 1;
+                    int idx_spear = -1;
+                    int idx_foot = -1;
+                    uint16_t sel1[1];
+
+                    for (uint8_t sp = 1; sp <= 3; sp++) {
+                        if (!war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_WARRIOR, sp)) ||
+                            !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_PALADIN, sp)) ||
+                            !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_PRIEST, sp)) ||
+                            !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_MAGE, sp)) ||
+                            !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_WARLOCK, sp))) {
+                            all_custom_icons = 0;
+                        }
+                    }
+                    if (!war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_HUNTER_MARKSMAN, 1)) ||
+                        !war_exp_icon_rgb(war_exp_spec_custom_icon(WAR_EXP_CLASS_HUNTER_SURVIVAL, 1)) ||
+                        !war_exp_icon_rgb(WAR_EXP_ICON_CASTS_MENU) ||
+                        !war_exp_icon_rgb(WAR_EXP_ICON_SPEC_MENU)) {
+                        all_custom_icons = 0;
+                    }
+                    for (int a = 1; a < WAR_EXP_AB_COUNT; a++) {
+                        if (a == WAR_EXP_AB_SPEAR_THROW) {
+                            continue;
+                        }
+                        if (!war_exp_icon_rgb(war_exp_ability_custom_icon((WarExpAbilityId)a))) {
+                            all_custom_icons = 0;
+                        }
+                    }
+                    war_exp_format_unit_name(0x09, 1, 0, ubuf, sizeof(ubuf));
+                    int spear_ok = (strcmp(ubuf, "HUNTER(SURVIVAL)") == 0);
+                    war_exp_format_unit_name(0x08, 1, 0, ubuf, sizeof(ubuf));
+                    int arch_ok = (strcmp(ubuf, "HUNTER(MARKSMAN)") == 0);
+                    war_exp_format_unit_name(0x00, 0, 0, ubuf, sizeof(ubuf));
+                    int foot_unspecced_ok = (strcmp(ubuf, "WARRIOR") == 0);
+                    war_exp_format_unit_name(0x00, 2, 0, ubuf, sizeof(ubuf));
+                    int foot_fury_ok = (strcmp(ubuf, "WARRIOR(FURY)") == 0);
+                    war_exp_format_unit_name(0x06, 3, 0, ubuf, sizeof(ubuf));
+                    int pala_ret_ok = (strcmp(ubuf, "PALADIN(RETRIBUTION)") == 0);
+                    war_exp_format_unit_name(0x0b, 1, 0, ubuf, sizeof(ubuf));
+                    int lock_necro_ok = (strcmp(ubuf, "WARLOCK(NECROMANCER)") == 0);
+
+                    if (!check(strcmp(war_command_label(WAR_COMMAND_EXP_SKILLS_MENU), "CASTS") == 0 &&
+                                   strstr(war_command_label_text(WAR_COMMAND_EXP_SKILLS_MENU), "casts") != NULL &&
+                                   strcmp(war_command_button_help_text_ex(&train_btn, 1, WAR_GAMEPLAY_NEW_EXPERIENCE),
+                                          "train hunter(survival) [@1S@2]") == 0 &&
+                                   all_custom_icons && spear_ok && arch_ok &&
+                                   foot_unspecced_ok && foot_fury_ok &&
+                                   pala_ret_ok && lock_necro_ok,
+                               "new experience: Casts label, custom Spec! RGB icons, Class(Spec) names & train tooltips")) {
+                        free(war);
+                        return 1;
+                    }
+
+                    if (!check(war_session_init(&cs, war, war_size, 0x77u, 0, 0),
+                               "init 0x77 for Cast hover & inline Spec! button test")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_gameplay_enter(&cg, &cs, 1);
+                    war_gameplay_set_gameplay_mode(&cg, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    for (int k = 0; k < cs.sim.count; k++) {
+                        if (cs.sim.units[k].active && cs.sim.units[k].owner == 0 &&
+                            cs.sim.units[k].type == 0x00 && idx_foot < 0) {
+                            idx_foot = k;
+                        }
+                    }
+                    if (idx_foot < 0) {
+                        idx_foot = 0;
+                        cs.sim.units[0].active = 1;
+                        cs.sim.units[0].owner = 0;
+                        cs.sim.units[0].type = 0x00;
+                        cs.sim.units[0].hp = 60;
+                        war_sim_init_exp_unit(&cs.sim, &cs.sim.units[0], 0);
+                    }
+                    idx_spear = 1;
+                    cs.sim.units[idx_spear].active = 1;
+                    cs.sim.units[idx_spear].owner = 0;
+                    cs.sim.units[idx_spear].type = 0x09;
+                    cs.sim.units[idx_spear].hp = 60;
+                    war_sim_init_exp_unit(&cs.sim, &cs.sim.units[idx_spear], 0);
+
+                    sel1[0] = (uint16_t)idx_foot;
+                    war_sim_select(&cs.sim, sel1, 1);
+                    {
+                        SDL_Rect r5 = war_command_slot_rect(5);
+
+                        cg.mouse_x = r5.x + r5.w / 2;
+                        cg.mouse_y = r5.y + r5.h / 2;
+                        war_gameplay_hud_status_text(&cg, sbuf, sizeof(sbuf),
+                                                     NULL, NULL, NULL);
+                    }
+                    int cast_hover_ok = (strstr(sbuf, "CASTS / ABILITIES") != NULL);
+                    int spec_btn_unspecced =
+                        war_gameplay_hud_exp_spec_hit(&cg, 100, 144 + 50);
+                    cs.sim.units[idx_foot].exp_spec = 2;
+                    int spec_btn_specced =
+                        war_gameplay_hud_exp_spec_hit(&cg, 100, 144 + 50);
+                    sel1[0] = (uint16_t)idx_spear;
+                    war_sim_select(&cs.sim, sel1, 1);
+                    int spec_btn_spear =
+                        war_gameplay_hud_exp_spec_hit(&cg, 100, 144 + 50);
+                    if (!check(cast_hover_ok && spec_btn_unspecced == 1 &&
+                                   spec_btn_specced == 0 && spec_btn_spear == 0,
+                               "new experience: Casts status hover & inline SPEC! hit hides after spec pick")) {
+                        war_gameplay_leave(&cg);
+                        war_session_shutdown(&cs);
+                        free(war);
+                        return 1;
+                    }
+                    /* Verify mini [A] toggle button inside Casts submenu (0x3c) */
+                    cg.command_menu = 0x3c;
+                    {
+                        SDL_Rect r0 = war_command_slot_rect(0);
+                        int ax = r0.x + 4 + 56 - 6;
+                        int ay = r0.y + 4 + 6;
+                        uint8_t before_ac = cs.sim.units[idx_spear].exp_autocast;
+                        int hit_slot = war_gameplay_hud_exp_autocast_slot_at(&cg, ax, ay);
+                        int clicked = war_gameplay_command_click(&cg, ax, ay);
+
+                        war_packet_tick(&cs.packets, &cs.sim, 0);
+                        if (!check(hit_slot == 0 && clicked == 1 &&
+                                       cs.sim.units[idx_spear].exp_autocast ==
+                                           (uint8_t)(before_ac ^ 1u),
+                                   "new experience: mini [A] button on Casts slot toggles auto-cast")) {
+                            war_gameplay_leave(&cg);
+                            war_session_shutdown(&cs);
+                            free(war);
+                            return 1;
+                        }
+                    }
+                    war_gameplay_leave(&cg);
+                    war_session_shutdown(&cs);
                 }
             }
         }

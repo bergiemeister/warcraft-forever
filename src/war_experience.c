@@ -1,5 +1,7 @@
 #include "war_experience.h"
 
+#include "war_exp_icons.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -336,6 +338,200 @@ uint8_t war_exp_spec_icon(WarExpClass cls, uint8_t spec, int orc)
     default:
         return 0x23;
     }
+}
+
+int war_exp_spec_custom_icon(WarExpClass cls, uint8_t spec)
+{
+    if (cls == WAR_EXP_CLASS_HUNTER_MARKSMAN) {
+        return WAR_EXP_ICON_HUNTER_MM;
+    }
+    if (cls == WAR_EXP_CLASS_HUNTER_SURVIVAL) {
+        return WAR_EXP_ICON_HUNTER_SV;
+    }
+    switch (cls) {
+    case WAR_EXP_CLASS_WARRIOR:
+        if (spec == 1) {
+            return WAR_EXP_ICON_WARRIOR_PROT;
+        }
+        if (spec == 2) {
+            return WAR_EXP_ICON_WARRIOR_FURY;
+        }
+        if (spec == 3) {
+            return WAR_EXP_ICON_WARRIOR_ARMS;
+        }
+        return WAR_EXP_ICON_NONE;
+    case WAR_EXP_CLASS_PALADIN:
+        if (spec == 1) {
+            return WAR_EXP_ICON_PALADIN_HOLY;
+        }
+        if (spec == 2) {
+            return WAR_EXP_ICON_PALADIN_PROT;
+        }
+        if (spec == 3) {
+            return WAR_EXP_ICON_PALADIN_RET;
+        }
+        return WAR_EXP_ICON_NONE;
+    case WAR_EXP_CLASS_PRIEST:
+        if (spec == 1) {
+            return WAR_EXP_ICON_PRIEST_HOLY;
+        }
+        if (spec == 2) {
+            return WAR_EXP_ICON_PRIEST_DISC;
+        }
+        if (spec == 3) {
+            return WAR_EXP_ICON_PRIEST_SHAD;
+        }
+        return WAR_EXP_ICON_NONE;
+    case WAR_EXP_CLASS_MAGE:
+        if (spec == 1) {
+            return WAR_EXP_ICON_MAGE_FROST;
+        }
+        if (spec == 2) {
+            return WAR_EXP_ICON_MAGE_FIRE;
+        }
+        if (spec == 3) {
+            return WAR_EXP_ICON_MAGE_ARCANE;
+        }
+        return WAR_EXP_ICON_NONE;
+    case WAR_EXP_CLASS_WARLOCK:
+        if (spec == 1) {
+            return WAR_EXP_ICON_WARLOCK_DEMO;
+        }
+        if (spec == 2) {
+            return WAR_EXP_ICON_WARLOCK_AFFL;
+        }
+        if (spec == 3) {
+            return WAR_EXP_ICON_WARLOCK_DEST;
+        }
+        return WAR_EXP_ICON_NONE;
+    default:
+        return WAR_EXP_ICON_NONE;
+    }
+}
+
+int war_exp_ability_custom_icon(WarExpAbilityId id)
+{
+    switch (id) {
+    /* Warrior */
+    case WAR_EXP_AB_CHARGE:
+        return WAR_EXP_ICON_CAST_CHARGE;
+    case WAR_EXP_AB_SHIELD_BLOCK:
+        return WAR_EXP_ICON_CAST_SHIELD_BLOCK;
+    case WAR_EXP_AB_THUNDER_CLAP:
+        return WAR_EXP_ICON_CAST_THUNDER_CLAP;
+    case WAR_EXP_AB_ENRAGE:
+        return WAR_EXP_ICON_CAST_ENRAGE;
+    case WAR_EXP_AB_WHIRLWIND:
+        return WAR_EXP_ICON_CAST_WHIRLWIND;
+    case WAR_EXP_AB_REND:
+        return WAR_EXP_ICON_CAST_REND;
+    case WAR_EXP_AB_BATTLE_SHOUT:
+        return WAR_EXP_ICON_CAST_BATTLE_SHOUT;
+    /* Hunter (Marksman & Survival) */
+    case WAR_EXP_AB_SERPENT_STING:
+        return WAR_EXP_ICON_CAST_SERPENT_STING;
+    case WAR_EXP_AB_AIMED_SHOT:
+        return WAR_EXP_ICON_CAST_AIMED_SHOT;
+    case WAR_EXP_AB_MULTI_SHOT:
+        return WAR_EXP_ICON_CAST_MULTI_SHOT;
+    case WAR_EXP_AB_MONGOOSE_BITE:
+        return WAR_EXP_ICON_CAST_MONGOOSE_BITE;
+    case WAR_EXP_AB_LACERATE:
+        return WAR_EXP_ICON_CAST_LACERATE;
+    /* Paladin */
+    case WAR_EXP_AB_HOLY_LIGHT:
+        return WAR_EXP_ICON_CAST_HOLY_LIGHT;
+    case WAR_EXP_AB_FLASH_OF_LIGHT:
+        return WAR_EXP_ICON_CAST_FLASH_OF_LIGHT;
+    case WAR_EXP_AB_HOLY_SHOCK:
+        return WAR_EXP_ICON_CAST_HOLY_SHOCK;
+    case WAR_EXP_AB_DEVOTION_AURA:
+        return WAR_EXP_ICON_CAST_DEVOTION_AURA;
+    case WAR_EXP_AB_DIVINE_SHIELD:
+        return WAR_EXP_ICON_CAST_DIVINE_SHIELD;
+    case WAR_EXP_AB_TURN_UNDEAD:
+        return WAR_EXP_ICON_CAST_TURN_UNDEAD;
+    case WAR_EXP_AB_HAMMER_OF_JUSTICE:
+        return WAR_EXP_ICON_CAST_HAMMER_JUSTICE;
+    /* Priest */
+    case WAR_EXP_AB_LESSER_HEAL:
+        return WAR_EXP_ICON_CAST_LESSER_HEAL;
+    case WAR_EXP_AB_HEAL:
+        return WAR_EXP_ICON_CAST_HEAL;
+    case WAR_EXP_AB_PRAYER_OF_HEALING:
+        return WAR_EXP_ICON_CAST_PRAYER_HEALING;
+    case WAR_EXP_AB_PW_SHIELD:
+        return WAR_EXP_ICON_CAST_PW_SHIELD;
+    case WAR_EXP_AB_PW_FORTITUDE:
+        return WAR_EXP_ICON_CAST_PW_FORTITUDE;
+    case WAR_EXP_AB_SW_PAIN:
+        return WAR_EXP_ICON_CAST_SW_PAIN;
+    case WAR_EXP_AB_MIND_BLAST:
+        return WAR_EXP_ICON_CAST_SPIRIT_TAP;
+    /* Mage */
+    case WAR_EXP_AB_FROSTBOLT:
+        return WAR_EXP_ICON_CAST_FROSTBOLT;
+    case WAR_EXP_AB_FROST_NOVA:
+        return WAR_EXP_ICON_CAST_FROST_NOVA;
+    case WAR_EXP_AB_BLIZZARD:
+        return WAR_EXP_ICON_CAST_BLIZZARD;
+    case WAR_EXP_AB_FIREBALL:
+        return WAR_EXP_ICON_CAST_FIREBALL;
+    case WAR_EXP_AB_FLAMESTRIKE:
+        return WAR_EXP_ICON_CAST_FLAMESTRIKE;
+    case WAR_EXP_AB_ARCANE_EXPLOSION:
+        return WAR_EXP_ICON_CAST_ARCANE_EXPL;
+    case WAR_EXP_AB_ARCANE_BLAST:
+        return WAR_EXP_ICON_CAST_ARCANE_BLAST;
+    /* Warlock */
+    case WAR_EXP_AB_SHADOW_BOLT:
+        return WAR_EXP_ICON_CAST_SHADOW_BOLT;
+    case WAR_EXP_AB_CORRUPTION:
+        return WAR_EXP_ICON_CAST_CORRUPTION;
+    case WAR_EXP_AB_RAISE_DEAD_EXP:
+        return WAR_EXP_ICON_CAST_RAISE_DEAD;
+    case WAR_EXP_AB_DRAIN_LIFE:
+        return WAR_EXP_ICON_CAST_DRAIN_LIFE;
+    case WAR_EXP_AB_WITHER:
+        return WAR_EXP_ICON_CAST_MUTILATE;
+    case WAR_EXP_AB_IGNITE:
+        return WAR_EXP_ICON_CAST_FIRE_BURNOUT;
+    case WAR_EXP_AB_RAIN_OF_FIRE_EXP:
+        return WAR_EXP_ICON_CAST_RAIN_OF_FIRE;
+    default:
+        return WAR_EXP_ICON_NONE;
+    }
+}
+
+void war_exp_format_unit_name(uint8_t unit_type, uint8_t spec,
+                              uint8_t is_skeleton, char *out, size_t size)
+{
+    WarExpClass cls;
+
+    if (!out || size == 0) {
+        return;
+    }
+    out[0] = '\0';
+    cls = war_exp_class_for_type(unit_type);
+    if (cls == WAR_EXP_CLASS_NONE) {
+        return;
+    }
+    if (is_skeleton || unit_type == 0x1a) {
+        snprintf(out, size, "%s", war_exp_class_name(WAR_EXP_CLASS_WARRIOR));
+        return;
+    }
+    if (cls == WAR_EXP_CLASS_HUNTER_MARKSMAN ||
+        cls == WAR_EXP_CLASS_HUNTER_SURVIVAL) {
+        snprintf(out, size, "%s(%s)", war_exp_class_name(cls),
+                 war_exp_spec_name(cls, 1));
+        return;
+    }
+    if (spec >= 1u && spec <= 3u) {
+        snprintf(out, size, "%s(%s)", war_exp_class_name(cls),
+                 war_exp_spec_name(cls, spec));
+        return;
+    }
+    snprintf(out, size, "%s", war_exp_class_name(cls));
 }
 
 void war_exp_format_spec_tooltip(WarExpClass cls, uint8_t spec, uint8_t hotkey,

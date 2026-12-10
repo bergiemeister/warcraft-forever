@@ -42,6 +42,7 @@ $sources = @(
     (Join-Path $here "src\war_controls.c"),
     (Join-Path $here "src\war_dialog.c"),
     (Join-Path $here "src\war_experience.c"),
+    (Join-Path $here "src\war_exp_icons.c"),
     (Join-Path $here "src\war_font.c"),
     (Join-Path $here "src\war_fog.c"),
     (Join-Path $here "src\war_gameplay.c"),

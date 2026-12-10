@@ -188,6 +188,10 @@ const char *war_exp_class_name(WarExpClass cls);
 int war_exp_class_has_spec_choice(WarExpClass cls);
 const char *war_exp_spec_name(WarExpClass cls, uint8_t spec);
 uint8_t war_exp_spec_icon(WarExpClass cls, uint8_t spec, int orc);
+int war_exp_spec_custom_icon(WarExpClass cls, uint8_t spec);
+int war_exp_ability_custom_icon(WarExpAbilityId id);
+void war_exp_format_unit_name(uint8_t unit_type, uint8_t spec,
+                              uint8_t is_skeleton, char *out, size_t size);
 void war_exp_format_spec_tooltip(WarExpClass cls, uint8_t spec, uint8_t hotkey,
                                  char *out, size_t size);
 const char *war_exp_rank_name(uint8_t rank);

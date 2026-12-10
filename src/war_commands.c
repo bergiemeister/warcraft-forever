@@ -564,11 +564,11 @@ static const WarCommandCard exp_spec_submenu = {
 static const WarCommandCard exp_skills_submenu = {
     6,
     {BTN(0x34, '1', WAR_COMMAND_EXP_ABILITY, 0),
-     BTN(0x23, 0, WAR_COMMAND_EXP_AUTOCAST, 0),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
      BTN(0x58, '2', WAR_COMMAND_EXP_ABILITY, 1),
-     BTN(0x23, 0, WAR_COMMAND_EXP_AUTOCAST, 1),
+     BTN(0, 0, WAR_COMMAND_NONE, 0),
      BTN(0x30, '3', WAR_COMMAND_EXP_ABILITY, 2),
-     BTN(0x23, 0, WAR_COMMAND_EXP_AUTOCAST, 2)}
+     BTN(0x28, 'X', WAR_COMMAND_CANCEL, 0)}
 };
 
 static const WarCommandCard no_commands = {0, {BTN(0, 0, 0, 0)}};
@@ -736,7 +736,7 @@ const char *war_command_label(uint8_t kind)
         case WAR_COMMAND_EXP_RESET:
             return "RSET";
         case WAR_COMMAND_EXP_SKILLS_MENU:
-            return "SPEC";
+            return "CASTS";
         case WAR_COMMAND_EXP_AUTOCAST:
             return "AUTO";
         default:
@@ -793,7 +793,7 @@ const char *war_command_label_text(uint8_t kind)
         case WAR_COMMAND_EXP_RESET:
             return "@1r@2eset spec & xp (200g)";
         case WAR_COMMAND_EXP_SKILLS_MENU:
-            return "specs / @1a@2bilities";
+            return "casts / @1a@2bilities";
         case WAR_COMMAND_EXP_AUTOCAST:
             return "toggle auto-cast";
         default:
@@ -841,6 +841,32 @@ const char *war_command_button_help_text_ex(const WarCommandButton *button,
                                      "research f@1u@2ry command (+15% hp)")
                        : war_loc_get("cmd.help.nexp.kings_hum",
                                      "research k@1i@2ngs blessing (+15% hp)");
+        default:
+            break;
+        }
+    }
+    if (gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+        button->kind == WAR_COMMAND_TRAIN) {
+        switch (button->arg) {
+        case 0:
+            return "train warrior [@1F@2]";
+        case 1:
+            return "train warrior [@1U@2]";
+        case 6:
+            return "train paladin [@1K@2]";
+        case 7:
+            return "train paladin [@1R@2]";
+        case 8:
+            return "train hunter(marksman) [@1A@2]";
+        case 9:
+            return "train hunter(survival) [@1S@2]";
+        case 0x0a:
+            return "@1t@2rain mage";
+        case 0x0b:
+            return "@1t@2rain warlock";
+        case 0x0c:
+        case 0x0d:
+            return "@1t@2rain priest";
         default:
             break;
         }
