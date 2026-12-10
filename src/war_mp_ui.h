@@ -142,4 +142,11 @@ void war_mp_render_lan_lobby(
     const char *scan_text, const char *map_name, int army_total, int pop_limit,
     int speed, int gameplay_mode, int scale);
 
+void war_mp_render_custom_game(
+    SDL_Renderer *renderer, const WarUiRenderer *ui, const WarMpAssets *assets,
+    const WarDialog *dialog, int hover, int highlight,
+    const WarMpMapPreview *prev, const WarCustomConfig *cfg,
+    const char *player_name, const char *map_name, int army_total,
+    int zero_warn, int pop_limit, int speed, int gameplay_mode, int scale);
+
 #endif

@@ -4,7 +4,7 @@
     "language": "en",
     "language_name": "English",
     "notes": "Complete English localization and command metadata for Warcraft - Forever. Keep @1...@2 hotkey markers, %s/%d/%u/%lu placeholders, \\t tabs, and \\n line breaks intact. Respect max_chars so strings fit UI panels.",
-    "entry_count": 717
+    "entry_count": 726
   },
   "entries": {
     "cmd.short.move": {
@@ -7171,6 +7171,91 @@
         "@1..@2"
       ],
       "notes": "New Experience train Orc Warlock(Demonology)"
+    },
+    "ui.custom.title_short": {
+      "category": "ui_dialog",
+      "en": "CUSTOM GAME",
+      "translation": "",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Header title of modern Singleplayer Custom Game screen"
+    },
+    "ui.custom.singleplayer": {
+      "category": "ui_dialog",
+      "en": "SINGLEPLAYER",
+      "translation": "",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Right header label in Singleplayer Custom Game"
+    },
+    "ui.custom.player_badge": {
+      "category": "ui_dialog",
+      "en": "PLAYER",
+      "translation": "",
+      "max_chars": 12,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Green player badge in Custom Game matchup panel"
+    },
+    "ui.custom.enemy_ai": {
+      "category": "ui_dialog",
+      "en": "ENEMY AI",
+      "translation": "",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Enemy AI slot label in Custom Game matchup panel"
+    },
+    "ui.custom.starting_army": {
+      "category": "ui_dialog",
+      "en": "STARTING ARMY",
+      "translation": "",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Starting army section header in Custom Game"
+    },
+    "ui.custom.need_unit_short": {
+      "category": "ui_dialog",
+      "en": "NEED >= 1",
+      "translation": "",
+      "max_chars": 12,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Short red warning when army total is 0"
+    },
+    "ui.custom.total_short_fmt": {
+      "category": "ui_dialog",
+      "en": "TOTAL: %d",
+      "translation": "",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [
+        "%d"
+      ],
+      "notes": "Short army total in Custom Game"
+    },
+    "ui.custom.army_default": {
+      "category": "ui_button",
+      "en": "Default",
+      "translation": "",
+      "max_chars": 10,
+      "hotkey": "R",
+      "placeholders": [],
+      "notes": "Reset/default army button in Custom Game"
+    },
+    "ui.custom.start_game": {
+      "category": "ui_button",
+      "en": "@1S@2tart Game",
+      "translation": "",
+      "max_chars": 16,
+      "hotkey": "S",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "Primary Start Game button in Custom Game"
     }
   }
 }

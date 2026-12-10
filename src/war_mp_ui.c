@@ -2,6 +2,7 @@
 
 #include "war_ai.h"
 #include "war_archive.h"
+#include "war_experience.h"
 #include "war_font.h"
 #include "war_loc.h"
 
@@ -1530,4 +1531,152 @@ void war_mp_render_lan_lobby(
     (void)hosting;
     (void)joining;
     (void)join_ip;
+}
+
+void war_mp_render_custom_game(
+    SDL_Renderer *renderer, const WarUiRenderer *ui, const WarMpAssets *assets,
+    const WarDialog *dialog, int hover, int highlight,
+    const WarMpMapPreview *prev, const WarCustomConfig *cfg,
+    const char *player_name, const char *map_name, int army_total,
+    int zero_warn, int pop_limit, int speed, int gameplay_mode, int scale)
+{
+    static const uint8_t hum_icons[7] = {0x04, 0x00, 0x0a, 0x08, 0x06, 0x0c, 0x02};
+    static const uint8_t orc_icons[7] = {0x05, 0x01, 0x0b, 0x09, 0x07, 0x0d, 0x03};
+    static const uint8_t hum_types[7] = {0x02, 0x00, 0x08, 0x06, 0x04, 0x0c, 0x0a};
+    static const uint8_t orc_types[7] = {0x03, 0x01, 0x09, 0x07, 0x05, 0x0d, 0x0b};
+    static const char *const hum_names[7] = {
+        "Peasants", "Footmen", "Archers", "Knights",
+        "Catapults", "Clerics", "Conjurers"
+    };
+    static const char *const orc_names[7] = {
+        "Peons", "Grunts", "Spearmen", "Raiders",
+        "Catapults", "Necrolytes", "Warlocks"
+    };
+    const char *pname = (player_name && *player_name) ? player_name : "YOU";
+    const char *terrain_str = "FOREST";
+    char sub1[32];
+    char sub2[32];
+    char buf[48];
+    int row;
+    int i;
+
+    if (!renderer || !ui || !dialog || !cfg || scale < 1) {
+        return;
+    }
+    draw_frame_header(renderer, ui,
+                      war_loc_get("ui.custom.title_short", "CUSTOM GAME"),
+                      war_loc_get("ui.custom.singleplayer", "SINGLEPLAYER"),
+                      140, 104, scale);
+
+    /* Matchup Panel (x=8, y=26, w=193, h=41) */
+    draw_bevel_panel(renderer, 8, 26, 193, 41, scale, 18, 16, 13, 152, 122, 56);
+
+    /* Row 0: Player (Green) */
+    fill_rect(renderer, 10, 30, 2, 11, scale, 48, 224, 80);
+    draw_unit_icon_box(renderer, assets, 13, 29, cfg->player_race ? 1u : 0u,
+                       48, 224, 80, scale);
+    draw_score_fit(renderer, ui, 32, 32, 56, pname, 1, scale);
+    fill_rect_alpha(renderer, 144, 29, 52, 13, scale, 22, 50, 28, 220);
+    draw_rect(renderer, 144, 29, 52, 13, scale, 72, 200, 92);
+    draw_score_centered_fit(renderer, ui, 170, 32, 48,
+                            war_loc_get("ui.custom.player_badge", "PLAYER"),
+                            1, scale);
+
+    /* Row 1: Enemy AI (Red) */
+    fill_rect(renderer, 10, 48, 2, 11, scale, 224, 80, 64);
+    draw_unit_icon_box(renderer, assets, 13, 47, cfg->enemy_race ? 1u : 0u,
+                       224, 80, 64, scale);
+    draw_score_fit(renderer, ui, 32, 50, 56,
+                   war_loc_get("ui.custom.enemy_ai", "ENEMY AI"), 0, scale);
+
+    /* Starting Army Panel (x=8, y=70, w=193, h=123) */
+    draw_bevel_panel(renderer, 8, 70, 193, 123, scale, 18, 16, 13, 152, 122, 56);
+    draw_score_fit(renderer, ui, 13, 75, 86,
+                   war_loc_get("ui.custom.starting_army", "STARTING ARMY"),
+                   1, scale);
+    if (army_total <= 0 || zero_warn) {
+        draw_score_centered_fit(renderer, ui, 124, 75, 48,
+                                war_loc_get("ui.custom.need_unit_short",
+                                            "NEED >= 1"),
+                                2, scale);
+    } else {
+        snprintf(buf, sizeof(buf),
+                 war_loc_get("ui.custom.total_short_fmt", "TOTAL: %d"),
+                 army_total);
+        draw_score_centered_fit(renderer, ui, 124, 75, 48, buf, 0, scale);
+    }
+    fill_rect(renderer, 12, 86, 185, 1, scale, 96, 78, 40);
+
+    for (row = 0; row < 7; row++) {
+        int ry = 89 + row * 14;
+        uint8_t val = cfg->army[row];
+        uint8_t icon_id = cfg->player_race ? orc_icons[row] : hum_icons[row];
+        const char *label;
+        char nexp_buf[48];
+        char akey[40];
+
+        draw_unit_icon_box(renderer, assets, 13, ry, icon_id, 176, 144, 68,
+                           scale);
+        if (gameplay_mode == WAR_GAMEPLAY_NEW_EXPERIENCE &&
+            row != 0 && row != 4) {
+            uint8_t utype =
+                cfg->player_race ? orc_types[row] : hum_types[row];
+
+            war_exp_format_unit_name(utype, 0, 0, nexp_buf, sizeof(nexp_buf));
+            label = nexp_buf[0] ? nexp_buf
+                                : (cfg->player_race ? orc_names[row]
+                                                    : hum_names[row]);
+        } else {
+            snprintf(akey, sizeof(akey), "ui.custom.army_%s_%d",
+                     cfg->player_race ? "orc" : "human", row);
+            label = war_loc_get(akey, cfg->player_race ? orc_names[row]
+                                                       : hum_names[row]);
+        }
+        draw_score_fit(renderer, ui, 32, ry + 3, 104, label, 0, scale);
+
+        if (val == 0) {
+            snprintf(buf, sizeof(buf), "%s",
+                     war_loc_get("ui.custom.off", "Off"));
+        } else {
+            snprintf(buf, sizeof(buf), "%u", (unsigned)(val - 1u));
+        }
+        draw_score_centered_fit(renderer, ui, 166, ry + 3, 22, buf,
+                                val > 1u ? 1 : 0, scale);
+    }
+
+    /* Map Preview Box (x=205, y=26, w=107, h=104) */
+    if (prev && prev->loaded && !prev->is_random) {
+        terrain_str = prev->terrain_kind == 1
+                          ? "SWAMP"
+                          : (prev->terrain_kind == 2 ? "DUNGEON" : "FOREST");
+        snprintf(sub1, sizeof(sub1), "%s  MINES:%d", terrain_str,
+                 prev->mine_count);
+    } else {
+        snprintf(sub1, sizeof(sub1), "ARMY:%d  DIFF:%s", army_total,
+                 mp_diff_short(cfg->difficulty));
+    }
+    if (pop_limit <= 0) {
+        snprintf(sub2, sizeof(sub2), "%s  SPD:%d",
+                 mp_gameplay_short(gameplay_mode), speed);
+    } else {
+        snprintf(sub2, sizeof(sub2), "%s  POP:%d",
+                 mp_gameplay_short(gameplay_mode), pop_limit);
+    }
+    draw_map_preview_box(renderer, ui, prev, 205, 26, 107, 104, 0, NULL,
+                         map_name ? map_name : "", sub1, sub2, scale);
+
+    /* Interactive Buttons */
+    for (i = 0; i < dialog->count; i++) {
+        const WarDialogItem *it = &dialog->items[i];
+        int active_toggle = 0;
+
+        if (it->code == 0u && army_total > 0) {
+            active_toggle = 1;
+        } else if (it->code == 5u &&
+                   gameplay_mode >= WAR_GAMEPLAY_NEW_EXPERIENCE) {
+            active_toggle = 1;
+        }
+        draw_styled_btn(renderer, ui, dialog, i, hover, highlight,
+                        active_toggle, scale);
+    }
 }

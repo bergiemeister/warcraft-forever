@@ -4,7 +4,7 @@
     "language": "de",
     "language_name": "Deutsch (Test)",
     "notes": "Vollstaendige deutsche Test-Lokalisierung fuer Warcraft - Forever (ASCII-kompatibel fuer die Original-Bitmap-Fonts 0xd7/0xd8). Leere Felder fallen automatisch auf 'en' zurueck.",
-    "entry_count": 717
+    "entry_count": 726
   },
   "entries": {
     "cmd.short.move": {
@@ -7171,6 +7171,91 @@
         "@1..@2"
       ],
       "notes": "New Experience train Orc Warlock(Demonology)"
+    },
+    "ui.custom.title_short": {
+      "category": "ui_dialog",
+      "en": "CUSTOM GAME",
+      "translation": "EIGENES SPIEL",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Header title of modern Singleplayer Custom Game screen"
+    },
+    "ui.custom.singleplayer": {
+      "category": "ui_dialog",
+      "en": "SINGLEPLAYER",
+      "translation": "EINZELSPIELER",
+      "max_chars": 18,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Right header label in Singleplayer Custom Game"
+    },
+    "ui.custom.player_badge": {
+      "category": "ui_dialog",
+      "en": "PLAYER",
+      "translation": "SPIELER",
+      "max_chars": 12,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Green player badge in Custom Game matchup panel"
+    },
+    "ui.custom.enemy_ai": {
+      "category": "ui_dialog",
+      "en": "ENEMY AI",
+      "translation": "GEGNER KI",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Enemy AI slot label in Custom Game matchup panel"
+    },
+    "ui.custom.starting_army": {
+      "category": "ui_dialog",
+      "en": "STARTING ARMY",
+      "translation": "STARTARMEE",
+      "max_chars": 16,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Starting army section header in Custom Game"
+    },
+    "ui.custom.need_unit_short": {
+      "category": "ui_dialog",
+      "en": "NEED >= 1",
+      "translation": "MIN. 1!",
+      "max_chars": 12,
+      "hotkey": "",
+      "placeholders": [],
+      "notes": "Short red warning when army total is 0"
+    },
+    "ui.custom.total_short_fmt": {
+      "category": "ui_dialog",
+      "en": "TOTAL: %d",
+      "translation": "GESAMT: %d",
+      "max_chars": 14,
+      "hotkey": "",
+      "placeholders": [
+        "%d"
+      ],
+      "notes": "Short army total in Custom Game"
+    },
+    "ui.custom.army_default": {
+      "category": "ui_button",
+      "en": "Default",
+      "translation": "Standard",
+      "max_chars": 10,
+      "hotkey": "R",
+      "placeholders": [],
+      "notes": "Reset/default army button in Custom Game"
+    },
+    "ui.custom.start_game": {
+      "category": "ui_button",
+      "en": "@1S@2tart Game",
+      "translation": "@1S@2piel starten",
+      "max_chars": 16,
+      "hotkey": "S",
+      "placeholders": [
+        "@1..@2"
+      ],
+      "notes": "Primary Start Game button in Custom Game"
     }
   }
 }
