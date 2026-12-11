@@ -80,7 +80,7 @@
 #define OPTION_COOP_ROLE_RESET 0x85
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.6.3"
+#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.7"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -10291,7 +10291,7 @@ int main(int argc, char **argv)
 
         fprintf(stderr, "cannot read %s\n", war_path);
         snprintf(msg, sizeof(msg),
-                 "DATA\\DATA.WAR not found at:\n%s\n\nCopy your Warcraft DATA and DRIVERS folders next to this executable.",
+                 "DATA\\DATA.WAR not found at:\n%s\n\nRun Warcraft-BYOA-Installer.exe or copy your Warcraft DATA and DRIVERS folders next to this executable.",
                  war_path);
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
                                  WAR_FOREVER_TITLE, msg, NULL);

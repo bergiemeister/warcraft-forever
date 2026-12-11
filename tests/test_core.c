@@ -9,6 +9,7 @@
 #include "war_archive.h"
 #include "war_ai.h"
 #include "war_audio.h"
+#include "war_byoa.h"
 #include "war_commands.h"
 #include "war_controls.h"
 #include "war_dialog.h"
@@ -13519,6 +13520,151 @@ int main(int argc, char **argv)
             }
         }
         free(war);
+    }
+
+    /* 11. BYOA Installer tests (SHA-256, LZSS encode, source probe, dry-run, install, re-import) */
+    {
+        uint8_t h[32];
+        char hex[65];
+        static const unsigned char sample_text[] =
+            "Warcraft BYOA LZSS test string: Warcraft BYOA LZSS test string!";
+        size_t enc_sz = 0;
+        unsigned char *enc = NULL;
+        unsigned char fake_war[512];
+
+        war_byoa_sha256_bytes((const unsigned char *)"", 0, h);
+        war_byoa_sha256_to_hex(h, hex);
+        if (!check(strcmp(hex,
+                          "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855") == 0,
+                   "byoa sha256 empty vector")) {
+            return 1;
+        }
+        war_byoa_sha256_bytes((const unsigned char *)"abc", 3, h);
+        war_byoa_sha256_to_hex(h, hex);
+        if (!check(strcmp(hex,
+                          "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD") == 0,
+                   "byoa sha256 abc vector")) {
+            return 1;
+        }
+
+        enc = war_byoa_lzss_encode(sample_text, sizeof(sample_text), &enc_sz);
+        if (!check(enc != NULL && enc_sz > 0 && enc_sz < sizeof(sample_text) &&
+                       12u + 4u + enc_sz <= sizeof(fake_war),
+                   "byoa lzss encode compresses repetitive buffer")) {
+            free(enc);
+            return 1;
+        }
+        /* Build minimal 1-entry DATA.WAR archive (id=2 -> index=0) and decode via war_load_resource */
+        memset(fake_war, 0, sizeof(fake_war));
+        fake_war[0] = 0x18u;
+        fake_war[4] = 1u;
+        fake_war[8] = 12u;
+        {
+            uint32_t hdr = ((uint32_t)sizeof(sample_text) & 0x1FFFFFFFu) | (1u << 29);
+            size_t dec_sz = 0;
+            unsigned char *dec = NULL;
+
+            fake_war[12] = (unsigned char)(hdr & 0xffu);
+            fake_war[13] = (unsigned char)((hdr >> 8) & 0xffu);
+            fake_war[14] = (unsigned char)((hdr >> 16) & 0xffu);
+            fake_war[15] = (unsigned char)((hdr >> 24) & 0xffu);
+            memcpy(fake_war + 16, enc, enc_sz);
+            dec = war_load_resource(fake_war, 16u + enc_sz, 2u, &dec_sz);
+            if (!check(dec != NULL && dec_sz == sizeof(sample_text) &&
+                           memcmp(dec, sample_text, sizeof(sample_text)) == 0,
+                       "byoa lzss roundtrip via war_load_resource")) {
+                free(dec);
+                free(enc);
+                return 1;
+            }
+            free(dec);
+        }
+        free(enc);
+
+        {
+            WarByoaDetectedSource found[WAR_BYOA_MAX_SOURCES];
+            int fcnt = war_byoa_discover_sources(found, WAR_BYOA_MAX_SOURCES);
+            int has_gog = 0;
+            int has_bnet = 0;
+            const char *gog_dir = NULL;
+            const char *bnet_dir = NULL;
+
+            for (int fi = 0; fi < fcnt; fi++) {
+                if (found[fi].kind == WAR_BYOA_SOURCE_GOG && !has_gog) {
+                    has_gog = 1;
+                    gog_dir = found[fi].game_dir;
+                } else if (found[fi].kind == WAR_BYOA_SOURCE_BATTLENET && !has_bnet) {
+                    has_bnet = 1;
+                    bnet_dir = found[fi].game_dir;
+                }
+            }
+            if (has_gog) {
+                WarByoaValidation val;
+                if (!check(war_byoa_validate_source(gog_dir, &val, 0, NULL, NULL) &&
+                               val.war_files_valid == WAR_BYOA_WAR_FILE_COUNT &&
+                               val.driver_files_valid == WAR_BYOA_DRIVER_FILE_COUNT &&
+                               val.war_exe_v122h,
+                           "byoa validates GOG install")) {
+                    return 1;
+                }
+            }
+            if (has_bnet) {
+                WarByoaValidation val;
+                if (!check(war_byoa_validate_source(bnet_dir, &val, 0, NULL, NULL) &&
+                               val.war_files_valid == WAR_BYOA_WAR_FILE_COUNT &&
+                               val.driver_files_valid == WAR_BYOA_DRIVER_FILE_COUNT &&
+                               val.war_exe_v122h,
+                           "byoa validates Battle.net install")) {
+                    return 1;
+                }
+            }
+            if (has_gog || has_bnet) {
+                const char *src_use = has_bnet ? bnet_dir : gog_dir;
+                const char *local_app = getenv("LOCALAPPDATA");
+                char tmp_out[WAR_BYOA_MAX_PATH];
+                WarByoaOptions bopts;
+                WarByoaInstallReport brep;
+
+                if (local_app && *local_app) {
+                    snprintf(tmp_out, sizeof(tmp_out),
+                             "%s\\Temp\\opencode\\byoa-core-test", local_app);
+                } else {
+                    snprintf(tmp_out, sizeof(tmp_out), "byoa-test-out");
+                }
+                memset(&bopts, 0, sizeof(bopts));
+                bopts.source_path = src_use;
+                bopts.output_dir = tmp_out;
+                bopts.dry_run = 1;
+                if (!check(war_byoa_install(&bopts, &brep) == WAR_BYOA_OK &&
+                               brep.source_val.valid &&
+                               brep.files_copied == 0,
+                           "byoa dry-run validates without copying")) {
+                    return 1;
+                }
+                bopts.dry_run = 0;
+                bopts.force = 1;
+                if (!check(war_byoa_install(&bopts, &brep) == WAR_BYOA_OK &&
+                               brep.files_copied ==
+                                   WAR_BYOA_WAR_FILE_COUNT +
+                                       WAR_BYOA_DRIVER_FILE_COUNT &&
+                               brep.target_val.data_war_status ==
+                                   WAR_BYOA_DATA_PATCHED_5BTN,
+                           "byoa install copies 59 assets and patches 5-button menu")) {
+                    return 1;
+                }
+                bopts.force = 0;
+                if (!check(war_byoa_install(&bopts, &brep) == WAR_BYOA_ERR_EXISTS,
+                           "byoa refuses overwrite without --force")) {
+                    return 1;
+                }
+                bopts.force = 1;
+                if (!check(war_byoa_install(&bopts, &brep) == WAR_BYOA_OK &&
+                               brep.target_val.valid,
+                           "byoa --force re-imports cleanly")) {
+                    return 1;
+                }
+            }
+        }
     }
 
     fprintf(stderr, "core tests: PASS\n");

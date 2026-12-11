@@ -37,6 +37,7 @@ $sources = @(
     (Join-Path $here "tests\test_core.c"),
     (Join-Path $here "src\war_archive.c"),
     (Join-Path $here "src\war_audio.c"),
+    (Join-Path $here "src\war_byoa.c"),
     (Join-Path $here "src\war_music.c"),
     (Join-Path $here "src\war_commands.c"),
     (Join-Path $here "src\war_controls.c"),

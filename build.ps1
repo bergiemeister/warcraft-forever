@@ -1,7 +1,8 @@
 param(
     [string]$DataDir,
     [switch]$Gui,
-    [switch]$Run
+    [switch]$Run,
+    [switch]$SkipByoa
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,6 +47,33 @@ if ($Gui) { $flags += "-mwindows" }
 
 & $gcc @flags "-I$(Join-Path $sdl 'include\SDL2')" $sources "-L$(Join-Path $sdl 'lib')" -lSDL2 -lws2_32 -lwinmm -o $out
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+if (-not $SkipByoa) {
+    $byoaCli = Join-Path $here "installer\war_byoa_cli.c"
+    if (Test-Path -LiteralPath $byoaCli) {
+        $byoaOut = Join-Path $outDir "Warcraft-BYOA-Installer.exe"
+        $byoaSources = @(
+            $byoaCli,
+            (Join-Path $here "src\war_byoa.c"),
+            (Join-Path $here "src\war_archive.c"),
+            (Join-Path $here "src\war_dialog.c")
+        )
+        $byoaRc = Join-Path $here "installer\war_byoa_icon.rc"
+        $byoaResObj = Join-Path $outDir "war_byoa_icon.o"
+        if ((Test-Path -LiteralPath $byoaRc) -and (Test-Path -LiteralPath $windres)) {
+            Push-Location $here
+            try {
+                & $windres "--include-dir=." "-O" "coff" "-i" "installer\war_byoa_icon.rc" "-o" $byoaResObj
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } finally {
+                Pop-Location
+            }
+            $byoaSources += $byoaResObj
+        }
+        & $gcc -std=c11 -O2 -Wall -Wextra "-I$(Join-Path $here 'src')" $byoaSources -o $byoaOut
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+}
 
 $sdlDll = Join-Path $sdl "bin\SDL2.dll"
 if (Test-Path -LiteralPath $sdlDll) {

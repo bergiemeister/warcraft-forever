@@ -58,11 +58,31 @@ Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1
 Set `OPENCODE_TOOLCHAIN` (or `MINGW_GCC` and `SDL2_DIR`), then run:
 
 ```powershell
-.\build.ps1            # builds build\war-native.exe (with embedded icon)
-.\build.ps1 -Gui       # builds window-only build\Warcraft Orc & Humans Forever.exe (with embedded icon)
+.\build.ps1            # builds build\war-native.exe and build\Warcraft-BYOA-Installer.exe
+.\build.ps1 -Gui       # builds window-only build\Warcraft Orc & Humans Forever.exe and build\Warcraft-BYOA-Installer.exe
 .\build-tests.ps1      # runs core unit/integration tests against your DATA\ folder
+.\build-beta.ps1       # builds parallel public BYOA package (no assets) + standalone Beta
 ```
+
+## Bring Your Own Assets (BYOA) Installer
+
+`Warcraft-BYOA-Installer.exe` detects, validates, and imports original Warcraft: Orcs & Humans assets (`DATA\*.WAR` + `DRIVERS\*`) from your legal **GOG**, **Battle.net**, or **DOS CD v1.22h** installation without modifying your original install or bundling copyrighted assets in Git/public releases. It automatically patches the imported copy of `DATA\DATA.WAR` for the 5-button Multiplayer main menu.
+
+Interactive mode (double-click or run without arguments):
+```powershell
+.\build\Warcraft-BYOA-Installer.exe
+```
+
+CLI options:
+```powershell
+.\build\Warcraft-BYOA-Installer.exe --list
+.\build\Warcraft-BYOA-Installer.exe --source "C:\GOG Games\Warcraft Orcs & Humans" --dry-run --verbose
+.\build\Warcraft-BYOA-Installer.exe --source "C:\Program Files (x86)\Warcraft Orcs & Humans" --output .\target --force
+.\build\Warcraft-BYOA-Installer.exe --help
+```
+
+Supported flags: `--source` (`-s`), `--output` (`-o`), `--auto` (`-a`), `--list` (`-l`), `--dry-run` (`-n`), `--force` (`-f`), `--no-patch`, `--verbose` (`-v`), `--help` (`-h`).
 
 ## Running
 
-Place `DATA\` and `DRIVERS\` next to the executable (or pass the path as the first argument) and run `Warcraft Orc & Humans Forever.exe`. Saves and `native-settings.cfg` are written to `saves\`.
+Run `Warcraft-BYOA-Installer.exe` (or place `DATA\` and `DRIVERS\` next to the executable / pass the path as the first argument) and run `Warcraft Orc & Humans Forever.exe`. Saves and `native-settings.cfg` are written to `saves\`.
