@@ -4,11 +4,17 @@ DRIVERS/
 saves/
 local/
 byoa-test-out/
+Warcraft Forever/
+.byoa-backup/
 .byoa-manifest.json
+byoa-assets.cfg
+Play Warcraft Forever.bat
+Uninstall Warcraft Forever.bat
 *.exe
 *.dll
 *.o
 *.obj
+*.res
 *.WAR
 *.war
 *.BIN

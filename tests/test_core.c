@@ -13532,6 +13532,10 @@ int main(int argc, char **argv)
         unsigned char *enc = NULL;
         unsigned char fake_war[512];
 
+#ifdef _WIN32
+        _putenv("WAR_BYOA_NO_REGISTRY=1");
+#endif
+
         war_byoa_sha256_bytes((const unsigned char *)"", 0, h);
         war_byoa_sha256_to_hex(h, hex);
         if (!check(strcmp(hex,
@@ -13634,6 +13638,7 @@ int main(int argc, char **argv)
                 memset(&bopts, 0, sizeof(bopts));
                 bopts.source_path = src_use;
                 bopts.output_dir = tmp_out;
+                bopts.mode = WAR_BYOA_MODE_STANDALONE;
                 bopts.dry_run = 1;
                 if (!check(war_byoa_install(&bopts, &brep) == WAR_BYOA_OK &&
                                brep.source_val.valid &&
@@ -13663,7 +13668,39 @@ int main(int argc, char **argv)
                            "byoa --force re-imports cleanly")) {
                     return 1;
                 }
+
+                /* Uninstall standalone test dir back to clean state */
+                {
+                    WarByoaUninstallOptions uopts;
+                    WarByoaUninstallReport urep;
+
+                    memset(&uopts, 0, sizeof(uopts));
+                    uopts.target_dir = tmp_out;
+                    uopts.purge_saves = 1;
+                    if (!check(war_byoa_uninstall(&uopts, &urep) == WAR_BYOA_OK &&
+                                   urep.files_removed >= 60,
+                               "byoa standalone uninstall removes manifest files")) {
+                        return 1;
+                    }
+                    if (!check(war_byoa_uninstall(&uopts, &urep) ==
+                                   WAR_BYOA_ERR_NOT_FOUND,
+                               "byoa uninstall refuses dir without manifest")) {
+                        return 1;
+                    }
+                }
             }
+        }
+
+        /* Payload asset-guard & pack/validate/integrate/uninstall tests */
+        if (!check(war_byoa_payload_is_forbidden_rel("DATA\\DATA.WAR") &&
+                       war_byoa_payload_is_forbidden_rel("DRIVERS\\WARCRAFT.OPL") &&
+                       war_byoa_payload_is_forbidden_rel("WAR.EXE") &&
+                       war_byoa_payload_is_forbidden_rel("saves\\slot.sav") &&
+                       war_byoa_payload_is_forbidden_rel("..\\evil.exe") &&
+                       !war_byoa_payload_is_forbidden_rel("localization\\en.json") &&
+                       !war_byoa_payload_is_forbidden_rel("SDL2.dll"),
+                   "byoa payload forbidden-asset guard")) {
+            return 1;
         }
     }
 

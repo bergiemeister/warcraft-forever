@@ -58,31 +58,34 @@ Native Win32/SDL2/Vulkan C11 source port of *Warcraft: Orcs & Humans* (DOS CD v1
 Set `OPENCODE_TOOLCHAIN` (or `MINGW_GCC` and `SDL2_DIR`), then run:
 
 ```powershell
-.\build.ps1            # builds build\war-native.exe and build\Warcraft-BYOA-Installer.exe
-.\build.ps1 -Gui       # builds window-only build\Warcraft Orc & Humans Forever.exe and build\Warcraft-BYOA-Installer.exe
+.\build.ps1            # builds build\war-native.exe, build\uninstall.exe, build\Warcraft-BYOA-Installer.exe
+.\build.ps1 -Gui       # builds window-only build\Warcraft Orc & Humans Forever.exe, build\uninstall.exe, build\Warcraft-BYOA-Installer.exe, and self-contained build\Warcraft-Orc-and-Humans-Forever-Setup-v0.7.1.exe
 .\build-tests.ps1      # runs core unit/integration tests against your DATA\ folder
-.\build-beta.ps1       # builds parallel public BYOA package (no assets) + standalone Beta
+.\build-beta.ps1       # builds parallel public BYOA package + standalone Beta (both include Setup.exe, no ZIP files)
 ```
 
-## Bring Your Own Assets (BYOA) Installer
+## Bring Your Own Assets (BYOA) Setup & Uninstaller
 
-`Warcraft-BYOA-Installer.exe` detects, validates, and imports original Warcraft: Orcs & Humans assets (`DATA\*.WAR` + `DRIVERS\*`) from your legal **GOG**, **Battle.net**, or **DOS CD v1.22h** installation without modifying your original install or bundling copyrighted assets in Git/public releases. It automatically patches the imported copy of `DATA\DATA.WAR` for the 5-button Multiplayer main menu.
+`Warcraft-Orc-and-Humans-Forever-Setup-v0.7.1.exe` (and `Warcraft-BYOA-Installer.exe`) are native Windows GUI wizards (no console window; CLI automation also supported) containing **zero copyrighted Blizzard files**. They detect, validate, and set up *Warcraft Orc & Humans Forever* from your legal **GOG**, **Battle.net**, or **DOS CD v1.22h** copy:
 
-Interactive mode (double-click or run without arguments):
+- **Integrate cleanly into Original Game Directory (Recommended / `--mode integrate`):**
+  Installs all port files cleanly into `<OriginalDir>\Warcraft Forever\` (plus `<OriginalDir>\Play Warcraft Forever.bat` and `<OriginalDir>\Uninstall Warcraft Forever.bat`), writes a 5-button patched `DATA\DATA.WAR` copy inside `Warcraft Forever\DATA\`, links the untouched original `DATA\*.WAR` + `DRIVERS\*` via `byoa-assets.cfg`, and registers `Warcraft Orc & Humans Forever` in per-user Windows Uninstall (`HKCU`). Original files in `<OriginalDir>` are **never modified or deleted**.
+- **Standalone Directory (`--mode standalone`):**
+  Copies all 40 `DATA\*.WAR` + 19 `DRIVERS\*` + port files into a separate folder and patches `DATA\DATA.WAR`.
+- **Manifest & Uninstaller (`uninstall.exe` / `Uninstall Warcraft Forever.bat` / `--uninstall`):**
+  Every installation records a SHA-256 manifest (`.byoa-manifest.json`, v2) and backs up any pre-existing colliding files to `.byoa-backup\`. Running `uninstall.exe` (or `Uninstall Warcraft Forever.bat` or `Setup.exe --uninstall --target "<dir>"`) cleanly removes only installer-added files, restores backups, removes the `HKCU` Uninstall entry, preserves or optionally purges `saves\`, and leaves original Warcraft files 100% untouched.
+
+GUI Wizard (double-click `Warcraft-Orc-and-Humans-Forever-Setup-v0.7.1.exe` without arguments) or CLI options:
 ```powershell
-.\build\Warcraft-BYOA-Installer.exe
+.\build\Warcraft-Orc-and-Humans-Forever-Setup-v0.7.1.exe --verify-payload
+.\build\Warcraft-Orc-and-Humans-Forever-Setup-v0.7.1.exe --list
+.\build\Warcraft-Orc-and-Humans-Forever-Setup-v0.7.1.exe --source "C:\GOG Games\Warcraft Orcs & Humans" --target "C:\GOG Games\Warcraft Orcs & Humans" --dry-run --verbose
+.\build\Warcraft-Orc-and-Humans-Forever-Setup-v0.7.1.exe --source "C:\GOG Games\Warcraft Orcs & Humans" --target "C:\GOG Games\Warcraft Orcs & Humans" --mode integrate
+.\build\Warcraft-Orc-and-Humans-Forever-Setup-v0.7.1.exe --uninstall --target "C:\GOG Games\Warcraft Orcs & Humans" --yes
 ```
 
-CLI options:
-```powershell
-.\build\Warcraft-BYOA-Installer.exe --list
-.\build\Warcraft-BYOA-Installer.exe --source "C:\GOG Games\Warcraft Orcs & Humans" --dry-run --verbose
-.\build\Warcraft-BYOA-Installer.exe --source "C:\Program Files (x86)\Warcraft Orcs & Humans" --output .\target --force
-.\build\Warcraft-BYOA-Installer.exe --help
-```
-
-Supported flags: `--source` (`-s`), `--output` (`-o`), `--auto` (`-a`), `--list` (`-l`), `--dry-run` (`-n`), `--force` (`-f`), `--no-patch`, `--verbose` (`-v`), `--help` (`-h`).
+Supported flags: `--source` (`-s`), `--target` / `--output` (`-t` / `-o`), `--mode` (`-m`: `auto|integrate|standalone`), `--auto` (`-a`), `--list` (`-l`), `--dry-run` (`-n`), `--force` (`-f`), `--no-patch`, `--no-launcher`, `--uninstall`, `--purge-saves`, `--yes` (`-y`), `--verify-payload`, `--quiet` (`-q`), `--verbose` (`-v`), `--help` (`-h`).
 
 ## Running
 
-Run `Warcraft-BYOA-Installer.exe` (or place `DATA\` and `DRIVERS\` next to the executable / pass the path as the first argument) and run `Warcraft Orc & Humans Forever.exe`. Saves and `native-settings.cfg` are written to `saves\`.
+Run `Warcraft-Orc-and-Humans-Forever-Setup-v0.7.1.exe` (or `Warcraft-BYOA-Installer.exe`), then launch `Play Warcraft Forever.bat` or `Warcraft Orc & Humans Forever.exe`. Saves and `native-settings.cfg` are written to `saves\`.

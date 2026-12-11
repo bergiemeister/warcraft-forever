@@ -14,25 +14,30 @@ static void print_usage(const char *prog)
 {
     printf(
         "Warcraft Orc & Humans Forever - BYOA Asset Installer (v%s)\n"
-        "Imports original Warcraft: Orcs & Humans assets from your legal GOG,\n"
-        "Battle.net, or DOS CD installation into the port directory.\n\n"
+        "Imports or integrates original Warcraft: Orcs & Humans assets from your legal\n"
+        "GOG, Battle.net, or DOS CD installation, and supports clean uninstallation.\n\n"
         "Usage:\n"
         "  %s [options]\n\n"
         "Options:\n"
-        "  -s, --source <path>   Path to Warcraft install (GOG, Battle.net, or DOS dir)\n"
-        "  -o, --output <path>   Target directory (default: installer directory)\n"
-        "  -a, --auto            Auto-select first valid detected installation\n"
-        "  -l, --list            Scan and list detected installations only\n"
-        "  -n, --dry-run         Validate source and target without writing files\n"
-        "  -f, --force           Overwrite / re-import existing DATA and DRIVERS\n"
-        "      --no-patch        Do not patch DATA.WAR for the 5-button Multiplayer menu\n"
-        "  -v, --verbose         Print per-file validation and copy details\n"
-        "  -h, --help            Show this help message\n\n"
+        "  -s, --source <path>          Path to Warcraft install (GOG, Battle.net, or DOS)\n"
+        "  -o, --output, -t, --target   Target directory (default: installer directory)\n"
+        "  -m, --mode <mode>            Install mode: auto | integrate | standalone\n"
+        "  -a, --auto                   Auto-select first valid detected installation\n"
+        "  -l, --list                   Scan and list detected installations only\n"
+        "  -n, --dry-run                Validate/preview without writing or deleting files\n"
+        "  -f, --force                  Overwrite / re-import existing installation\n"
+        "      --no-patch               Do not patch DATA.WAR for 5-button Multiplayer menu\n"
+        "      --no-launcher            Do not create Play Warcraft Forever.bat in root\n"
+        "      --uninstall              Uninstall port files & restore original directory\n"
+        "      --purge-saves            With --uninstall: also remove saves\\ and settings\n"
+        "  -y, --yes                    Skip confirmation prompt\n"
+        "  -v, --verbose                Print per-file validation and copy details\n"
+        "  -h, --help                   Show this help message\n\n"
         "Examples:\n"
         "  %s\n"
         "  %s --list\n"
-        "  %s --source \"C:\\GOG Games\\Warcraft Orcs & Humans\" --dry-run\n"
-        "  %s --source \"C:\\Games\\Warcraft\" --output . --force\n",
+        "  %s --source \"C:\\GOG Games\\Warcraft Orcs & Humans\" --target \"C:\\GOG Games\\Warcraft Orcs & Humans\" --mode integrate\n"
+        "  %s --uninstall --target \"C:\\GOG Games\\Warcraft Orcs & Humans\" --yes\n",
         WAR_BYOA_VERSION, prog, prog, prog, prog, prog);
 }
 
@@ -46,7 +51,7 @@ static void console_log_cb(void *user, int level, const char *msg)
     }
 }
 
-static void default_output_dir(char *out, size_t cap)
+static void default_exe_dir(char *out, size_t cap)
 {
 #ifdef _WIN32
     char exe[WAR_BYOA_MAX_PATH];
@@ -130,15 +135,21 @@ int main(int argc, char **argv)
 {
     const char *source_arg = NULL;
     const char *output_arg = NULL;
+    WarByoaInstallMode opt_mode = WAR_BYOA_MODE_AUTO;
     int opt_auto = 0;
     int opt_list = 0;
     int opt_dry_run = 0;
     int opt_force = 0;
     int opt_no_patch = 0;
+    int opt_no_launcher = 0;
+    int opt_uninstall = 0;
+    int opt_purge_saves = 0;
+    int opt_yes = 0;
     int opt_verbose = 0;
     int interactive = 0;
-    char auto_out[WAR_BYOA_MAX_PATH];
+    char exe_dir[WAR_BYOA_MAX_PATH];
     char manual_source[WAR_BYOA_MAX_PATH];
+    char manual_output[WAR_BYOA_MAX_PATH];
     WarByoaDetectedSource sources[WAR_BYOA_MAX_SOURCES];
     int found_count = 0;
     int i;
@@ -152,9 +163,25 @@ int main(int argc, char **argv)
         } else if ((strcmp(a, "-s") == 0 || strcmp(a, "--source") == 0) &&
                    i + 1 < argc) {
             source_arg = argv[++i];
-        } else if ((strcmp(a, "-o") == 0 || strcmp(a, "--output") == 0) &&
+        } else if ((strcmp(a, "-o") == 0 || strcmp(a, "--output") == 0 ||
+                    strcmp(a, "-t") == 0 || strcmp(a, "--target") == 0) &&
                    i + 1 < argc) {
             output_arg = argv[++i];
+        } else if ((strcmp(a, "-m") == 0 || strcmp(a, "--mode") == 0) &&
+                   i + 1 < argc) {
+            const char *m = argv[++i];
+
+            if (strcmp(m, "integrate") == 0) {
+                opt_mode = WAR_BYOA_MODE_INTEGRATE;
+            } else if (strcmp(m, "standalone") == 0) {
+                opt_mode = WAR_BYOA_MODE_STANDALONE;
+            } else if (strcmp(m, "auto") == 0) {
+                opt_mode = WAR_BYOA_MODE_AUTO;
+            } else {
+                fprintf(stderr, "Invalid mode '%s'. Use auto|integrate|standalone.\n",
+                        m);
+                return 2;
+            }
         } else if (strcmp(a, "-a") == 0 || strcmp(a, "--auto") == 0) {
             opt_auto = 1;
         } else if (strcmp(a, "-l") == 0 || strcmp(a, "--list") == 0) {
@@ -165,6 +192,14 @@ int main(int argc, char **argv)
             opt_force = 1;
         } else if (strcmp(a, "--no-patch") == 0) {
             opt_no_patch = 1;
+        } else if (strcmp(a, "--no-launcher") == 0) {
+            opt_no_launcher = 1;
+        } else if (strcmp(a, "--uninstall") == 0) {
+            opt_uninstall = 1;
+        } else if (strcmp(a, "--purge-saves") == 0) {
+            opt_purge_saves = 1;
+        } else if (strcmp(a, "-y") == 0 || strcmp(a, "--yes") == 0) {
+            opt_yes = 1;
         } else if (strcmp(a, "-v") == 0 || strcmp(a, "--verbose") == 0) {
             opt_verbose = 1;
         } else {
@@ -174,9 +209,9 @@ int main(int argc, char **argv)
         }
     }
 
-    default_output_dir(auto_out, sizeof(auto_out));
+    default_exe_dir(exe_dir, sizeof(exe_dir));
     if (!output_arg || !*output_arg) {
-        output_arg = auto_out;
+        output_arg = exe_dir;
     }
 
     if (opt_list) {
@@ -191,7 +226,7 @@ int main(int argc, char **argv)
 
             printf("  [%d] %-10s | %-6s | %s\n", i + 1,
                    war_byoa_source_kind_name(sources[i].kind),
-                   ok ? "VALID" : "ERROR", sources[i].game_dir);
+                   ok ? "VALID" : "ERROR", sources[i].root_path);
             if (!ok && val.first_issue[0]) {
                 printf("      Issue: %s\n", val.first_issue);
             }
@@ -199,18 +234,51 @@ int main(int argc, char **argv)
         return found_count > 0 ? 0 : 1;
     }
 
+    if (opt_uninstall) {
+        WarByoaUninstallOptions uopts;
+        WarByoaUninstallReport urep;
+        WarByoaResult ures;
+
+        if (!opt_yes && !opt_dry_run) {
+            char ans[16];
+
+            printf("Uninstall Warcraft Orc & Humans Forever from '%s'? [y/N]: ",
+                   output_arg);
+            fflush(stdout);
+            read_line_trimmed(ans, sizeof(ans));
+            if (tolower((unsigned char)ans[0]) != 'y') {
+                printf("Cancelled.\n");
+                return 0;
+            }
+        }
+        memset(&uopts, 0, sizeof(uopts));
+        uopts.target_dir = output_arg;
+        uopts.dry_run = opt_dry_run;
+        uopts.purge_saves = opt_purge_saves;
+        uopts.verbose = opt_verbose;
+        uopts.log_cb = console_log_cb;
+        ures = war_byoa_uninstall(&uopts, &urep);
+        if (ures != WAR_BYOA_OK) {
+            fprintf(stderr, "\n[ERROR] %s\n", urep.message);
+            return (int)ures;
+        }
+        printf("\n[OK] %s\n", urep.message);
+        return 0;
+    }
+
     interactive = (!source_arg && !opt_auto);
 
     if (interactive) {
         char choice[64];
         int valid_idx[WAR_BYOA_MAX_SOURCES];
+        int selected_idx = -1;
 
         printf("================================================================\n");
         printf(" Warcraft Orc & Humans Forever - BYOA Asset Installer (v%s)\n",
                WAR_BYOA_VERSION);
         printf(" Bring Your Own Assets (GOG / Battle.net / DOS CD)\n");
         printf("================================================================\n");
-        printf("Target folder: %s\n\n", output_arg);
+        printf("Current folder: %s\n\n", exe_dir);
         printf("Scanning for installed Warcraft: Orcs & Humans copies...\n");
 
         found_count =
@@ -230,6 +298,7 @@ int main(int argc, char **argv)
             }
         }
         printf("  [M] Enter path to Warcraft folder manually\n");
+        printf("  [U] Uninstall from a directory\n");
         printf("  [Q] Quit\n\n");
         printf("Select an option: ");
         fflush(stdout);
@@ -237,6 +306,38 @@ int main(int argc, char **argv)
 
         if (choice[0] == '\0' || tolower((unsigned char)choice[0]) == 'q') {
             printf("Cancelled.\n");
+            return 0;
+        }
+        if (tolower((unsigned char)choice[0]) == 'u') {
+            WarByoaUninstallOptions uopts;
+            WarByoaUninstallReport urep;
+            WarByoaResult ures;
+            char ans[16];
+
+            printf("Target folder to uninstall (Enter for '%s'): ",
+                   output_arg);
+            fflush(stdout);
+            read_line_trimmed(manual_output, sizeof(manual_output));
+            if (manual_output[0]) {
+                output_arg = manual_output;
+            }
+            printf("Also remove saves\\ & settings? [y/N]: ");
+            fflush(stdout);
+            read_line_trimmed(ans, sizeof(ans));
+
+            memset(&uopts, 0, sizeof(uopts));
+            uopts.target_dir = output_arg;
+            uopts.purge_saves = (tolower((unsigned char)ans[0]) == 'y');
+            uopts.verbose = 1;
+            uopts.log_cb = console_log_cb;
+            ures = war_byoa_uninstall(&uopts, &urep);
+            if (ures != WAR_BYOA_OK) {
+                fprintf(stderr, "\n[ERROR] %s\n", urep.message);
+                wait_enter_if_interactive(1);
+                return (int)ures;
+            }
+            printf("\n[OK] %s\n", urep.message);
+            wait_enter_if_interactive(1);
             return 0;
         }
         if (tolower((unsigned char)choice[0]) == 'm') {
@@ -257,7 +358,30 @@ int main(int argc, char **argv)
                 wait_enter_if_interactive(1);
                 return 1;
             }
-            source_arg = sources[pick - 1].game_dir;
+            selected_idx = pick - 1;
+            source_arg = sources[selected_idx].game_dir;
+        }
+
+        /* Offer clean integration into original folder vs current folder */
+        {
+            char mode_ans[16];
+            const char *orig_root =
+                (selected_idx >= 0) ? sources[selected_idx].root_path
+                                    : source_arg;
+
+            printf("\nInstall Mode:\n");
+            printf("  [1] Standalone into current folder (%s)\n", output_arg);
+            printf("  [2] Cleanly integrate into original folder (%s\\Warcraft Forever)\n",
+                   orig_root);
+            printf("Select install mode [1/2, default=1]: ");
+            fflush(stdout);
+            read_line_trimmed(mode_ans, sizeof(mode_ans));
+            if (mode_ans[0] == '2') {
+                opt_mode = WAR_BYOA_MODE_INTEGRATE;
+                output_arg = orig_root;
+            } else {
+                opt_mode = WAR_BYOA_MODE_STANDALONE;
+            }
         }
     } else if (opt_auto && !source_arg) {
         found_count =
@@ -289,11 +413,14 @@ int main(int argc, char **argv)
         memset(&opts, 0, sizeof(opts));
         opts.source_path = source_arg;
         opts.output_dir = output_arg;
+        opts.mode = opt_mode;
         opts.dry_run = opt_dry_run;
         opts.force = opt_force;
         opts.no_patch = opt_no_patch;
+        opts.no_launcher = opt_no_launcher;
         opts.verbose = opt_verbose;
         opts.log_cb = console_log_cb;
+        opts.port_source_dir = exe_dir;
 
         res = war_byoa_install(&opts, &report);
 
@@ -301,9 +428,9 @@ int main(int argc, char **argv)
             char ans[16];
 
             print_validation_summary(&report.source_val);
-            printf("\nTarget '%s' already has valid Warcraft assets.\n",
-                   report.output_dir);
-            printf("Re-import and overwrite DATA/ & DRIVERS/? [y/N]: ");
+            printf("\nTarget '%s' already has a valid installation.\n",
+                   report.port_dir);
+            printf("Re-import / update existing installation? [y/N]: ");
             fflush(stdout);
             read_line_trimmed(ans, sizeof(ans));
             if (tolower((unsigned char)ans[0]) == 'y') {
@@ -328,6 +455,9 @@ int main(int argc, char **argv)
 
         printf("\n[OK] %s\n", report.message);
         if (!opt_dry_run) {
+            printf("  Mode                   : %s\n",
+                   war_byoa_install_mode_name(report.effective_mode));
+            printf("  Port Directory         : %s\n", report.port_dir);
             printf("  Target DATA.WAR SHA256 : %s\n",
                    report.target_val.data_war_sha256);
             printf("  Multiplayer Menu Patch : %s\n",
@@ -336,6 +466,9 @@ int main(int argc, char **argv)
                        : (report.data_war_already_patched
                               ? "Already present"
                               : "Skipped (--no-patch)"));
+            if (report.launcher_path[0]) {
+                printf("  Launcher               : %s\n", report.launcher_path);
+            }
             printf("  Manifest               : %s\n", report.manifest_path);
             printf("\nYou can now start \"Warcraft Orc & Humans Forever.exe\".\n");
         }

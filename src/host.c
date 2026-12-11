@@ -80,7 +80,7 @@
 #define OPTION_COOP_ROLE_RESET 0x85
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.7"
+#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.7.1"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -3273,11 +3273,82 @@ static void draw_options_gear(SDL_Renderer *renderer, const WarUiRenderer *ui,
     }
 }
 
+static int resolve_byoa_asset_dir(const char *data_dir, char *out, size_t cap)
+{
+    char cfg_path[1024];
+    char line[1024];
+    FILE *fp;
+    size_t n;
+    const char *sep;
+
+    if (!data_dir || !*data_dir || !out || cap == 0) {
+        return 0;
+    }
+    n = strlen(data_dir);
+    sep = (n > 0 && (data_dir[n - 1] == '\\' || data_dir[n - 1] == '/'))
+              ? ""
+              : "\\";
+    snprintf(cfg_path, sizeof(cfg_path), "%s%sbyoa-assets.cfg", data_dir, sep);
+    fp = fopen(cfg_path, "r");
+    if (!fp) {
+        return 0;
+    }
+    while (fgets(line, sizeof(line), fp) != NULL) {
+        size_t len = strlen(line);
+
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r' ||
+                           line[len - 1] == ' ' || line[len - 1] == '\t')) {
+            line[--len] = '\0';
+        }
+        if (strncmp(line, "asset_dir=", 10) == 0 && line[10] != '\0') {
+            const char *val = line + 10;
+            int is_abs = ((val[0] == '\\' || val[0] == '/') ||
+                          (val[0] && val[1] == ':'));
+
+            fclose(fp);
+            if (is_abs) {
+                snprintf(out, cap, "%s", val);
+            } else {
+                snprintf(out, cap, "%s%s%s", data_dir, sep, val);
+            }
+            trim_trailing_sep(out);
+            return 1;
+        }
+    }
+    fclose(fp);
+    return 0;
+}
+
 static void join_data_path(char *out, size_t cap, const char *dir, const char *suffix)
 {
+    static char cached_dir[1024];
+    static char cached_asset_dir[1024];
+    static int cached_asset_valid = -1;
     size_t n = strlen(dir);
     const char *sep = (n > 0 && (dir[n - 1] == '\\' || dir[n - 1] == '/')) ? "" : "\\";
+    char alt[1280];
+
     snprintf(out, cap, "%s%s%s", dir, sep, suffix);
+    if (path_file_exists(out)) {
+        return;
+    }
+    if (cached_asset_valid < 0 || strcmp(cached_dir, dir) != 0) {
+        snprintf(cached_dir, sizeof(cached_dir), "%s", dir);
+        cached_asset_valid = resolve_byoa_asset_dir(
+            dir, cached_asset_dir, sizeof(cached_asset_dir));
+    }
+    if (cached_asset_valid > 0 && cached_asset_dir[0]) {
+        size_t an = strlen(cached_asset_dir);
+        const char *asep = (an > 0 && (cached_asset_dir[an - 1] == '\\' ||
+                                       cached_asset_dir[an - 1] == '/'))
+                               ? ""
+                               : "\\";
+
+        snprintf(alt, sizeof(alt), "%s%s%s", cached_asset_dir, asep, suffix);
+        if (path_file_exists(alt) && strlen(alt) < cap) {
+            memcpy(out, alt, strlen(alt) + 1u);
+        }
+    }
 }
 
 static void issue_test_command(WarSession *session);

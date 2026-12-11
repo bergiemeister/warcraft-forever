@@ -111,6 +111,18 @@ const char *war_byoa_data_status_name(WarByoaDataStatus status)
     }
 }
 
+const char *war_byoa_install_mode_name(WarByoaInstallMode mode)
+{
+    switch (mode) {
+    case WAR_BYOA_MODE_INTEGRATE:
+        return "integrate";
+    case WAR_BYOA_MODE_STANDALONE:
+        return "standalone";
+    default:
+        return "auto";
+    }
+}
+
 const char *war_byoa_war_filename(int index)
 {
     if (index < 0 || index >= WAR_BYOA_WAR_FILE_COUNT) {
@@ -225,6 +237,25 @@ static int join_path(char *out, size_t cap, const char *base, const char *rel)
     }
 #endif
     return snprintf(out, cap, "%s%s", base, rel) < (int)cap;
+}
+
+static void parent_dir(const char *path, char *out, size_t cap)
+{
+    size_t len;
+
+    str_copy_trim(out, cap, path);
+    len = strlen(out);
+    while (len > 0 && out[len - 1] != '\\' && out[len - 1] != '/') {
+        out[--len] = '\0';
+    }
+    while (len > 1 && (out[len - 1] == '\\' || out[len - 1] == '/')) {
+#ifdef _WIN32
+        if (len == 3 && out[1] == ':') {
+            break;
+        }
+#endif
+        out[--len] = '\0';
+    }
 }
 
 static int file_exists_readable(const char *path, size_t *out_size)
@@ -355,6 +386,143 @@ static int paths_equal_ci(const char *a, const char *b)
         b++;
     }
     return *a == '\0' && *b == '\0';
+}
+
+static int str_ends_with_ci(const char *s, const char *suffix)
+{
+    size_t slen;
+    size_t suflen;
+
+    if (!s || !suffix) {
+        return 0;
+    }
+    slen = strlen(s);
+    suflen = strlen(suffix);
+    if (suflen > slen) {
+        return 0;
+    }
+    return paths_equal_ci(s + (slen - suflen), suffix);
+}
+
+static int str_starts_with_ci(const char *s, const char *prefix)
+{
+    size_t i;
+
+    if (!s || !prefix) {
+        return 0;
+    }
+    for (i = 0; prefix[i]; i++) {
+        unsigned char ca = (unsigned char)tolower((unsigned char)s[i]);
+        unsigned char cb = (unsigned char)tolower((unsigned char)prefix[i]);
+
+        if (ca == '/') {
+            ca = '\\';
+        }
+        if (cb == '/') {
+            cb = '\\';
+        }
+        if (ca == '\0' || ca != cb) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void compute_relative_path(const char *from_dir, const char *to_dir,
+                                  char *out, size_t cap)
+{
+    char a[WAR_BYOA_MAX_PATH];
+    char b[WAR_BYOA_MAX_PATH];
+    const char *asegs[64];
+    const char *bsegs[64];
+    int ac = 0;
+    int bc = 0;
+    int common = 0;
+    char *p;
+    size_t pos = 0;
+    int i;
+
+    canonicalize_path(from_dir, a, sizeof(a));
+    canonicalize_path(to_dir, b, sizeof(b));
+
+    if (paths_equal_ci(a, b)) {
+        snprintf(out, cap, ".");
+        return;
+    }
+#ifdef _WIN32
+    if (a[0] && a[1] == ':' && b[0] && b[1] == ':' &&
+        tolower((unsigned char)a[0]) != tolower((unsigned char)b[0])) {
+        snprintf(out, cap, "%s", b);
+        return;
+    }
+#endif
+    p = a;
+    while (*p && ac < 64) {
+        while (*p == '\\' || *p == '/') {
+            p++;
+        }
+        if (!*p) {
+            break;
+        }
+        asegs[ac++] = p;
+        while (*p && *p != '\\' && *p != '/') {
+            p++;
+        }
+        if (*p) {
+            *p++ = '\0';
+        }
+    }
+    p = b;
+    while (*p && bc < 64) {
+        while (*p == '\\' || *p == '/') {
+            p++;
+        }
+        if (!*p) {
+            break;
+        }
+        bsegs[bc++] = p;
+        while (*p && *p != '\\' && *p != '/') {
+            p++;
+        }
+        if (*p) {
+            *p++ = '\0';
+        }
+    }
+
+    while (common < ac && common < bc &&
+           paths_equal_ci(asegs[common], bsegs[common])) {
+        common++;
+    }
+    if (common == 0) {
+        canonicalize_path(to_dir, out, cap);
+        return;
+    }
+
+    out[0] = '\0';
+    for (i = common; i < ac; i++) {
+        if (pos > 0 && pos + 1 < cap) {
+            out[pos++] = '\\';
+        }
+        if (pos + 2 < cap) {
+            out[pos++] = '.';
+            out[pos++] = '.';
+        }
+    }
+    for (i = common; i < bc; i++) {
+        size_t slen = strlen(bsegs[i]);
+
+        if (pos > 0 && pos + 1 < cap) {
+            out[pos++] = '\\';
+        }
+        if (pos + slen < cap) {
+            memcpy(out + pos, bsegs[i], slen);
+            pos += slen;
+        }
+    }
+    out[pos] = '\0';
+    if (!out[0]) {
+        snprintf(out, cap, ".");
+    }
 }
 
 /* --- FIPS 180-4 SHA-256 --- */
@@ -587,41 +755,30 @@ static int has_gog_markers(const char *dir)
     return 0;
 }
 
-static int has_bnet_parent_markers(const char *game_dir)
+static int find_bnet_root_from_game_dir(const char *game_dir, char *out_root,
+                                        size_t cap)
 {
-    char parent1[WAR_BYOA_MAX_PATH];
-    char parent2[WAR_BYOA_MAX_PATH];
+    char p1[WAR_BYOA_MAX_PATH];
+    char p2[WAR_BYOA_MAX_PATH];
     char probe[WAR_BYOA_MAX_PATH];
-    size_t len;
 
-    str_copy_trim(parent1, sizeof(parent1), game_dir);
-    len = strlen(parent1);
-    while (len > 0 && parent1[len - 1] != '\\' && parent1[len - 1] != '/') {
-        parent1[--len] = '\0';
-    }
-    while (len > 1 && (parent1[len - 1] == '\\' || parent1[len - 1] == '/')) {
-        parent1[--len] = '\0';
-    }
-    if (!parent1[0]) {
+    parent_dir(game_dir, p1, sizeof(p1));
+    if (!p1[0]) {
         return 0;
     }
-    str_copy_trim(parent2, sizeof(parent2), parent1);
-    len = strlen(parent2);
-    while (len > 0 && parent2[len - 1] != '\\' && parent2[len - 1] != '/') {
-        parent2[--len] = '\0';
-    }
-    while (len > 1 && (parent2[len - 1] == '\\' || parent2[len - 1] == '/')) {
-        parent2[--len] = '\0';
-    }
-    if (!parent2[0]) {
+    parent_dir(p1, p2, sizeof(p2));
+    if (!p2[0]) {
         return 0;
     }
-    if (join_path(probe, sizeof(probe), parent2, "Warcraft.bat") &&
-        file_exists_readable(probe, NULL)) {
-        return 1;
-    }
-    if (join_path(probe, sizeof(probe), parent2, "Data\\war1\\.residency") &&
-        file_exists_readable(probe, NULL)) {
+    if ((join_path(probe, sizeof(probe), p2, "Warcraft.bat") &&
+         file_exists_readable(probe, NULL)) ||
+        (join_path(probe, sizeof(probe), p2, "Data\\war1\\.residency") &&
+         file_exists_readable(probe, NULL)) ||
+        (join_path(probe, sizeof(probe), p2, "Launcher.db") &&
+         file_exists_readable(probe, NULL))) {
+        if (out_root && cap > 0) {
+            snprintf(out_root, cap, "%s", p2);
+        }
         return 1;
     }
     return 0;
@@ -633,12 +790,27 @@ int war_byoa_probe_path(const char *path, WarByoaDetectedSource *out)
     char canon_root[WAR_BYOA_MAX_PATH];
     char candidate[WAR_BYOA_MAX_PATH];
     char probe[WAR_BYOA_MAX_PATH];
+    char bnet_root[WAR_BYOA_MAX_PATH];
 
     if (!path || !*path || !out) {
         return 0;
     }
     memset(out, 0, sizeof(*out));
     str_copy_trim(cleaned, sizeof(cleaned), path);
+
+    /* Allow pointing directly at WAR.EXE or DATA.WAR */
+    if (!dir_exists(cleaned) && file_exists_readable(cleaned, NULL)) {
+        if (str_ends_with_ci(cleaned, "\\DATA.WAR") ||
+            str_ends_with_ci(cleaned, "/DATA.WAR") ||
+            str_ends_with_ci(cleaned, "\\WAR.EXE") ||
+            str_ends_with_ci(cleaned, "/WAR.EXE")) {
+            char pdir[WAR_BYOA_MAX_PATH];
+
+            parent_dir(cleaned, pdir, sizeof(pdir));
+            return war_byoa_probe_path(pdir, out);
+        }
+        return 0;
+    }
     if (!dir_exists(cleaned)) {
         return 0;
     }
@@ -661,15 +833,18 @@ int war_byoa_probe_path(const char *path, WarByoaDetectedSource *out)
         file_exists_readable(probe, NULL)) {
         if (has_gog_markers(canon_root)) {
             out->kind = WAR_BYOA_SOURCE_GOG;
+            snprintf(out->root_path, sizeof(out->root_path), "%s", canon_root);
             snprintf(out->label, sizeof(out->label), "GOG.com Edition");
-        } else if (has_bnet_parent_markers(canon_root)) {
+        } else if (find_bnet_root_from_game_dir(canon_root, bnet_root,
+                                                sizeof(bnet_root))) {
             out->kind = WAR_BYOA_SOURCE_BATTLENET;
+            snprintf(out->root_path, sizeof(out->root_path), "%s", bnet_root);
             snprintf(out->label, sizeof(out->label), "Battle.net Edition");
         } else {
             out->kind = WAR_BYOA_SOURCE_MANUAL;
+            snprintf(out->root_path, sizeof(out->root_path), "%s", canon_root);
             snprintf(out->label, sizeof(out->label), "DOS CD / Manual Folder");
         }
-        snprintf(out->root_path, sizeof(out->root_path), "%s", canon_root);
         snprintf(out->game_dir, sizeof(out->game_dir), "%s", canon_root);
         return 1;
     }
@@ -678,10 +853,14 @@ int war_byoa_probe_path(const char *path, WarByoaDetectedSource *out)
     if (join_path(candidate, sizeof(candidate), canon_root, "WARCRAFT") &&
         join_path(probe, sizeof(probe), candidate, "DATA\\DATA.WAR") &&
         file_exists_readable(probe, NULL)) {
-        out->kind = has_bnet_parent_markers(candidate)
-                        ? WAR_BYOA_SOURCE_BATTLENET
-                        : WAR_BYOA_SOURCE_MANUAL;
-        snprintf(out->root_path, sizeof(out->root_path), "%s", canon_root);
+        if (find_bnet_root_from_game_dir(candidate, bnet_root,
+                                        sizeof(bnet_root))) {
+            out->kind = WAR_BYOA_SOURCE_BATTLENET;
+            snprintf(out->root_path, sizeof(out->root_path), "%s", bnet_root);
+        } else {
+            out->kind = WAR_BYOA_SOURCE_MANUAL;
+            snprintf(out->root_path, sizeof(out->root_path), "%s", canon_root);
+        }
         snprintf(out->game_dir, sizeof(out->game_dir), "%s", candidate);
         snprintf(out->label, sizeof(out->label), "%s (WARCRAFT)",
                  war_byoa_source_kind_name(out->kind));
@@ -692,16 +871,8 @@ int war_byoa_probe_path(const char *path, WarByoaDetectedSource *out)
     if (join_path(probe, sizeof(probe), canon_root, "DATA.WAR") &&
         file_exists_readable(probe, NULL)) {
         char parent[WAR_BYOA_MAX_PATH];
-        size_t len;
 
-        str_copy_trim(parent, sizeof(parent), canon_root);
-        len = strlen(parent);
-        while (len > 0 && parent[len - 1] != '\\' && parent[len - 1] != '/') {
-            parent[--len] = '\0';
-        }
-        while (len > 1 && (parent[len - 1] == '\\' || parent[len - 1] == '/')) {
-            parent[--len] = '\0';
-        }
+        parent_dir(canon_root, parent, sizeof(parent));
         if (parent[0] &&
             join_path(probe, sizeof(probe), parent, "DATA\\DATA.WAR") &&
             file_exists_readable(probe, NULL)) {
@@ -786,6 +957,8 @@ int war_byoa_discover_sources(WarByoaDetectedSource *out, int max_out)
         "..\\..\\OriginalInstalls\\Battlenet\\Warcraft Orcs & Humans",
         "..\\..\\..\\OriginalInstalls\\GOG Games\\Warcraft Orcs & Humans",
         "..\\..\\..\\OriginalInstalls\\Battlenet\\Warcraft Orcs & Humans",
+        "..\\Warcraft Orcs & Humans",
+        "..\\..\\Warcraft Orcs & Humans",
         "..\\coop-anything\\local\\test-install\\game\\dos\\WARCRAFT",
         "..\\..\\coop-anything\\local\\test-install\\game\\dos\\WARCRAFT"
     };
@@ -811,7 +984,13 @@ int war_byoa_discover_sources(WarByoaDetectedSource *out, int max_out)
              "workingDir"},
             {"SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Warcraft",
              "InstallLocation"},
+            {"SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Warcraft Orcs & Humans",
+             "InstallLocation"},
             {"SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Warcraft: Orcs & Humans",
+             "InstallLocation"},
+            {"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Warcraft",
+             "InstallLocation"},
+            {"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Warcraft Orcs & Humans",
              "InstallLocation"},
             {"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Warcraft: Orcs & Humans",
              "InstallLocation"}
@@ -843,8 +1022,11 @@ int war_byoa_discover_sources(WarByoaDetectedSource *out, int max_out)
                        "C:\\Games\\Warcraft Orcs & Humans");
         add_discovered(out, &count, max_out,
                        "D:\\Games\\Warcraft Orcs & Humans");
+        add_discovered(out, &count, max_out, "C:\\Games\\Warcraft");
         add_discovered(out, &count, max_out,
-                       "C:\\Games\\Warcraft");
+                       "C:\\Battle.net\\Warcraft Orcs & Humans");
+        add_discovered(out, &count, max_out,
+                       "D:\\Battle.net\\Warcraft Orcs & Humans");
         if (pf86 && *pf86) {
             if (join_path(buf, sizeof(buf), pf86,
                           "GOG Galaxy\\Games\\Warcraft Orcs & Humans")) {
@@ -893,19 +1075,12 @@ int war_byoa_discover_sources(WarByoaDetectedSource *out, int max_out)
             DWORD elen = GetModuleFileNameA(NULL, exe_path, sizeof(exe_path));
 
             if (elen > 0 && elen < sizeof(exe_path)) {
-                size_t k = elen;
+                char exe_dir[WAR_BYOA_MAX_PATH];
 
-                while (k > 0 && exe_path[k - 1] != '\\' &&
-                       exe_path[k - 1] != '/') {
-                    exe_path[--k] = '\0';
-                }
-                while (k > 1 && (exe_path[k - 1] == '\\' ||
-                                 exe_path[k - 1] == '/')) {
-                    exe_path[--k] = '\0';
-                }
+                parent_dir(exe_path, exe_dir, sizeof(exe_dir));
                 for (i = 0; i < sizeof(rel_fallbacks) / sizeof(rel_fallbacks[0]);
                      i++) {
-                    if (join_path(buf, sizeof(buf), exe_path,
+                    if (join_path(buf, sizeof(buf), exe_dir,
                                   rel_fallbacks[i])) {
                         add_discovered(out, &count, max_out, buf);
                     }
@@ -1046,58 +1221,111 @@ static int validate_data_war(const char *path, WarByoaValidation *val,
     return 1;
 }
 
-int war_byoa_validate_source(const char *path, WarByoaValidation *out,
-                             int verbose, WarByoaLogFn log_cb, void *log_user)
+static int read_byoa_assets_cfg(const char *port_dir, char *out_asset_dir,
+                                size_t cap)
 {
-    WarByoaDetectedSource det;
+    char cfg_path[WAR_BYOA_MAX_PATH];
+    char line[WAR_BYOA_MAX_PATH];
+    FILE *fp;
+
+    if (!port_dir || !*port_dir || !out_asset_dir || cap == 0) {
+        return 0;
+    }
+    out_asset_dir[0] = '\0';
+    if (!join_path(cfg_path, sizeof(cfg_path), port_dir,
+                   WAR_BYOA_ASSETS_CFG_NAME)) {
+        return 0;
+    }
+    fp = fopen(cfg_path, "r");
+    if (!fp) {
+        return 0;
+    }
+    while (fgets(line, sizeof(line), fp) != NULL) {
+        size_t len = strlen(line);
+
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r' ||
+                           line[len - 1] == ' ' || line[len - 1] == '\t')) {
+            line[--len] = '\0';
+        }
+        if (strncmp(line, "asset_dir=", 10) == 0 && line[10] != '\0') {
+            const char *val = line + 10;
+            int is_abs = ((val[0] == '\\' || val[0] == '/') ||
+                          (val[0] && val[1] == ':'));
+            char combined[WAR_BYOA_MAX_PATH];
+
+            fclose(fp);
+            if (is_abs) {
+                canonicalize_path(val, out_asset_dir, cap);
+            } else if (join_path(combined, sizeof(combined), port_dir, val)) {
+                canonicalize_path(combined, out_asset_dir, cap);
+            } else {
+                return 0;
+            }
+            return dir_exists(out_asset_dir);
+        }
+    }
+    fclose(fp);
+    return 0;
+}
+
+static int validate_dirs_internal(const char *data_war_root,
+                                  const char *extra_assets_root,
+                                  WarByoaSourceKind kind,
+                                  WarByoaValidation *out, int verbose,
+                                  WarByoaLogFn log_cb, void *log_user)
+{
     char file_path[WAR_BYOA_MAX_PATH];
     char rel[128];
     int i;
 
-    if (!path || !*path || !out) {
-        return 0;
-    }
     memset(out, 0, sizeof(*out));
+    out->kind = kind;
     out->war_files_total = WAR_BYOA_WAR_FILE_COUNT;
     out->driver_files_total = WAR_BYOA_DRIVER_FILE_COUNT;
+    snprintf(out->game_dir, sizeof(out->game_dir), "%s", data_war_root);
 
-    if (!war_byoa_probe_path(path, &det)) {
-        snprintf(out->first_issue, sizeof(out->first_issue),
-                 "No Warcraft installation (DATA\\DATA.WAR) found under '%s'",
-                 path);
-        return 0;
-    }
-    out->kind = det.kind;
-    snprintf(out->game_dir, sizeof(out->game_dir), "%s", det.game_dir);
+    /* Optional WAR.EXE check (may live in extra_assets_root in integrate mode) */
+    {
+        const char *exe_base = extra_assets_root ? extra_assets_root : data_war_root;
 
-    /* Optional WAR.EXE check */
-    if (join_path(file_path, sizeof(file_path), det.game_dir, "WAR.EXE") &&
-        war_byoa_sha256_file(file_path, out->war_exe_sha256,
-                             &out->war_exe_size)) {
-        out->war_exe_present = 1;
-        out->war_exe_v122h =
-            (out->war_exe_size == WAR_BYOA_ORIG_WAR_EXE_SIZE &&
-             strcmp(out->war_exe_sha256, WAR_BYOA_ORIG_WAR_EXE_SHA256) == 0);
-        if (verbose) {
-            emit_log(log_cb, log_user, 0,
-                     "  [OK] WAR.EXE (%u bytes, %s)",
-                     (unsigned)out->war_exe_size,
-                     out->war_exe_v122h ? "DOS CD v1.22h verified"
-                                        : "custom/other version");
+        if (join_path(file_path, sizeof(file_path), exe_base, "WAR.EXE") &&
+            war_byoa_sha256_file(file_path, out->war_exe_sha256,
+                                 &out->war_exe_size)) {
+            out->war_exe_present = 1;
+            out->war_exe_v122h =
+                (out->war_exe_size == WAR_BYOA_ORIG_WAR_EXE_SIZE &&
+                 strcmp(out->war_exe_sha256, WAR_BYOA_ORIG_WAR_EXE_SHA256) ==
+                     0);
+            if (verbose) {
+                emit_log(log_cb, log_user, 0, "  [OK] WAR.EXE (%u bytes, %s)",
+                         (unsigned)out->war_exe_size,
+                         out->war_exe_v122h ? "DOS CD v1.22h verified"
+                                            : "custom/other version");
+            }
+        } else if (verbose) {
+            emit_log(log_cb, log_user, 1,
+                     "  [INFO] WAR.EXE not found (optional if importing DATA + DRIVERS)");
         }
-    } else if (verbose) {
-        emit_log(log_cb, log_user, 1,
-                 "  [INFO] WAR.EXE not found (optional if importing DATA + DRIVERS)");
     }
 
     /* Check DATA.WAR + 39 FLIC .WAR files */
     for (i = 0; i < WAR_BYOA_WAR_FILE_COUNT; i++) {
         const char *name = k_war_files[i];
         size_t fsz = 0;
+        int exists = 0;
 
         snprintf(rel, sizeof(rel), "DATA\\%s", name);
-        if (!join_path(file_path, sizeof(file_path), det.game_dir, rel) ||
-            !file_exists_readable(file_path, &fsz)) {
+        if (join_path(file_path, sizeof(file_path), data_war_root, rel) &&
+            file_exists_readable(file_path, &fsz)) {
+            exists = 1;
+        } else if (i > 0 && extra_assets_root &&
+                   join_path(file_path, sizeof(file_path), extra_assets_root,
+                             rel) &&
+                   file_exists_readable(file_path, &fsz)) {
+            exists = 1;
+        }
+
+        if (!exists) {
             out->missing_count++;
             if (!out->first_issue[0]) {
                 snprintf(out->first_issue, sizeof(out->first_issue),
@@ -1141,10 +1369,20 @@ int war_byoa_validate_source(const char *path, WarByoaValidation *out,
     for (i = 0; i < WAR_BYOA_DRIVER_FILE_COUNT; i++) {
         const char *name = k_driver_files[i];
         size_t fsz = 0;
+        int exists = 0;
 
         snprintf(rel, sizeof(rel), "DRIVERS\\%s", name);
-        if (!join_path(file_path, sizeof(file_path), det.game_dir, rel) ||
-            !file_exists_readable(file_path, &fsz)) {
+        if (join_path(file_path, sizeof(file_path), data_war_root, rel) &&
+            file_exists_readable(file_path, &fsz)) {
+            exists = 1;
+        } else if (extra_assets_root &&
+                   join_path(file_path, sizeof(file_path), extra_assets_root,
+                             rel) &&
+                   file_exists_readable(file_path, &fsz)) {
+            exists = 1;
+        }
+
+        if (!exists) {
             out->missing_count++;
             if (!out->first_issue[0]) {
                 snprintf(out->first_issue, sizeof(out->first_issue),
@@ -1162,8 +1400,8 @@ int war_byoa_validate_source(const char *path, WarByoaValidation *out,
                 out->opl_present = 1;
             }
             if (verbose) {
-                emit_log(log_cb, log_user, 0, "  [OK] %s (%u bytes)",
-                         rel, (unsigned)fsz);
+                emit_log(log_cb, log_user, 0, "  [OK] %s (%u bytes)", rel,
+                         (unsigned)fsz);
             }
         } else {
             out->corrupt_count++;
@@ -1181,12 +1419,81 @@ int war_byoa_validate_source(const char *path, WarByoaValidation *out,
     return out->valid;
 }
 
-/* --- LZSS Encoder & DATA.WAR 5-Button Multiplayer Patcher --- */
+int war_byoa_validate_source(const char *path, WarByoaValidation *out,
+                             int verbose, WarByoaLogFn log_cb, void *log_user)
+{
+    WarByoaDetectedSource det;
+
+    if (!path || !*path || !out) {
+        return 0;
+    }
+    memset(out, 0, sizeof(*out));
+    out->war_files_total = WAR_BYOA_WAR_FILE_COUNT;
+    out->driver_files_total = WAR_BYOA_DRIVER_FILE_COUNT;
+
+    if (!war_byoa_probe_path(path, &det)) {
+        snprintf(out->first_issue, sizeof(out->first_issue),
+                 "No Warcraft installation (DATA\\DATA.WAR) found under '%s'",
+                 path);
+        return 0;
+    }
+    return validate_dirs_internal(det.game_dir, NULL, det.kind, out, verbose,
+                                  log_cb, log_user);
+}
+
+int war_byoa_validate_target(const char *path, WarByoaValidation *out,
+                             int verbose, WarByoaLogFn log_cb, void *log_user)
+{
+    char canon[WAR_BYOA_MAX_PATH];
+    char port_sub[WAR_BYOA_MAX_PATH];
+    char asset_dir[WAR_BYOA_MAX_PATH];
+    char probe[WAR_BYOA_MAX_PATH];
+
+    if (!path || !*path || !out) {
+        return 0;
+    }
+    canonicalize_path(path, canon, sizeof(canon));
+
+    /* Check <path>\Warcraft Forever with byoa-assets.cfg first */
+    if (join_path(port_sub, sizeof(port_sub), canon, WAR_BYOA_PORT_SUBDIR) &&
+        join_path(probe, sizeof(probe), port_sub, "DATA\\DATA.WAR") &&
+        file_exists_readable(probe, NULL) &&
+        read_byoa_assets_cfg(port_sub, asset_dir, sizeof(asset_dir))) {
+        WarByoaDetectedSource src_det;
+        WarByoaSourceKind kind =
+            war_byoa_probe_path(asset_dir, &src_det) ? src_det.kind
+                                                     : WAR_BYOA_SOURCE_MANUAL;
+
+        return validate_dirs_internal(port_sub, asset_dir, kind, out, verbose,
+                                      log_cb, log_user);
+    }
+
+    /* Check if <path> itself is a port_dir with byoa-assets.cfg */
+    if (join_path(probe, sizeof(probe), canon, "DATA\\DATA.WAR") &&
+        file_exists_readable(probe, NULL) &&
+        read_byoa_assets_cfg(canon, asset_dir, sizeof(asset_dir))) {
+        WarByoaDetectedSource src_det;
+        WarByoaSourceKind kind =
+            war_byoa_probe_path(asset_dir, &src_det) ? src_det.kind
+                                                     : WAR_BYOA_SOURCE_MANUAL;
+
+        return validate_dirs_internal(canon, asset_dir, kind, out, verbose,
+                                      log_cb, log_user);
+    }
+
+    return war_byoa_validate_source(canon, out, verbose, log_cb, log_user);
+}
+
+/* --- Fast Hash-Chain LZSS Encoder / Decoder & DATA.WAR Patcher --- */
 
 unsigned char *war_byoa_lzss_encode(const unsigned char *data, size_t size,
                                      size_t *out_size)
 {
     unsigned char ring[0x1000];
+    int head[4096];
+    int prev[4096];
+    size_t slot_pos[4096];
+    uint8_t slot_live[4096];
     size_t r = 0;
     size_t i = 0;
     size_t cap;
@@ -1200,61 +1507,80 @@ unsigned char *war_byoa_lzss_encode(const unsigned char *data, size_t size,
     if (!data && size > 0) {
         return NULL;
     }
-    cap = size + (size / 8u) + 32u;
+    cap = size + (size / 8u) + 64u;
     out = (unsigned char *)malloc(cap);
     if (!out) {
         return NULL;
     }
     memset(ring, 0, sizeof(ring));
+    memset(slot_live, 0, sizeof(slot_live));
+    for (i = 0; i < 4096u; i++) {
+        head[i] = -1;
+        prev[i] = -1;
+        slot_pos[i] = 0;
+    }
+    i = 0;
 
     while (i < size) {
         size_t flag_pos = len++;
         unsigned char flags = 0;
         int bit;
 
+        if (flag_pos >= cap) {
+            free(out);
+            return NULL;
+        }
         out[flag_pos] = 0;
         for (bit = 0; bit < 8 && i < size; bit++) {
             size_t best_len = 0;
             size_t best_off = 0;
             size_t maxlen = size - i;
-            size_t off;
 
             if (maxlen > 18u) {
                 maxlen = 18u;
             }
             if (maxlen >= 3u) {
-                for (off = 0; off < 0x1000u; off++) {
-                    unsigned char tmp_ring[0x1000];
-                    unsigned char tmp_used[0x1000];
-                    size_t rr = r;
-                    size_t oo = off;
-                    size_t ln = 0;
+                uint32_t h = (((uint32_t)data[i] << 8) ^
+                              ((uint32_t)data[i + 1] << 4) ^
+                              (uint32_t)data[i + 2]) &
+                             0xFFFu;
+                int cand = head[h];
+                int steps = 0;
 
-                    if (ring[off] != data[i]) {
-                        continue;
-                    }
-                    /* Fast probe up to maxlen with overlap simulation */
-                    memset(tmp_used, 0, sizeof(tmp_used));
-                    while (ln < maxlen) {
-                        unsigned char c =
-                            tmp_used[oo] ? tmp_ring[oo] : ring[oo];
+                while (cand >= 0 && steps < 48) {
+                    size_t off = (size_t)cand;
 
-                        if (c != data[i + ln]) {
-                            break;
-                        }
-                        tmp_ring[rr] = c;
-                        tmp_used[rr] = 1;
-                        rr = (rr + 1u) & 0xFFFu;
-                        oo = (oo + 1u) & 0xFFFu;
-                        ln++;
+                    steps++;
+                    if (!slot_live[off] || slot_pos[off] + 0x1000u <= i ||
+                        off == r) {
+                        break;
                     }
-                    if (ln > best_len) {
-                        best_len = ln;
-                        best_off = off;
-                        if (ln == maxlen) {
-                            break;
+                    if (ring[off] == data[i] &&
+                        ring[(off + 1u) & 0xFFFu] == data[i + 1] &&
+                        ring[(off + 2u) & 0xFFFu] == data[i + 2]) {
+                        size_t ln = 0;
+                        size_t oo = off;
+
+                        while (ln < maxlen) {
+                            size_t ahead = (oo - r) & 0xFFFu;
+                            unsigned char c =
+                                (ahead < ln) ? data[i + ahead] : ring[oo];
+
+                            if (c != data[i + ln]) {
+                                break;
+                            }
+                            oo = (oo + 1u) & 0xFFFu;
+                            ln++;
+                        }
+                        if (ln > best_len) {
+                            best_len = ln;
+                            best_off = off;
+                            if (ln == maxlen) {
+                                break;
+                            }
                         }
                     }
+                    cand = prev[off];
                 }
             }
 
@@ -1269,13 +1595,24 @@ unsigned char *war_byoa_lzss_encode(const unsigned char *data, size_t size,
                 }
                 out[len++] = (unsigned char)(w & 0xffu);
                 out[len++] = (unsigned char)((w >> 8) & 0xffu);
-                off = best_off;
                 for (k = 0; k < best_len; k++) {
-                    ring[r] = ring[off];
+                    if (i + 2u < size) {
+                        uint32_t h = (((uint32_t)data[i] << 8) ^
+                                      ((uint32_t)data[i + 1] << 4) ^
+                                      (uint32_t)data[i + 2]) &
+                                     0xFFFu;
+
+                        prev[r] = head[h];
+                        head[h] = (int)r;
+                    } else {
+                        prev[r] = -1;
+                    }
+                    ring[r] = data[i];
+                    slot_pos[r] = i;
+                    slot_live[r] = 1;
                     r = (r + 1u) & 0xFFFu;
-                    off = (off + 1u) & 0xFFFu;
+                    i++;
                 }
-                i += best_len;
             } else {
                 if (len + 1u > cap) {
                     free(out);
@@ -1283,7 +1620,20 @@ unsigned char *war_byoa_lzss_encode(const unsigned char *data, size_t size,
                 }
                 flags |= (unsigned char)(1u << bit);
                 out[len++] = data[i];
+                if (i + 2u < size) {
+                    uint32_t h = (((uint32_t)data[i] << 8) ^
+                                  ((uint32_t)data[i + 1] << 4) ^
+                                  (uint32_t)data[i + 2]) &
+                                 0xFFFu;
+
+                    prev[r] = head[h];
+                    head[h] = (int)r;
+                } else {
+                    prev[r] = -1;
+                }
                 ring[r] = data[i];
+                slot_pos[r] = i;
+                slot_live[r] = 1;
                 r = (r + 1u) & 0xFFFu;
                 i++;
             }
@@ -1293,6 +1643,62 @@ unsigned char *war_byoa_lzss_encode(const unsigned char *data, size_t size,
 
     *out_size = len;
     return out;
+}
+
+int war_byoa_lzss_decode(const unsigned char *src, size_t src_size,
+                         size_t out_size, unsigned char *out)
+{
+    unsigned char ring[0x1000];
+    size_t r = 0;
+    size_t i = 0;
+    size_t o = 0;
+    unsigned int flags = 0;
+
+    if (!src || (!out && out_size > 0)) {
+        return 0;
+    }
+    memset(ring, 0, sizeof(ring));
+    while (o < out_size) {
+        unsigned int c;
+
+        flags >>= 1;
+        if (!(flags & 0x100u)) {
+            if (i >= src_size) {
+                return 0;
+            }
+            flags = (unsigned int)src[i++] | 0xFF00u;
+        }
+        if (flags & 1u) {
+            if (i >= src_size) {
+                return 0;
+            }
+            c = src[i++];
+            ring[r] = (unsigned char)c;
+            out[o++] = (unsigned char)c;
+            r = (r + 1u) & 0xFFFu;
+        } else {
+            unsigned int w;
+            unsigned int off;
+            unsigned int len;
+            unsigned int k;
+
+            if (i + 1u >= src_size) {
+                return 0;
+            }
+            w = (unsigned int)src[i] | ((unsigned int)src[i + 1u] << 8);
+            i += 2u;
+            off = w & 0xFFFu;
+            len = (w >> 12) + 3u;
+            for (k = 0; k < len && o < out_size; k++) {
+                c = ring[off];
+                ring[r] = (unsigned char)c;
+                out[o++] = (unsigned char)c;
+                r = (r + 1u) & 0xFFFu;
+                off = (off + 1u) & 0xFFFu;
+            }
+        }
+    }
+    return 1;
 }
 
 typedef struct {
@@ -1956,7 +2362,29 @@ int war_byoa_patch_data_war_bytes(const unsigned char *raw, size_t raw_size,
     return 1;
 }
 
-/* --- File Operations & Install --- */
+/* --- File Operations & Manifest Helpers --- */
+
+static int is_safe_rel_path(const char *rel)
+{
+    const char *p;
+
+    if (!rel || !*rel) {
+        return 0;
+    }
+    if (rel[0] == '\\' || rel[0] == '/' || (rel[1] == ':' && rel[0])) {
+        return 0;
+    }
+    p = rel;
+    while (*p) {
+        if (p[0] == '.' && p[1] == '.' &&
+            (p == rel || p[-1] == '\\' || p[-1] == '/') &&
+            (p[2] == '\0' || p[2] == '\\' || p[2] == '/')) {
+            return 0;
+        }
+        p++;
+    }
+    return 1;
+}
 
 static int write_bytes_atomic(const char *dst_path, const unsigned char *buf,
                               size_t size)
@@ -2047,19 +2475,11 @@ static int check_dir_writable(const char *dir_path)
     FILE *fp;
 
     if (!dir_exists(dir_path)) {
-        /* Try parent writability check if dir doesn't exist yet */
         char parent[WAR_BYOA_MAX_PATH];
-        size_t len;
 
-        str_copy_trim(parent, sizeof(parent), dir_path);
-        len = strlen(parent);
-        while (len > 0 && parent[len - 1] != '\\' && parent[len - 1] != '/') {
-            parent[--len] = '\0';
-        }
-        while (len > 1 && (parent[len - 1] == '\\' || parent[len - 1] == '/')) {
-            parent[--len] = '\0';
-        }
-        if (parent[0] && dir_exists(parent)) {
+        parent_dir(dir_path, parent, sizeof(parent));
+        if (parent[0] && !paths_equal_ci(parent, dir_path) &&
+            dir_exists(parent)) {
             return check_dir_writable(parent);
         }
         return 1;
@@ -2075,50 +2495,1618 @@ static int check_dir_writable(const char *dir_path)
     return 1;
 }
 
-static void write_manifest(const WarByoaInstallReport *rep,
-                           const WarByoaOptions *opts)
-{
-    char buf[4096];
-    time_t now = time(NULL);
-    struct tm *tm_utc = gmtime(&now);
-    char ts[64] = "unknown";
+/* --- Asset-Free Payload Bundle (WFPL v1) --- */
 
-    if (tm_utc) {
-        snprintf(ts, sizeof(ts), "%04u-%02u-%02uT%02u:%02u:%02uZ",
-                 (unsigned)(tm_utc->tm_year + 1900) % 10000u,
-                 (unsigned)(tm_utc->tm_mon + 1) % 100u,
-                 (unsigned)tm_utc->tm_mday % 100u,
-                 (unsigned)tm_utc->tm_hour % 100u,
-                 (unsigned)tm_utc->tm_min % 100u,
-                 (unsigned)tm_utc->tm_sec % 100u);
+/*
+ * Binary format (little-endian):
+ *   0..3   : "WFPL"
+ *   4..7   : version = 1
+ *   8..11  : file_count
+ *   12..19 : total_raw_size (u64)
+ *   For each file:
+ *     u16 path_len
+ *     u8  codec (0 = raw, 1 = lzss)
+ *     u8  reserved (0)
+ *     u32 raw_size
+ *     u32 packed_size
+ *     u8[32] sha256
+ *     char[path_len] rel_path (with '\\' separators, no NUL)
+ *     u8[packed_size] data
+ */
+
+int war_byoa_payload_is_forbidden_rel(const char *rel_path)
+{
+    const char *base;
+    const char *p;
+
+    if (!rel_path || !*rel_path || !is_safe_rel_path(rel_path)) {
+        return 1;
     }
-    snprintf(buf, sizeof(buf),
-             "{\n"
-             "  \"installer_version\": \"%s\",\n"
-             "  \"imported_at_utc\": \"%s\",\n"
-             "  \"source_edition\": \"%s\",\n"
-             "  \"war_files\": %d,\n"
-             "  \"driver_files\": %d,\n"
-             "  \"source_data_war_sha256\": \"%s\",\n"
-             "  \"installed_data_war_sha256\": \"%s\",\n"
-             "  \"multiplayer_menu_patched\": %s,\n"
-             "  \"war_exe_v122h_verified\": %s\n"
-             "}\n",
-             WAR_BYOA_VERSION,
-             ts,
-             war_byoa_source_kind_name(rep->source_val.kind),
-             rep->target_val.war_files_valid,
-             rep->target_val.driver_files_valid,
-             rep->source_val.data_war_sha256,
-             rep->target_val.data_war_sha256,
-             (rep->target_val.data_war_status == WAR_BYOA_DATA_PATCHED_5BTN &&
-              !opts->no_patch)
-                 ? "true"
-                 : "false",
-             rep->source_val.war_exe_v122h ? "true" : "false");
-    write_bytes_atomic(rep->manifest_path, (const unsigned char *)buf,
-                       strlen(buf));
+    if (str_starts_with_ci(rel_path, "DATA\\") ||
+        str_starts_with_ci(rel_path, "DRIVERS\\") ||
+        str_starts_with_ci(rel_path, "saves\\") ||
+        str_starts_with_ci(rel_path, "DOSBOX\\") ||
+        str_starts_with_ci(rel_path, "dos\\") ||
+        paths_equal_ci(rel_path, "DATA") ||
+        paths_equal_ci(rel_path, "DRIVERS") ||
+        paths_equal_ci(rel_path, "saves")) {
+        return 1;
+    }
+    base = rel_path;
+    for (p = rel_path; *p; p++) {
+        if (*p == '\\' || *p == '/') {
+            base = p + 1;
+        }
+    }
+    if (paths_equal_ci(base, "WAR.EXE") ||
+        paths_equal_ci(base, "DOS4GW.EXE") ||
+        paths_equal_ci(base, "SETUP.EXE") ||
+        paths_equal_ci(base, "WAR_EDIT.EXE") ||
+        paths_equal_ci(base, "Warcraft.bat")) {
+        return 1;
+    }
+    if (str_ends_with_ci(base, ".WAR") || str_ends_with_ci(base, ".BIN") ||
+        str_ends_with_ci(base, ".CUE") || str_ends_with_ci(base, ".MDI") ||
+        str_ends_with_ci(base, ".DIG") || str_ends_with_ci(base, ".OPL") ||
+        str_ends_with_ci(base, ".AD") || str_ends_with_ci(base, ".sav")) {
+        return 1;
+    }
+    return 0;
 }
+
+int war_byoa_payload_pack(const char *staging_dir, const char **rel_paths,
+                          int count, unsigned char **out_buf, size_t *out_size)
+{
+    unsigned char **packed_datas = NULL;
+    size_t *raw_sizes = NULL;
+    size_t *packed_sizes = NULL;
+    uint8_t *codecs = NULL;
+    uint8_t (*hashes)[32] = NULL;
+    uint16_t *path_lens = NULL;
+    char **norm_paths = NULL;
+    uint64_t total_raw = 0;
+    size_t total_buf_size = 20u;
+    unsigned char *out = NULL;
+    size_t cursor = 0;
+    int i;
+    int ok = 0;
+
+    if (!staging_dir || !*staging_dir || !rel_paths || count <= 0 ||
+        !out_buf || !out_size) {
+        return 0;
+    }
+    *out_buf = NULL;
+    *out_size = 0;
+
+    packed_datas = (unsigned char **)calloc((size_t)count, sizeof(unsigned char *));
+    raw_sizes = (size_t *)calloc((size_t)count, sizeof(size_t));
+    packed_sizes = (size_t *)calloc((size_t)count, sizeof(size_t));
+    codecs = (uint8_t *)calloc((size_t)count, sizeof(uint8_t));
+    hashes = (uint8_t (*)[32])calloc((size_t)count, 32u);
+    path_lens = (uint16_t *)calloc((size_t)count, sizeof(uint16_t));
+    norm_paths = (char **)calloc((size_t)count, sizeof(char *));
+    if (!packed_datas || !raw_sizes || !packed_sizes || !codecs || !hashes ||
+        !path_lens || !norm_paths) {
+        goto cleanup;
+    }
+
+    for (i = 0; i < count; i++) {
+        char full[WAR_BYOA_MAX_PATH];
+        unsigned char *raw = NULL;
+        size_t rsz = 0;
+        size_t plen;
+        size_t k;
+
+        if (!rel_paths[i]) {
+            goto cleanup;
+        }
+        plen = strlen(rel_paths[i]);
+        if (plen == 0 || plen > 512u) {
+            goto cleanup;
+        }
+        norm_paths[i] = (char *)malloc(plen + 1u);
+        if (!norm_paths[i]) {
+            goto cleanup;
+        }
+        for (k = 0; k <= plen; k++) {
+            norm_paths[i][k] =
+                (rel_paths[i][k] == '/') ? '\\' : rel_paths[i][k];
+        }
+        if (war_byoa_payload_is_forbidden_rel(norm_paths[i])) {
+            goto cleanup;
+        }
+        if (!join_path(full, sizeof(full), staging_dir, norm_paths[i])) {
+            goto cleanup;
+        }
+        {
+            FILE *fp = fopen(full, "rb");
+
+            if (!fp) {
+                goto cleanup;
+            }
+            if (fseek(fp, 0, SEEK_END) != 0) {
+                fclose(fp);
+                goto cleanup;
+            }
+            {
+                long szl = ftell(fp);
+
+                if (szl < 0) {
+                    fclose(fp);
+                    goto cleanup;
+                }
+                rsz = (size_t)szl;
+                rewind(fp);
+                raw = (unsigned char *)malloc(rsz ? rsz : 1u);
+                if (!raw || (rsz > 0 && fread(raw, 1, rsz, fp) != rsz)) {
+                    free(raw);
+                    fclose(fp);
+                    goto cleanup;
+                }
+            }
+            fclose(fp);
+        }
+
+        war_byoa_sha256_bytes(raw, rsz, hashes[i]);
+        raw_sizes[i] = rsz;
+        total_raw += (uint64_t)rsz;
+        path_lens[i] = (uint16_t)plen;
+
+        if (rsz >= 64u) {
+            size_t lsz = 0;
+            unsigned char *lz = war_byoa_lzss_encode(raw, rsz, &lsz);
+
+            if (lz && lsz < rsz) {
+                packed_datas[i] = lz;
+                packed_sizes[i] = lsz;
+                codecs[i] = 1u;
+                free(raw);
+                raw = NULL;
+            } else {
+                free(lz);
+            }
+        }
+        if (!packed_datas[i]) {
+            packed_datas[i] = raw;
+            packed_sizes[i] = rsz;
+            codecs[i] = 0u;
+        }
+
+        total_buf_size += 44u + plen + packed_sizes[i];
+    }
+
+    out = (unsigned char *)malloc(total_buf_size);
+    if (!out) {
+        goto cleanup;
+    }
+    memcpy(out, "WFPL", 4);
+    wr32le(out + 4, 1u);
+    wr32le(out + 8, (uint32_t)count);
+    wr32le(out + 12, (uint32_t)(total_raw & 0xFFFFFFFFu));
+    wr32le(out + 16, (uint32_t)((total_raw >> 32) & 0xFFFFFFFFu));
+    cursor = 20u;
+
+    for (i = 0; i < count; i++) {
+        wr16le(out + cursor, path_lens[i]);
+        out[cursor + 2] = codecs[i];
+        out[cursor + 3] = 0;
+        wr32le(out + cursor + 4, (uint32_t)raw_sizes[i]);
+        wr32le(out + cursor + 8, (uint32_t)packed_sizes[i]);
+        memcpy(out + cursor + 12, hashes[i], 32u);
+        cursor += 44u;
+        memcpy(out + cursor, norm_paths[i], path_lens[i]);
+        cursor += path_lens[i];
+        if (packed_sizes[i] > 0) {
+            memcpy(out + cursor, packed_datas[i], packed_sizes[i]);
+            cursor += packed_sizes[i];
+        }
+    }
+
+    *out_buf = out;
+    *out_size = cursor;
+    ok = 1;
+
+cleanup:
+    if (packed_datas) {
+        for (i = 0; i < count; i++) {
+            free(packed_datas[i]);
+        }
+        free(packed_datas);
+    }
+    if (norm_paths) {
+        for (i = 0; i < count; i++) {
+            free(norm_paths[i]);
+        }
+        free(norm_paths);
+    }
+    free(raw_sizes);
+    free(packed_sizes);
+    free(codecs);
+    free(hashes);
+    free(path_lens);
+    return ok;
+}
+
+int war_byoa_payload_validate(const unsigned char *buf, size_t size,
+                              int *out_file_count, size_t *out_raw_total)
+{
+    uint32_t ver;
+    uint32_t count;
+    uint64_t total_raw;
+    uint64_t seen_raw = 0;
+    size_t cursor = 20u;
+    uint32_t i;
+
+    if (!buf || size < 20u || memcmp(buf, "WFPL", 4) != 0) {
+        return 0;
+    }
+    ver = rd32le(buf + 4);
+    count = rd32le(buf + 8);
+    total_raw = (uint64_t)rd32le(buf + 12) |
+                ((uint64_t)rd32le(buf + 16) << 32);
+    if (ver != 1u || count == 0u || count > 2048u) {
+        return 0;
+    }
+    for (i = 0; i < count; i++) {
+        uint16_t plen;
+        uint8_t codec;
+        uint32_t rsz;
+        uint32_t psz;
+        char rel[516];
+
+        if (cursor + 44u > size) {
+            return 0;
+        }
+        plen = rd16le(buf + cursor);
+        codec = buf[cursor + 2];
+        rsz = rd32le(buf + cursor + 4);
+        psz = rd32le(buf + cursor + 8);
+        cursor += 44u;
+        if (plen == 0u || plen > 512u || (codec != 0u && codec != 1u) ||
+            cursor + plen + psz > size) {
+            return 0;
+        }
+        memcpy(rel, buf + cursor, plen);
+        rel[plen] = '\0';
+        if (war_byoa_payload_is_forbidden_rel(rel)) {
+            return 0;
+        }
+        cursor += plen + psz;
+        seen_raw += rsz;
+    }
+    if (cursor != size || seen_raw != total_raw) {
+        return 0;
+    }
+    if (out_file_count) {
+        *out_file_count = (int)count;
+    }
+    if (out_raw_total) {
+        *out_raw_total = (size_t)total_raw;
+    }
+    return 1;
+}
+
+/* --- Manifest v2 Tracking & JSON Persistence --- */
+
+typedef enum {
+    MANIFEST_SCOPE_PORT = 0,
+    MANIFEST_SCOPE_ROOT = 1
+} ManifestScope;
+
+typedef struct {
+    char path[WAR_BYOA_MAX_PATH];
+    ManifestScope scope;
+    char kind[32];
+    char sha256[65];
+} ManifestFileRec;
+
+typedef struct {
+    char orig_path[WAR_BYOA_MAX_PATH];
+    ManifestScope orig_scope;
+    char backup_rel[WAR_BYOA_MAX_PATH];
+    char sha256[65];
+} ManifestBackupRec;
+
+typedef struct {
+    char path[WAR_BYOA_MAX_PATH];
+    ManifestScope scope;
+} ManifestDirRec;
+
+typedef struct {
+    int version;
+    WarByoaInstallMode mode;
+    char installer_version[32];
+    char installed_at_utc[64];
+    char source_edition[64];
+    char source_root[WAR_BYOA_MAX_PATH];
+    char source_game_dir[WAR_BYOA_MAX_PATH];
+    char target_root[WAR_BYOA_MAX_PATH];
+    char port_dir[WAR_BYOA_MAX_PATH];
+    char asset_dir[WAR_BYOA_MAX_PATH];
+    char source_data_war_sha256[65];
+    char installed_data_war_sha256[65];
+    int multiplayer_patched;
+    int war_exe_v122h;
+    int war_files;
+    int driver_files;
+
+    ManifestFileRec *files;
+    int file_count;
+    int file_cap;
+
+    ManifestBackupRec *backups;
+    int backup_count;
+    int backup_cap;
+
+    ManifestDirRec *dirs;
+    int dir_count;
+    int dir_cap;
+} ManifestDoc;
+
+static void manifest_doc_free(ManifestDoc *doc)
+{
+    if (!doc) {
+        return;
+    }
+    free(doc->files);
+    free(doc->backups);
+    free(doc->dirs);
+    memset(doc, 0, sizeof(*doc));
+}
+
+static int manifest_has_file(const ManifestDoc *doc, const char *rel,
+                             ManifestScope scope)
+{
+    int i;
+
+    for (i = 0; i < doc->file_count; i++) {
+        if (doc->files[i].scope == scope &&
+            paths_equal_ci(doc->files[i].path, rel)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int manifest_add_file(ManifestDoc *doc, const char *rel,
+                             ManifestScope scope, const char *kind,
+                             const char *sha256)
+{
+    int i;
+
+    for (i = 0; i < doc->file_count; i++) {
+        if (doc->files[i].scope == scope &&
+            paths_equal_ci(doc->files[i].path, rel)) {
+            snprintf(doc->files[i].kind, sizeof(doc->files[i].kind), "%s",
+                     kind ? kind : "");
+            snprintf(doc->files[i].sha256, sizeof(doc->files[i].sha256), "%s",
+                     sha256 ? sha256 : "");
+            return 1;
+        }
+    }
+    if (doc->file_count >= doc->file_cap) {
+        int ncap = doc->file_cap ? doc->file_cap * 2 : 64;
+        ManifestFileRec *next = (ManifestFileRec *)realloc(
+            doc->files, (size_t)ncap * sizeof(ManifestFileRec));
+
+        if (!next) {
+            return 0;
+        }
+        doc->files = next;
+        doc->file_cap = ncap;
+    }
+    {
+        ManifestFileRec *r = &doc->files[doc->file_count++];
+
+        memset(r, 0, sizeof(*r));
+        snprintf(r->path, sizeof(r->path), "%s", rel);
+        r->scope = scope;
+        snprintf(r->kind, sizeof(r->kind), "%s", kind ? kind : "file");
+        snprintf(r->sha256, sizeof(r->sha256), "%s", sha256 ? sha256 : "");
+    }
+    return 1;
+}
+
+static int manifest_add_backup(ManifestDoc *doc, const char *orig_rel,
+                               ManifestScope orig_scope,
+                               const char *backup_rel, const char *sha256)
+{
+    if (doc->backup_count >= doc->backup_cap) {
+        int ncap = doc->backup_cap ? doc->backup_cap * 2 : 8;
+        ManifestBackupRec *next = (ManifestBackupRec *)realloc(
+            doc->backups, (size_t)ncap * sizeof(ManifestBackupRec));
+
+        if (!next) {
+            return 0;
+        }
+        doc->backups = next;
+        doc->backup_cap = ncap;
+    }
+    {
+        ManifestBackupRec *b = &doc->backups[doc->backup_count++];
+
+        memset(b, 0, sizeof(*b));
+        snprintf(b->orig_path, sizeof(b->orig_path), "%s", orig_rel);
+        b->orig_scope = orig_scope;
+        snprintf(b->backup_rel, sizeof(b->backup_rel), "%s", backup_rel);
+        snprintf(b->sha256, sizeof(b->sha256), "%s", sha256 ? sha256 : "");
+    }
+    return 1;
+}
+
+static int manifest_add_dir(ManifestDoc *doc, const char *rel,
+                            ManifestScope scope)
+{
+    int i;
+
+    for (i = 0; i < doc->dir_count; i++) {
+        if (doc->dirs[i].scope == scope &&
+            paths_equal_ci(doc->dirs[i].path, rel)) {
+            return 1;
+        }
+    }
+    if (doc->dir_count >= doc->dir_cap) {
+        int ncap = doc->dir_cap ? doc->dir_cap * 2 : 16;
+        ManifestDirRec *next = (ManifestDirRec *)realloc(
+            doc->dirs, (size_t)ncap * sizeof(ManifestDirRec));
+
+        if (!next) {
+            return 0;
+        }
+        doc->dirs = next;
+        doc->dir_cap = ncap;
+    }
+    {
+        ManifestDirRec *d = &doc->dirs[doc->dir_count++];
+
+        memset(d, 0, sizeof(*d));
+        snprintf(d->path, sizeof(d->path), "%s", rel);
+        d->scope = scope;
+    }
+    return 1;
+}
+
+static void record_rel_subdirs(ManifestDoc *doc, const char *rel_file,
+                               ManifestScope scope)
+{
+    char tmp[WAR_BYOA_MAX_PATH];
+    size_t len;
+    size_t i;
+
+    snprintf(tmp, sizeof(tmp), "%s", rel_file);
+    len = strlen(tmp);
+    for (i = 0; i < len; i++) {
+        if (tmp[i] == '\\' || tmp[i] == '/') {
+            char saved = tmp[i];
+
+            tmp[i] = '\0';
+            if (tmp[0]) {
+                manifest_add_dir(doc, tmp, scope);
+            }
+            tmp[i] = saved;
+        }
+    }
+}
+
+static int append_json_escaped(char **buf, size_t *len, size_t *cap,
+                               const char *s)
+{
+    const unsigned char *p = (const unsigned char *)(s ? s : "");
+
+    while (*p) {
+        char esc[8];
+        size_t elen = 1;
+
+        if (*p == '\\') {
+            esc[0] = '\\';
+            esc[1] = '\\';
+            elen = 2;
+        } else if (*p == '"') {
+            esc[0] = '\\';
+            esc[1] = '"';
+            elen = 2;
+        } else if (*p == '\n') {
+            esc[0] = '\\';
+            esc[1] = 'n';
+            elen = 2;
+        } else if (*p == '\r') {
+            esc[0] = '\\';
+            esc[1] = 'r';
+            elen = 2;
+        } else if (*p == '\t') {
+            esc[0] = '\\';
+            esc[1] = 't';
+            elen = 2;
+        } else {
+            esc[0] = (char)*p;
+        }
+        if (*len + elen + 1u > *cap) {
+            size_t ncap = (*cap) * 2u;
+            char *nb;
+
+            while (*len + elen + 1u > ncap) {
+                ncap *= 2u;
+            }
+            nb = (char *)realloc(*buf, ncap);
+            if (!nb) {
+                return 0;
+            }
+            *buf = nb;
+            *cap = ncap;
+        }
+        memcpy(*buf + *len, esc, elen);
+        *len += elen;
+        p++;
+    }
+    (*buf)[*len] = '\0';
+    return 1;
+}
+
+static int append_str(char **buf, size_t *len, size_t *cap, const char *fmt,
+                      ...)
+{
+    va_list ap;
+    char tmp[2048];
+    int n;
+
+    va_start(ap, fmt);
+    n = vsnprintf(tmp, sizeof(tmp), fmt, ap);
+    va_end(ap);
+    if (n < 0 || (size_t)n >= sizeof(tmp)) {
+        return 0;
+    }
+    if (*len + (size_t)n + 1u > *cap) {
+        size_t ncap = (*cap) * 2u;
+        char *nb;
+
+        while (*len + (size_t)n + 1u > ncap) {
+            ncap *= 2u;
+        }
+        nb = (char *)realloc(*buf, ncap);
+        if (!nb) {
+            return 0;
+        }
+        *buf = nb;
+        *cap = ncap;
+    }
+    memcpy(*buf + *len, tmp, (size_t)n);
+    *len += (size_t)n;
+    (*buf)[*len] = '\0';
+    return 1;
+}
+
+static int write_manifest_v2(const char *manifest_path, const ManifestDoc *doc)
+{
+    size_t cap = 16384u;
+    size_t len = 0;
+    char *buf = (char *)malloc(cap);
+    int i;
+    int ok = 0;
+
+    if (!buf) {
+        return 0;
+    }
+    buf[0] = '\0';
+
+    if (!append_str(&buf, &len, &cap, "{\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"manifest_version\": 2,\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"installer_version\": \"") ||
+        !append_json_escaped(&buf, &len, &cap, doc->installer_version) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"install_mode\": \"") ||
+        !append_json_escaped(&buf, &len, &cap,
+                             war_byoa_install_mode_name(doc->mode)) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"installed_at_utc\": \"") ||
+        !append_json_escaped(&buf, &len, &cap, doc->installed_at_utc) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"source_edition\": \"") ||
+        !append_json_escaped(&buf, &len, &cap, doc->source_edition) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"source_root\": \"") ||
+        !append_json_escaped(&buf, &len, &cap, doc->source_root) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"source_game_dir\": \"") ||
+        !append_json_escaped(&buf, &len, &cap, doc->source_game_dir) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"target_root\": \"") ||
+        !append_json_escaped(&buf, &len, &cap, doc->target_root) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"port_dir\": \"") ||
+        !append_json_escaped(&buf, &len, &cap, doc->port_dir) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"asset_dir\": \"") ||
+        !append_json_escaped(&buf, &len, &cap, doc->asset_dir) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"war_files\": %d,\n",
+                    doc->war_files) ||
+        !append_str(&buf, &len, &cap, "  \"driver_files\": %d,\n",
+                    doc->driver_files)) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"source_data_war_sha256\": \"") ||
+        !append_json_escaped(&buf, &len, &cap, doc->source_data_war_sha256) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap, "  \"installed_data_war_sha256\": \"") ||
+        !append_json_escaped(&buf, &len, &cap,
+                             doc->installed_data_war_sha256) ||
+        !append_str(&buf, &len, &cap, "\",\n")) {
+        goto done;
+    }
+    if (!append_str(&buf, &len, &cap,
+                    "  \"multiplayer_menu_patched\": %s,\n",
+                    doc->multiplayer_patched ? "true" : "false") ||
+        !append_str(&buf, &len, &cap,
+                    "  \"war_exe_v122h_verified\": %s,\n",
+                    doc->war_exe_v122h ? "true" : "false")) {
+        goto done;
+    }
+
+    if (!append_str(&buf, &len, &cap, "  \"files\": [\n")) {
+        goto done;
+    }
+    for (i = 0; i < doc->file_count; i++) {
+        const ManifestFileRec *r = &doc->files[i];
+
+        if (!append_str(&buf, &len, &cap, "    {\"path\": \"") ||
+            !append_json_escaped(&buf, &len, &cap, r->path) ||
+            !append_str(&buf, &len, &cap, "\", \"scope\": \"%s\", \"kind\": \"",
+                        r->scope == MANIFEST_SCOPE_ROOT ? "root" : "port") ||
+            !append_json_escaped(&buf, &len, &cap, r->kind) ||
+            !append_str(&buf, &len, &cap, "\", \"sha256\": \"") ||
+            !append_json_escaped(&buf, &len, &cap, r->sha256) ||
+            !append_str(&buf, &len, &cap, "\"}%s\n",
+                        (i + 1 < doc->file_count) ? "," : "")) {
+            goto done;
+        }
+    }
+    if (!append_str(&buf, &len, &cap, "  ],\n")) {
+        goto done;
+    }
+
+    if (!append_str(&buf, &len, &cap, "  \"backups\": [\n")) {
+        goto done;
+    }
+    for (i = 0; i < doc->backup_count; i++) {
+        const ManifestBackupRec *b = &doc->backups[i];
+
+        if (!append_str(&buf, &len, &cap, "    {\"orig_path\": \"") ||
+            !append_json_escaped(&buf, &len, &cap, b->orig_path) ||
+            !append_str(&buf, &len, &cap,
+                        "\", \"orig_scope\": \"%s\", \"backup_rel\": \"",
+                        b->orig_scope == MANIFEST_SCOPE_ROOT ? "root" : "port") ||
+            !append_json_escaped(&buf, &len, &cap, b->backup_rel) ||
+            !append_str(&buf, &len, &cap, "\", \"sha256\": \"") ||
+            !append_json_escaped(&buf, &len, &cap, b->sha256) ||
+            !append_str(&buf, &len, &cap, "\"}%s\n",
+                        (i + 1 < doc->backup_count) ? "," : "")) {
+            goto done;
+        }
+    }
+    if (!append_str(&buf, &len, &cap, "  ],\n")) {
+        goto done;
+    }
+
+    if (!append_str(&buf, &len, &cap, "  \"created_dirs\": [\n")) {
+        goto done;
+    }
+    for (i = 0; i < doc->dir_count; i++) {
+        const ManifestDirRec *d = &doc->dirs[i];
+
+        if (!append_str(&buf, &len, &cap, "    {\"path\": \"") ||
+            !append_json_escaped(&buf, &len, &cap, d->path) ||
+            !append_str(&buf, &len, &cap, "\", \"scope\": \"%s\"}%s\n",
+                        d->scope == MANIFEST_SCOPE_ROOT ? "root" : "port",
+                        (i + 1 < doc->dir_count) ? "," : "")) {
+            goto done;
+        }
+    }
+    if (!append_str(&buf, &len, &cap, "  ]\n}\n")) {
+        goto done;
+    }
+
+    ok = write_bytes_atomic(manifest_path, (const unsigned char *)buf, len);
+
+done:
+    free(buf);
+    return ok;
+}
+
+/* Minimal, strict JSON reader for our manifest */
+typedef struct {
+    const char *p;
+    const char *end;
+} MJsonCur;
+
+static void mj_ws(MJsonCur *c)
+{
+    while (c->p < c->end) {
+        unsigned char ch = (unsigned char)*c->p;
+
+        if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') {
+            c->p++;
+        } else {
+            break;
+        }
+    }
+}
+
+static int mj_str(MJsonCur *c, char *out, size_t cap)
+{
+    size_t n = 0;
+
+    mj_ws(c);
+    if (c->p >= c->end || *c->p != '"') {
+        return 0;
+    }
+    c->p++;
+    while (c->p < c->end) {
+        char ch = *c->p++;
+
+        if (ch == '"') {
+            if (out && cap > 0) {
+                out[n < cap ? n : cap - 1u] = '\0';
+            }
+            return 1;
+        }
+        if (ch == '\\') {
+            if (c->p >= c->end) {
+                return 0;
+            }
+            ch = *c->p++;
+            if (ch == 'n') {
+                ch = '\n';
+            } else if (ch == 'r') {
+                ch = '\r';
+            } else if (ch == 't') {
+                ch = '\t';
+            }
+        }
+        if (out && n + 1u < cap) {
+            out[n++] = ch;
+        }
+    }
+    return 0;
+}
+
+static int mj_skip_val(MJsonCur *c);
+
+static int mj_skip_obj(MJsonCur *c)
+{
+    mj_ws(c);
+    if (c->p >= c->end || *c->p != '{') {
+        return 0;
+    }
+    c->p++;
+    mj_ws(c);
+    if (c->p < c->end && *c->p == '}') {
+        c->p++;
+        return 1;
+    }
+    while (c->p < c->end) {
+        if (!mj_str(c, NULL, 0)) {
+            return 0;
+        }
+        mj_ws(c);
+        if (c->p >= c->end || *c->p != ':') {
+            return 0;
+        }
+        c->p++;
+        if (!mj_skip_val(c)) {
+            return 0;
+        }
+        mj_ws(c);
+        if (c->p < c->end && *c->p == ',') {
+            c->p++;
+            continue;
+        }
+        if (c->p < c->end && *c->p == '}') {
+            c->p++;
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+static int mj_skip_arr(MJsonCur *c)
+{
+    mj_ws(c);
+    if (c->p >= c->end || *c->p != '[') {
+        return 0;
+    }
+    c->p++;
+    mj_ws(c);
+    if (c->p < c->end && *c->p == ']') {
+        c->p++;
+        return 1;
+    }
+    while (c->p < c->end) {
+        if (!mj_skip_val(c)) {
+            return 0;
+        }
+        mj_ws(c);
+        if (c->p < c->end && *c->p == ',') {
+            c->p++;
+            continue;
+        }
+        if (c->p < c->end && *c->p == ']') {
+            c->p++;
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+static int mj_skip_val(MJsonCur *c)
+{
+    mj_ws(c);
+    if (c->p >= c->end) {
+        return 0;
+    }
+    if (*c->p == '"') {
+        return mj_str(c, NULL, 0);
+    }
+    if (*c->p == '{') {
+        return mj_skip_obj(c);
+    }
+    if (*c->p == '[') {
+        return mj_skip_arr(c);
+    }
+    while (c->p < c->end && *c->p != ',' && *c->p != '}' && *c->p != ']' &&
+           *c->p != ' ' && *c->p != '\t' && *c->p != '\r' && *c->p != '\n') {
+        c->p++;
+    }
+    return 1;
+}
+
+static int mj_int(MJsonCur *c, int *out)
+{
+    char buf[32];
+    size_t n = 0;
+
+    mj_ws(c);
+    while (c->p < c->end && n + 1u < sizeof(buf) &&
+           ((*c->p >= '0' && *c->p <= '9') || *c->p == '-')) {
+        buf[n++] = *c->p++;
+    }
+    buf[n] = '\0';
+    if (n == 0) {
+        return 0;
+    }
+    *out = atoi(buf);
+    return 1;
+}
+
+static int mj_bool(MJsonCur *c, int *out)
+{
+    mj_ws(c);
+    if ((size_t)(c->end - c->p) >= 4 && strncmp(c->p, "true", 4) == 0) {
+        c->p += 4;
+        *out = 1;
+        return 1;
+    }
+    if ((size_t)(c->end - c->p) >= 5 && strncmp(c->p, "false", 5) == 0) {
+        c->p += 5;
+        *out = 0;
+        return 1;
+    }
+    return 0;
+}
+
+static int read_manifest_v2(const char *manifest_path, ManifestDoc *doc)
+{
+    size_t sz = 0;
+    unsigned char *raw = war_read_file(manifest_path, &sz);
+    MJsonCur cur;
+    int ok = 0;
+
+    if (!raw || sz == 0) {
+        free(raw);
+        return 0;
+    }
+    memset(doc, 0, sizeof(*doc));
+    cur.p = (const char *)raw;
+    cur.end = (const char *)raw + sz;
+    mj_ws(&cur);
+    if (cur.p >= cur.end || *cur.p != '{') {
+        goto done;
+    }
+    cur.p++;
+    mj_ws(&cur);
+    while (cur.p < cur.end && *cur.p != '}') {
+        char key[64];
+
+        if (!mj_str(&cur, key, sizeof(key))) {
+            goto done;
+        }
+        mj_ws(&cur);
+        if (cur.p >= cur.end || *cur.p != ':') {
+            goto done;
+        }
+        cur.p++;
+        mj_ws(&cur);
+
+        if (strcmp(key, "manifest_version") == 0) {
+            if (!mj_int(&cur, &doc->version)) {
+                goto done;
+            }
+        } else if (strcmp(key, "installer_version") == 0) {
+            if (!mj_str(&cur, doc->installer_version,
+                        sizeof(doc->installer_version))) {
+                goto done;
+            }
+        } else if (strcmp(key, "install_mode") == 0) {
+            char m[32];
+
+            if (!mj_str(&cur, m, sizeof(m))) {
+                goto done;
+            }
+            if (strcmp(m, "integrate") == 0) {
+                doc->mode = WAR_BYOA_MODE_INTEGRATE;
+            } else if (strcmp(m, "standalone") == 0) {
+                doc->mode = WAR_BYOA_MODE_STANDALONE;
+            }
+        } else if (strcmp(key, "source_edition") == 0) {
+            if (!mj_str(&cur, doc->source_edition,
+                        sizeof(doc->source_edition))) {
+                goto done;
+            }
+        } else if (strcmp(key, "target_root") == 0) {
+            if (!mj_str(&cur, doc->target_root, sizeof(doc->target_root))) {
+                goto done;
+            }
+        } else if (strcmp(key, "port_dir") == 0) {
+            if (!mj_str(&cur, doc->port_dir, sizeof(doc->port_dir))) {
+                goto done;
+            }
+        } else if (strcmp(key, "asset_dir") == 0) {
+            if (!mj_str(&cur, doc->asset_dir, sizeof(doc->asset_dir))) {
+                goto done;
+            }
+        } else if (strcmp(key, "files") == 0 && cur.p < cur.end &&
+                   *cur.p == '[') {
+            cur.p++;
+            mj_ws(&cur);
+            while (cur.p < cur.end && *cur.p != ']') {
+                char fpath[WAR_BYOA_MAX_PATH] = {0};
+                char fscope[16] = "port";
+                char fkind[32] = "file";
+                char fsha[65] = {0};
+
+                mj_ws(&cur);
+                if (cur.p >= cur.end || *cur.p != '{') {
+                    goto done;
+                }
+                cur.p++;
+                mj_ws(&cur);
+                while (cur.p < cur.end && *cur.p != '}') {
+                    char fk[32];
+
+                    if (!mj_str(&cur, fk, sizeof(fk))) {
+                        goto done;
+                    }
+                    mj_ws(&cur);
+                    if (cur.p >= cur.end || *cur.p != ':') {
+                        goto done;
+                    }
+                    cur.p++;
+                    if (strcmp(fk, "path") == 0) {
+                        if (!mj_str(&cur, fpath, sizeof(fpath))) {
+                            goto done;
+                        }
+                    } else if (strcmp(fk, "scope") == 0) {
+                        if (!mj_str(&cur, fscope, sizeof(fscope))) {
+                            goto done;
+                        }
+                    } else if (strcmp(fk, "kind") == 0) {
+                        if (!mj_str(&cur, fkind, sizeof(fkind))) {
+                            goto done;
+                        }
+                    } else if (strcmp(fk, "sha256") == 0) {
+                        if (!mj_str(&cur, fsha, sizeof(fsha))) {
+                            goto done;
+                        }
+                    } else {
+                        if (!mj_skip_val(&cur)) {
+                            goto done;
+                        }
+                    }
+                    mj_ws(&cur);
+                    if (cur.p < cur.end && *cur.p == ',') {
+                        cur.p++;
+                    }
+                    mj_ws(&cur);
+                }
+                if (cur.p >= cur.end || *cur.p != '}') {
+                    goto done;
+                }
+                cur.p++;
+                if (fpath[0]) {
+                    manifest_add_file(
+                        doc, fpath,
+                        (strcmp(fscope, "root") == 0) ? MANIFEST_SCOPE_ROOT
+                                                      : MANIFEST_SCOPE_PORT,
+                        fkind, fsha);
+                }
+                mj_ws(&cur);
+                if (cur.p < cur.end && *cur.p == ',') {
+                    cur.p++;
+                }
+                mj_ws(&cur);
+            }
+            if (cur.p >= cur.end || *cur.p != ']') {
+                goto done;
+            }
+            cur.p++;
+        } else if (strcmp(key, "backups") == 0 && cur.p < cur.end &&
+                   *cur.p == '[') {
+            cur.p++;
+            mj_ws(&cur);
+            while (cur.p < cur.end && *cur.p != ']') {
+                char opath[WAR_BYOA_MAX_PATH] = {0};
+                char oscope[16] = "port";
+                char brel[WAR_BYOA_MAX_PATH] = {0};
+                char bsha[65] = {0};
+
+                mj_ws(&cur);
+                if (cur.p >= cur.end || *cur.p != '{') {
+                    goto done;
+                }
+                cur.p++;
+                mj_ws(&cur);
+                while (cur.p < cur.end && *cur.p != '}') {
+                    char bk[32];
+
+                    if (!mj_str(&cur, bk, sizeof(bk))) {
+                        goto done;
+                    }
+                    mj_ws(&cur);
+                    if (cur.p >= cur.end || *cur.p != ':') {
+                        goto done;
+                    }
+                    cur.p++;
+                    if (strcmp(bk, "orig_path") == 0) {
+                        if (!mj_str(&cur, opath, sizeof(opath))) {
+                            goto done;
+                        }
+                    } else if (strcmp(bk, "orig_scope") == 0) {
+                        if (!mj_str(&cur, oscope, sizeof(oscope))) {
+                            goto done;
+                        }
+                    } else if (strcmp(bk, "backup_rel") == 0) {
+                        if (!mj_str(&cur, brel, sizeof(brel))) {
+                            goto done;
+                        }
+                    } else if (strcmp(bk, "sha256") == 0) {
+                        if (!mj_str(&cur, bsha, sizeof(bsha))) {
+                            goto done;
+                        }
+                    } else {
+                        if (!mj_skip_val(&cur)) {
+                            goto done;
+                        }
+                    }
+                    mj_ws(&cur);
+                    if (cur.p < cur.end && *cur.p == ',') {
+                        cur.p++;
+                    }
+                    mj_ws(&cur);
+                }
+                if (cur.p >= cur.end || *cur.p != '}') {
+                    goto done;
+                }
+                cur.p++;
+                if (opath[0] && brel[0]) {
+                    manifest_add_backup(
+                        doc, opath,
+                        (strcmp(oscope, "root") == 0) ? MANIFEST_SCOPE_ROOT
+                                                      : MANIFEST_SCOPE_PORT,
+                        brel, bsha);
+                }
+                mj_ws(&cur);
+                if (cur.p < cur.end && *cur.p == ',') {
+                    cur.p++;
+                }
+                mj_ws(&cur);
+            }
+            if (cur.p >= cur.end || *cur.p != ']') {
+                goto done;
+            }
+            cur.p++;
+        } else if (strcmp(key, "created_dirs") == 0 && cur.p < cur.end &&
+                   *cur.p == '[') {
+            cur.p++;
+            mj_ws(&cur);
+            while (cur.p < cur.end && *cur.p != ']') {
+                char dpath[WAR_BYOA_MAX_PATH] = {0};
+                char dscope[16] = "port";
+
+                mj_ws(&cur);
+                if (cur.p >= cur.end || *cur.p != '{') {
+                    goto done;
+                }
+                cur.p++;
+                mj_ws(&cur);
+                while (cur.p < cur.end && *cur.p != '}') {
+                    char dk[32];
+
+                    if (!mj_str(&cur, dk, sizeof(dk))) {
+                        goto done;
+                    }
+                    mj_ws(&cur);
+                    if (cur.p >= cur.end || *cur.p != ':') {
+                        goto done;
+                    }
+                    cur.p++;
+                    if (strcmp(dk, "path") == 0) {
+                        if (!mj_str(&cur, dpath, sizeof(dpath))) {
+                            goto done;
+                        }
+                    } else if (strcmp(dk, "scope") == 0) {
+                        if (!mj_str(&cur, dscope, sizeof(dscope))) {
+                            goto done;
+                        }
+                    } else {
+                        if (!mj_skip_val(&cur)) {
+                            goto done;
+                        }
+                    }
+                    mj_ws(&cur);
+                    if (cur.p < cur.end && *cur.p == ',') {
+                        cur.p++;
+                    }
+                    mj_ws(&cur);
+                }
+                if (cur.p >= cur.end || *cur.p != '}') {
+                    goto done;
+                }
+                cur.p++;
+                if (dpath[0]) {
+                    manifest_add_dir(
+                        doc, dpath,
+                        (strcmp(dscope, "root") == 0) ? MANIFEST_SCOPE_ROOT
+                                                      : MANIFEST_SCOPE_PORT);
+                }
+                mj_ws(&cur);
+                if (cur.p < cur.end && *cur.p == ',') {
+                    cur.p++;
+                }
+                mj_ws(&cur);
+            }
+            if (cur.p >= cur.end || *cur.p != ']') {
+                goto done;
+            }
+            cur.p++;
+        } else if (strcmp(key, "multiplayer_menu_patched") == 0) {
+            if (!mj_bool(&cur, &doc->multiplayer_patched)) {
+                goto done;
+            }
+        } else if (strcmp(key, "war_exe_v122h_verified") == 0) {
+            if (!mj_bool(&cur, &doc->war_exe_v122h)) {
+                goto done;
+            }
+        } else {
+            if (!mj_skip_val(&cur)) {
+                goto done;
+            }
+        }
+
+        mj_ws(&cur);
+        if (cur.p < cur.end && *cur.p == ',') {
+            cur.p++;
+        }
+        mj_ws(&cur);
+    }
+    if (cur.p < cur.end && *cur.p == '}') {
+        ok = 1;
+    }
+
+done:
+    free(raw);
+    if (!ok) {
+        manifest_doc_free(doc);
+    }
+    return ok;
+}
+
+int war_byoa_find_manifest(const char *path, char *out_manifest, size_t cap,
+                           char *out_port_dir, size_t port_cap)
+{
+    char canon[WAR_BYOA_MAX_PATH];
+    char probe[WAR_BYOA_MAX_PATH];
+    char sub[WAR_BYOA_MAX_PATH];
+
+    if (!path || !*path) {
+        return 0;
+    }
+    canonicalize_path(path, canon, sizeof(canon));
+
+    /* 1. Integrated subfolder: <path>\Warcraft Forever\.byoa-manifest.json */
+    if (join_path(sub, sizeof(sub), canon, WAR_BYOA_PORT_SUBDIR) &&
+        join_path(probe, sizeof(probe), sub, WAR_BYOA_MANIFEST_NAME) &&
+        file_exists_readable(probe, NULL)) {
+        if (out_manifest && cap > 0) {
+            snprintf(out_manifest, cap, "%s", probe);
+        }
+        if (out_port_dir && port_cap > 0) {
+            snprintf(out_port_dir, port_cap, "%s", sub);
+        }
+        return 1;
+    }
+
+    /* 2. Direct port_dir / standalone: <path>\.byoa-manifest.json */
+    if (join_path(probe, sizeof(probe), canon, WAR_BYOA_MANIFEST_NAME) &&
+        file_exists_readable(probe, NULL)) {
+        if (out_manifest && cap > 0) {
+            snprintf(out_manifest, cap, "%s", probe);
+        }
+        if (out_port_dir && port_cap > 0) {
+            snprintf(out_port_dir, port_cap, "%s", canon);
+        }
+        return 1;
+    }
+
+    /* 3. Legacy v1 manifest: <path>\DATA\.byoa-manifest.json */
+    if (join_path(probe, sizeof(probe), canon,
+                  "DATA\\" WAR_BYOA_MANIFEST_NAME) &&
+        file_exists_readable(probe, NULL)) {
+        if (out_manifest && cap > 0) {
+            snprintf(out_manifest, cap, "%s", probe);
+        }
+        if (out_port_dir && port_cap > 0) {
+            snprintf(out_port_dir, port_cap, "%s", canon);
+        }
+        return 1;
+    }
+
+    return 0;
+}
+
+/* --- Backup & Payload Extraction Helpers --- */
+
+static int backup_existing_if_untracked(ManifestDoc *doc,
+                                        const ManifestDoc *prev_doc,
+                                        const char *port_dir,
+                                        const char *target_root,
+                                        const char *rel, ManifestScope scope,
+                                        int *backups_created)
+{
+    const char *base = (scope == MANIFEST_SCOPE_ROOT) ? target_root : port_dir;
+    char full[WAR_BYOA_MAX_PATH];
+    char bak_rel[WAR_BYOA_MAX_PATH];
+    char bak_full[WAR_BYOA_MAX_PATH];
+    char bak_dir[WAR_BYOA_MAX_PATH];
+    char sha[65];
+
+    if (!join_path(full, sizeof(full), base, rel) ||
+        !file_exists_readable(full, NULL)) {
+        return 1;
+    }
+    if (prev_doc && manifest_has_file(prev_doc, rel, scope)) {
+        return 1;
+    }
+    {
+        int i;
+
+        for (i = 0; i < doc->backup_count; i++) {
+            if (doc->backups[i].orig_scope == scope &&
+                paths_equal_ci(doc->backups[i].orig_path, rel)) {
+                return 1;
+            }
+        }
+    }
+    snprintf(bak_rel, sizeof(bak_rel), "%s\\%s\\%s", WAR_BYOA_BACKUP_DIR,
+             scope == MANIFEST_SCOPE_ROOT ? "root" : "port", rel);
+    if (!join_path(bak_full, sizeof(bak_full), port_dir, bak_rel)) {
+        return 0;
+    }
+    parent_dir(bak_full, bak_dir, sizeof(bak_dir));
+    if (!ensure_dir_recursive(bak_dir)) {
+        return 0;
+    }
+    if (!war_byoa_sha256_file(full, sha, NULL) ||
+        !copy_file_atomic(full, bak_full, NULL)) {
+        return 0;
+    }
+    manifest_add_dir(doc, WAR_BYOA_BACKUP_DIR, MANIFEST_SCOPE_PORT);
+    record_rel_subdirs(doc, bak_rel, MANIFEST_SCOPE_PORT);
+    manifest_add_backup(doc, rel, scope, bak_rel, sha);
+    if (backups_created) {
+        (*backups_created)++;
+    }
+    return 1;
+}
+
+static const char *classify_payload_kind(const char *rel)
+{
+    if (str_starts_with_ci(rel, "localization\\")) {
+        return "port_loc";
+    }
+    if (str_starts_with_ci(rel, "Server\\")) {
+        return "port_server";
+    }
+    if (paths_equal_ci(rel, WAR_BYOA_UNINSTALLER_NAME)) {
+        return "uninstaller";
+    }
+    if (str_ends_with_ci(rel, ".txt")) {
+        return "port_doc";
+    }
+    return "port_bin";
+}
+
+static int extract_payload_to_port_dir(const unsigned char *buf, size_t size,
+                                       const char *port_dir,
+                                       const char *target_root,
+                                       ManifestDoc *doc,
+                                       const ManifestDoc *prev_doc,
+                                       WarByoaInstallReport *rep,
+                                       const WarByoaOptions *opts)
+{
+    uint32_t count;
+    size_t cursor = 20u;
+    uint32_t i;
+
+    if (!war_byoa_payload_validate(buf, size, NULL, NULL)) {
+        return 0;
+    }
+    count = rd32le(buf + 8);
+    for (i = 0; i < count; i++) {
+        uint16_t plen = rd16le(buf + cursor);
+        uint8_t codec = buf[cursor + 2];
+        uint32_t rsz = rd32le(buf + cursor + 4);
+        uint32_t psz = rd32le(buf + cursor + 8);
+        const uint8_t *expected_hash = buf + cursor + 12;
+        char rel[516];
+        char dst[WAR_BYOA_MAX_PATH];
+        char pdir[WAR_BYOA_MAX_PATH];
+        unsigned char *raw = NULL;
+        uint8_t actual_hash[32];
+        char sha_hex[65];
+
+        cursor += 44u;
+        memcpy(rel, buf + cursor, plen);
+        rel[plen] = '\0';
+        cursor += plen;
+
+        if (!join_path(dst, sizeof(dst), port_dir, rel)) {
+            return 0;
+        }
+        parent_dir(dst, pdir, sizeof(pdir));
+        if (!ensure_dir_recursive(pdir)) {
+            return 0;
+        }
+        if (!backup_existing_if_untracked(doc, prev_doc, port_dir, target_root,
+                                          rel, MANIFEST_SCOPE_PORT,
+                                          &rep->backups_created)) {
+            return 0;
+        }
+
+        if (codec == 0u) {
+            war_byoa_sha256_bytes(buf + cursor, rsz, actual_hash);
+            if (memcmp(actual_hash, expected_hash, 32u) != 0 ||
+                !write_bytes_atomic(dst, buf + cursor, rsz)) {
+                return 0;
+            }
+        } else {
+            raw = (unsigned char *)malloc(rsz ? rsz : 1u);
+            if (!raw ||
+                !war_byoa_lzss_decode(buf + cursor, psz, rsz, raw)) {
+                free(raw);
+                return 0;
+            }
+            war_byoa_sha256_bytes(raw, rsz, actual_hash);
+            if (memcmp(actual_hash, expected_hash, 32u) != 0 ||
+                !write_bytes_atomic(dst, raw, rsz)) {
+                free(raw);
+                return 0;
+            }
+            free(raw);
+        }
+        cursor += psz;
+
+        war_byoa_sha256_to_hex(actual_hash, sha_hex);
+        record_rel_subdirs(doc, rel, MANIFEST_SCOPE_PORT);
+        manifest_add_file(doc, rel, MANIFEST_SCOPE_PORT,
+                          classify_payload_kind(rel), sha_hex);
+        rep->payload_files_extracted++;
+        if (opts->verbose) {
+            emit_log(opts->log_cb, opts->log_user, 0,
+                     "  [EXTRACT] %s (%u bytes)", rel, (unsigned)rsz);
+        }
+    }
+    return 1;
+}
+
+static int copy_port_runtime_from_dir(const char *src_dir,
+                                      const char *port_dir,
+                                      const char *target_root,
+                                      ManifestDoc *doc,
+                                      const ManifestDoc *prev_doc,
+                                      WarByoaInstallReport *rep,
+                                      const WarByoaOptions *opts)
+{
+    static const char *const k_port_files[] = {
+        "Warcraft Orc & Humans Forever.exe",
+        "SDL2.dll",
+        "uninstall.exe",
+        "README-BYOA.txt",
+        "localization\\en.json",
+        "localization\\de.json",
+        "localization\\translation_template.json",
+        "Server\\war_relay_server.c",
+        "Server\\war_relay_proto.h",
+        "Server\\Dockerfile",
+        "Server\\docker-compose.yml",
+        "Server\\install-docker.sh",
+        "Server\\README.md"
+    };
+    size_t i;
+
+    if (!src_dir || !*src_dir || paths_equal_ci(src_dir, port_dir)) {
+        return 1;
+    }
+    for (i = 0; i < sizeof(k_port_files) / sizeof(k_port_files[0]); i++) {
+        const char *rel = k_port_files[i];
+        char src_file[WAR_BYOA_MAX_PATH];
+        char dst_file[WAR_BYOA_MAX_PATH];
+        char dst_parent[WAR_BYOA_MAX_PATH];
+        char sha[65];
+        size_t copied = 0;
+
+        if (!join_path(src_file, sizeof(src_file), src_dir, rel) ||
+            !file_exists_readable(src_file, NULL)) {
+            continue;
+        }
+        if (!join_path(dst_file, sizeof(dst_file), port_dir, rel)) {
+            return 0;
+        }
+        parent_dir(dst_file, dst_parent, sizeof(dst_parent));
+        if (!ensure_dir_recursive(dst_parent)) {
+            return 0;
+        }
+        if (!backup_existing_if_untracked(doc, prev_doc, port_dir, target_root,
+                                          rel, MANIFEST_SCOPE_PORT,
+                                          &rep->backups_created)) {
+            return 0;
+        }
+        if (!copy_file_atomic(src_file, dst_file, &copied) ||
+            !war_byoa_sha256_file(dst_file, sha, NULL)) {
+            return 0;
+        }
+        record_rel_subdirs(doc, rel, MANIFEST_SCOPE_PORT);
+        manifest_add_file(doc, rel, MANIFEST_SCOPE_PORT,
+                          classify_payload_kind(rel), sha);
+        rep->payload_files_extracted++;
+        if (opts->verbose) {
+            emit_log(opts->log_cb, opts->log_user, 0,
+                     "  [PORT] %s (%u bytes)", rel, (unsigned)copied);
+        }
+    }
+    return 1;
+}
+
+static void register_windows_uninstall_entry(const char *port_dir)
+{
+#ifdef _WIN32
+    const char *no_reg = getenv("WAR_BYOA_NO_REGISTRY");
+    HMODULE advapi;
+    typedef LONG(WINAPI *RegCreateKeyExAFn)(HKEY, LPCSTR, DWORD, LPSTR, DWORD,
+                                            REGSAM, LPSECURITY_ATTRIBUTES,
+                                            PHKEY, LPDWORD);
+    typedef LONG(WINAPI *RegSetValueExAFn)(HKEY, LPCSTR, DWORD, DWORD,
+                                          const BYTE *, DWORD);
+    typedef LONG(WINAPI *RegCloseKeyFn)(HKEY);
+    RegCreateKeyExAFn pCreate;
+    RegSetValueExAFn pSet;
+    RegCloseKeyFn pClose;
+    HKEY hk = NULL;
+    char uninst_cmd[WAR_BYOA_MAX_PATH + 32];
+    char quiet_cmd[WAR_BYOA_MAX_PATH + 48];
+    char icon_path[WAR_BYOA_MAX_PATH + 64];
+    DWORD one = 1u;
+
+    if ((no_reg && *no_reg) || !port_dir || !*port_dir) {
+        return;
+    }
+    advapi = LoadLibraryA("advapi32.dll");
+    if (!advapi) {
+        return;
+    }
+    pCreate = (RegCreateKeyExAFn)(void *)GetProcAddress(advapi,
+                                                        "RegCreateKeyExA");
+    pSet = (RegSetValueExAFn)(void *)GetProcAddress(advapi, "RegSetValueExA");
+    pClose = (RegCloseKeyFn)(void *)GetProcAddress(advapi, "RegCloseKey");
+    if (pCreate && pSet && pClose &&
+        pCreate(HKEY_CURRENT_USER,
+                "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\WarcraftOrcAndHumansForever",
+                0, NULL, REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hk,
+                NULL) == ERROR_SUCCESS) {
+        const char *dname = "Warcraft Orc & Humans Forever";
+        const char *dver = WAR_BYOA_VERSION;
+        const char *pub = "Warcraft Forever (BYOA)";
+
+        snprintf(uninst_cmd, sizeof(uninst_cmd), "\"%s\\%s\"", port_dir,
+                 WAR_BYOA_UNINSTALLER_NAME);
+        snprintf(quiet_cmd, sizeof(quiet_cmd), "\"%s\\%s\" --yes", port_dir,
+                 WAR_BYOA_UNINSTALLER_NAME);
+        snprintf(icon_path, sizeof(icon_path),
+                 "%s\\Warcraft Orc & Humans Forever.exe", port_dir);
+
+        pSet(hk, "DisplayName", 0, REG_SZ, (const BYTE *)dname,
+             (DWORD)strlen(dname) + 1u);
+        pSet(hk, "DisplayVersion", 0, REG_SZ, (const BYTE *)dver,
+             (DWORD)strlen(dver) + 1u);
+        pSet(hk, "Publisher", 0, REG_SZ, (const BYTE *)pub,
+             (DWORD)strlen(pub) + 1u);
+        pSet(hk, "InstallLocation", 0, REG_SZ, (const BYTE *)port_dir,
+             (DWORD)strlen(port_dir) + 1u);
+        pSet(hk, "DisplayIcon", 0, REG_SZ, (const BYTE *)icon_path,
+             (DWORD)strlen(icon_path) + 1u);
+        pSet(hk, "UninstallString", 0, REG_SZ, (const BYTE *)uninst_cmd,
+             (DWORD)strlen(uninst_cmd) + 1u);
+        pSet(hk, "QuietUninstallString", 0, REG_SZ, (const BYTE *)quiet_cmd,
+             (DWORD)strlen(quiet_cmd) + 1u);
+        pSet(hk, "NoModify", 0, REG_DWORD, (const BYTE *)&one, sizeof(one));
+        pSet(hk, "NoRepair", 0, REG_DWORD, (const BYTE *)&one, sizeof(one));
+        pClose(hk);
+    }
+    FreeLibrary(advapi);
+#else
+    (void)port_dir;
+#endif
+}
+
+static void unregister_windows_uninstall_entry(void)
+{
+#ifdef _WIN32
+    const char *no_reg = getenv("WAR_BYOA_NO_REGISTRY");
+    HMODULE advapi;
+    typedef LONG(WINAPI *RegDeleteKeyAFn)(HKEY, LPCSTR);
+    RegDeleteKeyAFn pDel;
+
+    if (no_reg && *no_reg) {
+        return;
+    }
+    advapi = LoadLibraryA("advapi32.dll");
+    if (!advapi) {
+        return;
+    }
+    pDel = (RegDeleteKeyAFn)(void *)GetProcAddress(advapi, "RegDeleteKeyA");
+    if (pDel) {
+        pDel(HKEY_CURRENT_USER,
+             "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\WarcraftOrcAndHumansForever");
+    }
+    FreeLibrary(advapi);
+#endif
+}
+
+/* --- Main Install Routine --- */
 
 WarByoaResult war_byoa_install(const WarByoaOptions *opts,
                                WarByoaInstallReport *report)
@@ -2129,6 +4117,13 @@ WarByoaResult war_byoa_install(const WarByoaOptions *opts,
     char out_data_war[WAR_BYOA_MAX_PATH];
     char src_file[WAR_BYOA_MAX_PATH];
     char dst_file[WAR_BYOA_MAX_PATH];
+    WarByoaDetectedSource target_probe;
+    WarByoaInstallMode eff_mode;
+    ManifestDoc doc;
+    ManifestDoc prev_doc;
+    int has_prev_manifest = 0;
+    time_t now;
+    struct tm *tm_utc;
     int i;
 
     if (!opts || !report || !opts->source_path || !*opts->source_path) {
@@ -2142,6 +4137,9 @@ WarByoaResult war_byoa_install(const WarByoaOptions *opts,
     }
 
     memset(report, 0, sizeof(*report));
+    memset(&doc, 0, sizeof(doc));
+    memset(&prev_doc, 0, sizeof(prev_doc));
+
     str_copy_trim(out_canon, sizeof(out_canon),
                   (opts->output_dir && *opts->output_dir) ? opts->output_dir
                                                           : ".");
@@ -2163,26 +4161,104 @@ WarByoaResult war_byoa_install(const WarByoaOptions *opts,
         return report->code;
     }
 
-    if (paths_equal_ci(report->source_val.game_dir, report->output_dir)) {
+    /* Validate embedded payload if supplied */
+    if (opts->payload_data && opts->payload_size > 0) {
+        if (!war_byoa_payload_validate(opts->payload_data, opts->payload_size,
+                                       NULL, NULL)) {
+            report->code = WAR_BYOA_ERR_PAYLOAD;
+            snprintf(report->message, sizeof(report->message),
+                     "Embedded port payload failed integrity/safety validation.");
+            return report->code;
+        }
+    }
+
+    /* Determine effective install mode */
+    if (opts->mode == WAR_BYOA_MODE_INTEGRATE ||
+        opts->mode == WAR_BYOA_MODE_STANDALONE) {
+        eff_mode = opts->mode;
+    } else {
+        /* AUTO: preserve existing install layout if manifest/exe present;
+         * otherwise integrate cleanly if target is an original Warcraft dir. */
+        char chk_m[WAR_BYOA_MAX_PATH];
+        char chk_p[WAR_BYOA_MAX_PATH];
+        char chk_exe[WAR_BYOA_MAX_PATH];
+        ManifestDoc chk_doc;
+
+        memset(&chk_doc, 0, sizeof(chk_doc));
+        if (join_path(chk_p, sizeof(chk_p), report->output_dir,
+                      WAR_BYOA_PORT_SUBDIR) &&
+            join_path(chk_m, sizeof(chk_m), chk_p, WAR_BYOA_MANIFEST_NAME) &&
+            file_exists_readable(chk_m, NULL)) {
+            eff_mode = WAR_BYOA_MODE_INTEGRATE;
+        } else if (join_path(chk_m, sizeof(chk_m), report->output_dir,
+                             WAR_BYOA_MANIFEST_NAME) &&
+                   file_exists_readable(chk_m, NULL) &&
+                   read_manifest_v2(chk_m, &chk_doc) &&
+                   chk_doc.mode == WAR_BYOA_MODE_STANDALONE) {
+            eff_mode = WAR_BYOA_MODE_STANDALONE;
+        } else if ((join_path(chk_m, sizeof(chk_m), report->output_dir,
+                              "DATA\\" WAR_BYOA_MANIFEST_NAME) &&
+                    file_exists_readable(chk_m, NULL)) ||
+                   (join_path(chk_exe, sizeof(chk_exe), report->output_dir,
+                              "Warcraft Orc & Humans Forever.exe") &&
+                    file_exists_readable(chk_exe, NULL))) {
+            eff_mode = WAR_BYOA_MODE_STANDALONE;
+        } else if (paths_equal_ci(report->output_dir,
+                                  report->source_val.game_dir) ||
+                   war_byoa_probe_path(report->output_dir, &target_probe)) {
+            eff_mode = WAR_BYOA_MODE_INTEGRATE;
+        } else {
+            eff_mode = WAR_BYOA_MODE_STANDALONE;
+        }
+        manifest_doc_free(&chk_doc);
+    }
+    report->effective_mode = eff_mode;
+
+    if (eff_mode == WAR_BYOA_MODE_STANDALONE &&
+        paths_equal_ci(report->source_val.game_dir, report->output_dir)) {
         report->code = WAR_BYOA_ERR_INVALID_ARG;
         snprintf(report->message, sizeof(report->message),
-                 "Source and output directory must not be identical (%s).",
+                 "Standalone mode cannot overwrite the source directory (%s). Choose Integrate mode or a separate folder.",
                  report->output_dir);
         return report->code;
     }
 
-    if (!join_path(out_data_dir, sizeof(out_data_dir), report->output_dir,
+    if (eff_mode == WAR_BYOA_MODE_INTEGRATE) {
+        if (!join_path(report->port_dir, sizeof(report->port_dir),
+                       report->output_dir, WAR_BYOA_PORT_SUBDIR)) {
+            report->code = WAR_BYOA_ERR_INVALID_ARG;
+            snprintf(report->message, sizeof(report->message),
+                     "Target path too long.");
+            return report->code;
+        }
+    } else {
+        snprintf(report->port_dir, sizeof(report->port_dir), "%s",
+                 report->output_dir);
+    }
+
+    if (!join_path(out_data_dir, sizeof(out_data_dir), report->port_dir,
                    "DATA") ||
-        !join_path(out_drivers_dir, sizeof(out_drivers_dir),
-                   report->output_dir, "DRIVERS") ||
+        !join_path(out_drivers_dir, sizeof(out_drivers_dir), report->port_dir,
+                   "DRIVERS") ||
         !join_path(out_data_war, sizeof(out_data_war), out_data_dir,
                    "DATA.WAR") ||
         !join_path(report->manifest_path, sizeof(report->manifest_path),
-                   out_data_dir, ".byoa-manifest.json")) {
+                   report->port_dir, WAR_BYOA_MANIFEST_NAME)) {
         report->code = WAR_BYOA_ERR_INVALID_ARG;
         snprintf(report->message, sizeof(report->message),
                  "Output path too long.");
         return report->code;
+    }
+
+    /* Check previous manifest (if re-importing) */
+    {
+        char prev_mpath[WAR_BYOA_MAX_PATH];
+
+        if (join_path(prev_mpath, sizeof(prev_mpath), report->port_dir,
+                      WAR_BYOA_MANIFEST_NAME) &&
+            file_exists_readable(prev_mpath, NULL)) {
+            has_prev_manifest = read_manifest_v2(prev_mpath, &prev_doc);
+        }
     }
 
     if (file_exists_readable(out_data_war, NULL)) {
@@ -2190,69 +4266,185 @@ WarByoaResult war_byoa_install(const WarByoaOptions *opts,
         if (!opts->force && !opts->dry_run) {
             WarByoaValidation existing;
 
-            if (war_byoa_validate_source(report->output_dir, &existing, 0,
-                                         NULL, NULL) &&
+            if (war_byoa_validate_target(report->output_dir, &existing, 0, NULL,
+                                         NULL) &&
                 (opts->no_patch ||
                  existing.data_war_status == WAR_BYOA_DATA_PATCHED_5BTN)) {
                 report->target_val = existing;
                 report->code = WAR_BYOA_ERR_EXISTS;
                 snprintf(report->message, sizeof(report->message),
-                         "Target already contains valid Warcraft assets at '%s'. Use --force to re-import.",
-                         report->output_dir);
+                         "Target already contains a valid %s installation at '%s'. Use --force to re-import.",
+                         war_byoa_install_mode_name(eff_mode),
+                         report->port_dir);
+                manifest_doc_free(&prev_doc);
                 return report->code;
             }
         }
     }
 
+    if (!check_dir_writable(report->output_dir)) {
+        report->code = WAR_BYOA_ERR_IO;
+        snprintf(report->message, sizeof(report->message),
+                 "No write permission for '%s'. Run as Administrator or choose a writable target folder.",
+                 report->output_dir);
+        manifest_doc_free(&prev_doc);
+        return report->code;
+    }
+
     if (opts->dry_run) {
-        if (!check_dir_writable(report->output_dir)) {
-            report->code = WAR_BYOA_ERR_IO;
-            snprintf(report->message, sizeof(report->message),
-                     "Output directory is not writable: %s",
-                     report->output_dir);
-            return report->code;
-        }
         report->data_war_already_patched =
             (report->source_val.data_war_status == WAR_BYOA_DATA_PATCHED_5BTN);
         report->data_war_patched =
             (!opts->no_patch && !report->data_war_already_patched);
         report->code = WAR_BYOA_OK;
         snprintf(report->message, sizeof(report->message),
-                 "Dry run succeeded: %d DATA/*.WAR + %d DRIVERS/* validated (%s) -> ready for %s",
+                 "Dry run succeeded [%s]: %d DATA/*.WAR + %d DRIVERS/* validated (%s) -> target '%s'%s",
+                 war_byoa_install_mode_name(eff_mode),
                  report->source_val.war_files_valid,
                  report->source_val.driver_files_valid,
                  war_byoa_source_kind_name(report->source_val.kind),
-                 report->output_dir);
+                 report->port_dir,
+                 report->target_existed ? " (existing install, --force to update)"
+                                        : "");
+        manifest_doc_free(&prev_doc);
         return WAR_BYOA_OK;
     }
 
-    if (!ensure_dir_recursive(out_data_dir) ||
-        !ensure_dir_recursive(out_drivers_dir)) {
-        report->code = WAR_BYOA_ERR_IO;
-        snprintf(report->message, sizeof(report->message),
-                 "Failed to create DATA/ and DRIVERS/ under '%s'.",
-                 report->output_dir);
-        return report->code;
+    /* Populate manifest metadata */
+    doc.version = 2;
+    doc.mode = eff_mode;
+    snprintf(doc.installer_version, sizeof(doc.installer_version), "%s",
+             WAR_BYOA_VERSION);
+    now = time(NULL);
+    tm_utc = gmtime(&now);
+    if (tm_utc) {
+        snprintf(doc.installed_at_utc, sizeof(doc.installed_at_utc),
+                 "%04u-%02u-%02uT%02u:%02u:%02uZ",
+                 (unsigned)(tm_utc->tm_year + 1900) % 10000u,
+                 (unsigned)(tm_utc->tm_mon + 1) % 100u,
+                 (unsigned)tm_utc->tm_mday % 100u,
+                 (unsigned)tm_utc->tm_hour % 100u,
+                 (unsigned)tm_utc->tm_min % 100u,
+                 (unsigned)tm_utc->tm_sec % 100u);
+    } else {
+        snprintf(doc.installed_at_utc, sizeof(doc.installed_at_utc),
+                 "unknown");
+    }
+    snprintf(doc.source_edition, sizeof(doc.source_edition), "%s",
+             war_byoa_source_kind_name(report->source_val.kind));
+    {
+        WarByoaDetectedSource sdet;
+
+        if (war_byoa_probe_path(opts->source_path, &sdet)) {
+            snprintf(doc.source_root, sizeof(doc.source_root), "%s",
+                     sdet.root_path);
+        } else {
+            snprintf(doc.source_root, sizeof(doc.source_root), "%s",
+                     report->source_val.game_dir);
+        }
+    }
+    snprintf(doc.source_game_dir, sizeof(doc.source_game_dir), "%s",
+             report->source_val.game_dir);
+    snprintf(doc.target_root, sizeof(doc.target_root), "%s", report->output_dir);
+    snprintf(doc.port_dir, sizeof(doc.port_dir), "%s", report->port_dir);
+    snprintf(doc.source_data_war_sha256, sizeof(doc.source_data_war_sha256),
+             "%s", report->source_val.data_war_sha256);
+    doc.war_exe_v122h = report->source_val.war_exe_v122h;
+
+    if (has_prev_manifest && prev_doc.backup_count > 0) {
+        int b;
+
+        for (b = 0; b < prev_doc.backup_count; b++) {
+            manifest_add_backup(&doc, prev_doc.backups[b].orig_path,
+                                prev_doc.backups[b].orig_scope,
+                                prev_doc.backups[b].backup_rel,
+                                prev_doc.backups[b].sha256);
+            record_rel_subdirs(&doc, prev_doc.backups[b].backup_rel,
+                               MANIFEST_SCOPE_PORT);
+        }
+        manifest_add_dir(&doc, WAR_BYOA_BACKUP_DIR, MANIFEST_SCOPE_PORT);
     }
 
-    /* Copy & optionally patch DATA.WAR first */
+    if (eff_mode == WAR_BYOA_MODE_INTEGRATE) {
+        int port_dir_preexisted = dir_exists(report->port_dir);
+
+        if (!ensure_dir_recursive(out_data_dir)) {
+            report->code = WAR_BYOA_ERR_IO;
+            snprintf(report->message, sizeof(report->message),
+                     "Failed to create '%s'.", out_data_dir);
+            goto fail;
+        }
+        if (!port_dir_preexisted ||
+            (has_prev_manifest && prev_doc.mode == WAR_BYOA_MODE_INTEGRATE)) {
+            manifest_add_dir(&doc, WAR_BYOA_PORT_SUBDIR, MANIFEST_SCOPE_ROOT);
+        }
+        manifest_add_dir(&doc, "DATA", MANIFEST_SCOPE_PORT);
+    } else {
+        if (!ensure_dir_recursive(out_data_dir) ||
+            !ensure_dir_recursive(out_drivers_dir)) {
+            report->code = WAR_BYOA_ERR_IO;
+            snprintf(report->message, sizeof(report->message),
+                     "Failed to create DATA/ and DRIVERS/ under '%s'.",
+                     report->port_dir);
+            goto fail;
+        }
+        manifest_add_dir(&doc, "DATA", MANIFEST_SCOPE_PORT);
+        manifest_add_dir(&doc, "DRIVERS", MANIFEST_SCOPE_PORT);
+    }
+
+    /* Extract embedded port payload (or copy port runtime if supplied) */
+    if (opts->payload_data && opts->payload_size > 0) {
+        if (!extract_payload_to_port_dir(
+                opts->payload_data, opts->payload_size, report->port_dir,
+                report->output_dir, &doc, has_prev_manifest ? &prev_doc : NULL,
+                report, opts)) {
+            report->code = WAR_BYOA_ERR_PAYLOAD;
+            snprintf(report->message, sizeof(report->message),
+                     "Failed to extract embedded port files to '%s'.",
+                     report->port_dir);
+            goto fail;
+        }
+    } else if (opts->port_source_dir && *opts->port_source_dir) {
+        if (!copy_port_runtime_from_dir(
+                opts->port_source_dir, report->port_dir, report->output_dir,
+                &doc, has_prev_manifest ? &prev_doc : NULL, report, opts)) {
+            report->code = WAR_BYOA_ERR_IO;
+            snprintf(report->message, sizeof(report->message),
+                     "Failed to copy port runtime files to '%s'.",
+                     report->port_dir);
+            goto fail;
+        }
+    }
+
+    /* Copy & optionally patch DATA.WAR */
     {
         size_t raw_size = 0;
         unsigned char *raw;
+        char sha[65];
 
         if (!join_path(src_file, sizeof(src_file), report->source_val.game_dir,
                        "DATA\\DATA.WAR")) {
             report->code = WAR_BYOA_ERR_INVALID_ARG;
             snprintf(report->message, sizeof(report->message),
                      "Source path too long.");
-            return report->code;
+            goto fail;
         }
         raw = war_read_file(src_file, &raw_size);
         if (!raw) {
             report->code = WAR_BYOA_ERR_IO;
             snprintf(report->message, sizeof(report->message),
                      "Failed to read source DATA\\DATA.WAR.");
-            return report->code;
+            goto fail;
+        }
+        if (!backup_existing_if_untracked(
+                &doc, has_prev_manifest ? &prev_doc : NULL, report->port_dir,
+                report->output_dir, "DATA\\DATA.WAR", MANIFEST_SCOPE_PORT,
+                &report->backups_created)) {
+            free(raw);
+            report->code = WAR_BYOA_ERR_IO;
+            snprintf(report->message, sizeof(report->message),
+                     "Failed to back up existing DATA\\DATA.WAR.");
+            goto fail;
         }
         if (opts->no_patch) {
             if (!write_bytes_atomic(out_data_war, raw, raw_size)) {
@@ -2260,7 +4452,7 @@ WarByoaResult war_byoa_install(const WarByoaOptions *opts,
                 report->code = WAR_BYOA_ERR_IO;
                 snprintf(report->message, sizeof(report->message),
                          "Failed to write DATA\\DATA.WAR to target.");
-                return report->code;
+                goto fail;
             }
         } else {
             unsigned char *patched = NULL;
@@ -2273,7 +4465,7 @@ WarByoaResult war_byoa_install(const WarByoaOptions *opts,
                 report->code = WAR_BYOA_ERR_PATCH;
                 snprintf(report->message, sizeof(report->message),
                          "Failed to patch DATA\\DATA.WAR main menu (0x105).");
-                return report->code;
+                goto fail;
             }
             if (!write_bytes_atomic(out_data_war, patched, patched_size)) {
                 free(patched);
@@ -2281,7 +4473,7 @@ WarByoaResult war_byoa_install(const WarByoaOptions *opts,
                 report->code = WAR_BYOA_ERR_IO;
                 snprintf(report->message, sizeof(report->message),
                          "Failed to write patched DATA\\DATA.WAR to target.");
-                return report->code;
+                goto fail;
             }
             report->data_war_already_patched = already;
             report->data_war_patched = !already;
@@ -2289,6 +4481,9 @@ WarByoaResult war_byoa_install(const WarByoaOptions *opts,
         }
         free(raw);
         report->files_copied++;
+        war_byoa_sha256_file(out_data_war, sha, NULL);
+        manifest_add_file(&doc, "DATA\\DATA.WAR", MANIFEST_SCOPE_PORT,
+                          "patched_data_war", sha);
         if (opts->verbose) {
             emit_log(opts->log_cb, opts->log_user, 0,
                      "  [IMPORT] DATA\\DATA.WAR (%s)",
@@ -2300,74 +4495,621 @@ WarByoaResult war_byoa_install(const WarByoaOptions *opts,
         }
     }
 
-    /* Copy remaining 39 FLIC .WAR files */
-    for (i = 1; i < WAR_BYOA_WAR_FILE_COUNT; i++) {
-        char rel[128];
-        size_t copied = 0;
+    if (eff_mode == WAR_BYOA_MODE_INTEGRATE) {
+        /* Write byoa-assets.cfg pointing to untouched original asset dir */
+        char asset_rel[WAR_BYOA_MAX_PATH];
+        char cfg_path[WAR_BYOA_MAX_PATH];
+        char cfg_buf[WAR_BYOA_MAX_PATH + 128];
+        char sha[65];
 
-        snprintf(rel, sizeof(rel), "DATA\\%s", k_war_files[i]);
-        if (!join_path(src_file, sizeof(src_file), report->source_val.game_dir,
-                       rel) ||
-            !join_path(dst_file, sizeof(dst_file), report->output_dir, rel) ||
-            !copy_file_atomic(src_file, dst_file, &copied)) {
+        compute_relative_path(report->port_dir, report->source_val.game_dir,
+                              asset_rel, sizeof(asset_rel));
+        snprintf(doc.asset_dir, sizeof(doc.asset_dir), "%s", asset_rel);
+
+        if (!join_path(cfg_path, sizeof(cfg_path), report->port_dir,
+                       WAR_BYOA_ASSETS_CFG_NAME)) {
+            report->code = WAR_BYOA_ERR_INVALID_ARG;
+            goto fail;
+        }
+        if (!backup_existing_if_untracked(
+                &doc, has_prev_manifest ? &prev_doc : NULL, report->port_dir,
+                report->output_dir, WAR_BYOA_ASSETS_CFG_NAME,
+                MANIFEST_SCOPE_PORT, &report->backups_created)) {
+            report->code = WAR_BYOA_ERR_IO;
+            goto fail;
+        }
+        snprintf(cfg_buf, sizeof(cfg_buf),
+                 "# Auto-generated by Warcraft Orc & Humans Forever BYOA Installer\n"
+                 "asset_dir=%s\n",
+                 asset_rel);
+        if (!write_bytes_atomic(cfg_path, (const unsigned char *)cfg_buf,
+                                strlen(cfg_buf))) {
             report->code = WAR_BYOA_ERR_IO;
             snprintf(report->message, sizeof(report->message),
-                     "Failed to copy %s", rel);
-            return report->code;
+                     "Failed to write %s.", WAR_BYOA_ASSETS_CFG_NAME);
+            goto fail;
         }
-        report->files_copied++;
-        if (opts->verbose) {
-            emit_log(opts->log_cb, opts->log_user, 0,
-                     "  [IMPORT] %s (%u bytes)", rel, (unsigned)copied);
+        war_byoa_sha256_file(cfg_path, sha, NULL);
+        manifest_add_file(&doc, WAR_BYOA_ASSETS_CFG_NAME, MANIFEST_SCOPE_PORT,
+                          "config", sha);
+
+        if (!opts->no_launcher) {
+            char bat_path[WAR_BYOA_MAX_PATH];
+            char ubat_path[WAR_BYOA_MAX_PATH];
+            static const char bat_body[] =
+                "@echo off\r\n"
+                "cd /d \"%~dp0" WAR_BYOA_PORT_SUBDIR "\"\r\n"
+                "start \"\" \"Warcraft Orc & Humans Forever.exe\"\r\n";
+            static const char ubat_body[] =
+                "@echo off\r\n"
+                "start \"\" \"%~dp0" WAR_BYOA_PORT_SUBDIR "\\" WAR_BYOA_UNINSTALLER_NAME "\"\r\n";
+
+            if (join_path(bat_path, sizeof(bat_path), report->output_dir,
+                          WAR_BYOA_LAUNCHER_NAME)) {
+                if (!backup_existing_if_untracked(
+                        &doc, has_prev_manifest ? &prev_doc : NULL,
+                        report->port_dir, report->output_dir,
+                        WAR_BYOA_LAUNCHER_NAME, MANIFEST_SCOPE_ROOT,
+                        &report->backups_created) ||
+                    !write_bytes_atomic(bat_path,
+                                        (const unsigned char *)bat_body,
+                                        sizeof(bat_body) - 1u)) {
+                    report->code = WAR_BYOA_ERR_IO;
+                    snprintf(report->message, sizeof(report->message),
+                             "Failed to write launcher '%s'.", bat_path);
+                    goto fail;
+                }
+                war_byoa_sha256_file(bat_path, sha, NULL);
+                manifest_add_file(&doc, WAR_BYOA_LAUNCHER_NAME,
+                                  MANIFEST_SCOPE_ROOT, "launcher", sha);
+                snprintf(report->launcher_path, sizeof(report->launcher_path),
+                         "%s", bat_path);
+            }
+
+            if (join_path(ubat_path, sizeof(ubat_path), report->output_dir,
+                          WAR_BYOA_UNINSTALL_LAUNCHER_NAME)) {
+                if (!backup_existing_if_untracked(
+                        &doc, has_prev_manifest ? &prev_doc : NULL,
+                        report->port_dir, report->output_dir,
+                        WAR_BYOA_UNINSTALL_LAUNCHER_NAME, MANIFEST_SCOPE_ROOT,
+                        &report->backups_created) ||
+                    !write_bytes_atomic(ubat_path,
+                                        (const unsigned char *)ubat_body,
+                                        sizeof(ubat_body) - 1u)) {
+                    report->code = WAR_BYOA_ERR_IO;
+                    snprintf(report->message, sizeof(report->message),
+                             "Failed to write uninstaller launcher '%s'.",
+                             ubat_path);
+                    goto fail;
+                }
+                war_byoa_sha256_file(ubat_path, sha, NULL);
+                manifest_add_file(&doc, WAR_BYOA_UNINSTALL_LAUNCHER_NAME,
+                                  MANIFEST_SCOPE_ROOT, "uninstaller_launcher",
+                                  sha);
+            }
+        }
+    } else {
+        /* Standalone mode: copy 39 FLIC .WAR files + 19 DRIVERS\* */
+        snprintf(doc.asset_dir, sizeof(doc.asset_dir), ".");
+
+        for (i = 1; i < WAR_BYOA_WAR_FILE_COUNT; i++) {
+            char rel[128];
+            char sha[65];
+            size_t copied = 0;
+
+            snprintf(rel, sizeof(rel), "DATA\\%s", k_war_files[i]);
+            if (!join_path(src_file, sizeof(src_file),
+                           report->source_val.game_dir, rel) ||
+                !join_path(dst_file, sizeof(dst_file), report->port_dir, rel) ||
+                !copy_file_atomic(src_file, dst_file, &copied)) {
+                report->code = WAR_BYOA_ERR_IO;
+                snprintf(report->message, sizeof(report->message),
+                         "Failed to copy %s", rel);
+                goto fail;
+            }
+            war_byoa_sha256_file(dst_file, sha, NULL);
+            manifest_add_file(&doc, rel, MANIFEST_SCOPE_PORT, "imported_asset",
+                              sha);
+            report->files_copied++;
+            if (opts->verbose) {
+                emit_log(opts->log_cb, opts->log_user, 0,
+                         "  [IMPORT] %s (%u bytes)", rel, (unsigned)copied);
+            }
+        }
+
+        for (i = 0; i < WAR_BYOA_DRIVER_FILE_COUNT; i++) {
+            char rel[128];
+            char sha[65];
+            size_t copied = 0;
+
+            snprintf(rel, sizeof(rel), "DRIVERS\\%s", k_driver_files[i]);
+            if (!join_path(src_file, sizeof(src_file),
+                           report->source_val.game_dir, rel) ||
+                !join_path(dst_file, sizeof(dst_file), report->port_dir, rel) ||
+                !copy_file_atomic(src_file, dst_file, &copied)) {
+                report->code = WAR_BYOA_ERR_IO;
+                snprintf(report->message, sizeof(report->message),
+                         "Failed to copy %s", rel);
+                goto fail;
+            }
+            war_byoa_sha256_file(dst_file, sha, NULL);
+            manifest_add_file(&doc, rel, MANIFEST_SCOPE_PORT, "imported_asset",
+                              sha);
+            report->files_copied++;
+            if (opts->verbose) {
+                emit_log(opts->log_cb, opts->log_user, 0,
+                         "  [IMPORT] %s (%u bytes)", rel, (unsigned)copied);
+            }
         }
     }
 
-    /* Copy 19 DRIVERS\* files */
-    for (i = 0; i < WAR_BYOA_DRIVER_FILE_COUNT; i++) {
-        char rel[128];
-        size_t copied = 0;
-
-        snprintf(rel, sizeof(rel), "DRIVERS\\%s", k_driver_files[i]);
-        if (!join_path(src_file, sizeof(src_file), report->source_val.game_dir,
-                       rel) ||
-            !join_path(dst_file, sizeof(dst_file), report->output_dir, rel) ||
-            !copy_file_atomic(src_file, dst_file, &copied)) {
-            report->code = WAR_BYOA_ERR_IO;
-            snprintf(report->message, sizeof(report->message),
-                     "Failed to copy %s", rel);
-            return report->code;
-        }
-        report->files_copied++;
-        if (opts->verbose) {
-            emit_log(opts->log_cb, opts->log_user, 0,
-                     "  [IMPORT] %s (%u bytes)", rel, (unsigned)copied);
-        }
-    }
-
-    if (!war_byoa_validate_source(report->output_dir, &report->target_val, 0,
+    if (!war_byoa_validate_target(report->output_dir, &report->target_val, 0,
                                   NULL, NULL)) {
         report->code = WAR_BYOA_ERR_VALIDATION;
         snprintf(report->message, sizeof(report->message),
                  "Post-install verification failed: %s",
                  report->target_val.first_issue);
-        return report->code;
+        goto fail;
     }
     if (!opts->no_patch &&
         report->target_val.data_war_status != WAR_BYOA_DATA_PATCHED_5BTN) {
         report->code = WAR_BYOA_ERR_PATCH;
         snprintf(report->message, sizeof(report->message),
                  "Post-install verification: DATA.WAR does not expose 5-button menu.");
+        goto fail;
+    }
+
+    doc.war_files = report->target_val.war_files_valid;
+    doc.driver_files = report->target_val.driver_files_valid;
+    snprintf(doc.installed_data_war_sha256,
+             sizeof(doc.installed_data_war_sha256), "%s",
+             report->target_val.data_war_sha256);
+    doc.multiplayer_patched =
+        (report->target_val.data_war_status == WAR_BYOA_DATA_PATCHED_5BTN &&
+         !opts->no_patch);
+
+    manifest_add_file(&doc, WAR_BYOA_MANIFEST_NAME, MANIFEST_SCOPE_PORT,
+                      "manifest", "");
+
+    if (!write_manifest_v2(report->manifest_path, &doc)) {
+        report->code = WAR_BYOA_ERR_IO;
+        snprintf(report->message, sizeof(report->message),
+                 "Failed to write install manifest '%s'.",
+                 report->manifest_path);
+        goto fail;
+    }
+    {
+        char uninst_probe[WAR_BYOA_MAX_PATH];
+
+        if (join_path(uninst_probe, sizeof(uninst_probe), report->port_dir,
+                      WAR_BYOA_UNINSTALLER_NAME) &&
+            file_exists_readable(uninst_probe, NULL)) {
+            register_windows_uninstall_entry(report->port_dir);
+        }
+    }
+
+    report->code = WAR_BYOA_OK;
+    if (eff_mode == WAR_BYOA_MODE_INTEGRATE) {
+        snprintf(report->message, sizeof(report->message),
+                 "Integrated cleanly into '%s' (%s): %d port files + patched DATA.WAR (%s -> original files untouched).",
+                 report->port_dir,
+                 war_byoa_source_kind_name(report->source_val.kind),
+                 report->payload_files_extracted,
+                 report->data_war_patched ? "5-button patch applied"
+                                          : "already patched");
+    } else {
+        snprintf(report->message, sizeof(report->message),
+                 "Imported %d assets (%d DATA + %d DRIVERS) + %d port files from %s to '%s'.",
+                 report->files_copied, report->target_val.war_files_valid,
+                 report->target_val.driver_files_valid,
+                 report->payload_files_extracted,
+                 war_byoa_source_kind_name(report->source_val.kind),
+                 report->port_dir);
+    }
+
+    manifest_doc_free(&doc);
+    manifest_doc_free(&prev_doc);
+    return WAR_BYOA_OK;
+
+fail:
+    manifest_doc_free(&doc);
+    manifest_doc_free(&prev_doc);
+    return report->code;
+}
+
+/* --- Uninstaller & Original State Restoration --- */
+
+static int is_protected_original_rel(const char *rel, ManifestScope scope,
+                                     WarByoaInstallMode mode)
+{
+    if (!rel || !*rel) {
+        return 1;
+    }
+    if (scope == MANIFEST_SCOPE_ROOT && mode == WAR_BYOA_MODE_INTEGRATE) {
+        if (str_starts_with_ci(rel, "DATA\\") ||
+            str_starts_with_ci(rel, "DRIVERS\\") ||
+            str_starts_with_ci(rel, "DOSBOX\\") ||
+            str_starts_with_ci(rel, "Data\\") ||
+            str_starts_with_ci(rel, "dos\\") ||
+            str_starts_with_ci(rel, "Warcraft.app\\") ||
+            str_starts_with_ci(rel, "cloud_saves\\") ||
+            paths_equal_ci(rel, "WAR.EXE") ||
+            paths_equal_ci(rel, "CONFIG.WAR") ||
+            paths_equal_ci(rel, "PATH.WAR") ||
+            paths_equal_ci(rel, "PREFS.WAR") ||
+            paths_equal_ci(rel, "DOS4GW.EXE") ||
+            paths_equal_ci(rel, "SETUP.EXE") ||
+            paths_equal_ci(rel, "WAR_EDIT.EXE") ||
+            paths_equal_ci(rel, "WAR_EDIT.TXT") ||
+            paths_equal_ci(rel, "README.TXT") ||
+            paths_equal_ci(rel, "EULA.txt") ||
+            paths_equal_ci(rel, "Warcraft.bat") ||
+            paths_equal_ci(rel, "WAR1.BIN") ||
+            paths_equal_ci(rel, "WAR1.CUE") ||
+            str_starts_with_ci(rel, "gog") ||
+            str_starts_with_ci(rel, "unins000")) {
+            return 1;
+        }
+    }
+    if (paths_equal_ci(rel, "WAR.EXE") ||
+        paths_equal_ci(rel, "DOS4GW.EXE") ||
+        paths_equal_ci(rel, "Warcraft.bat")) {
+        return 1;
+    }
+    return 0;
+}
+
+static int remove_empty_dir(const char *path)
+{
+    if (!dir_exists(path)) {
+        return 0;
+    }
+#ifdef _WIN32
+    return RemoveDirectoryA(path) != 0;
+#else
+    return rmdir(path) == 0;
+#endif
+}
+
+static int remove_saves_dir_recursive(const char *saves_dir, int dry_run,
+                                      int *files_removed, int *dirs_removed)
+{
+#ifdef _WIN32
+    char pattern[WAR_BYOA_MAX_PATH];
+    WIN32_FIND_DATAA fd;
+    HANDLE h;
+
+    if (!dir_exists(saves_dir)) {
+        return 1;
+    }
+    if (!join_path(pattern, sizeof(pattern), saves_dir, "*")) {
+        return 0;
+    }
+    h = FindFirstFileA(pattern, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            char sub[WAR_BYOA_MAX_PATH];
+
+            if (strcmp(fd.cFileName, ".") == 0 ||
+                strcmp(fd.cFileName, "..") == 0) {
+                continue;
+            }
+            if (!join_path(sub, sizeof(sub), saves_dir, fd.cFileName)) {
+                FindClose(h);
+                return 0;
+            }
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+                remove_saves_dir_recursive(sub, dry_run, files_removed,
+                                           dirs_removed);
+            } else {
+                if (!dry_run && remove(sub) == 0 && files_removed) {
+                    (*files_removed)++;
+                }
+            }
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    if (!dry_run && remove_empty_dir(saves_dir) && dirs_removed) {
+        (*dirs_removed)++;
+    }
+#else
+    (void)saves_dir;
+    (void)dry_run;
+    (void)files_removed;
+    (void)dirs_removed;
+#endif
+    return 1;
+}
+
+static int check_is_self_exe(const char *full_path, char *out_self, size_t cap)
+{
+#ifdef _WIN32
+    char self[WAR_BYOA_MAX_PATH];
+    char canon_full[WAR_BYOA_MAX_PATH];
+    DWORD n = GetModuleFileNameA(NULL, self, sizeof(self));
+
+    if (n > 0 && n < sizeof(self)) {
+        canonicalize_path(full_path, canon_full, sizeof(canon_full));
+        if (paths_equal_ci(self, canon_full)) {
+            if (out_self && cap > 0) {
+                snprintf(out_self, cap, "%s", self);
+            }
+            return 1;
+        }
+    }
+#else
+    (void)full_path;
+    (void)out_self;
+    (void)cap;
+#endif
+    return 0;
+}
+
+WarByoaResult war_byoa_uninstall(const WarByoaUninstallOptions *opts,
+                                 WarByoaUninstallReport *report)
+{
+    char mpath[WAR_BYOA_MAX_PATH];
+    char port_dir_found[WAR_BYOA_MAX_PATH];
+    ManifestDoc doc;
+    char saves_path[WAR_BYOA_MAX_PATH];
+    int i;
+
+    if (!opts || !report || !opts->target_dir || !*opts->target_dir) {
+        if (report) {
+            memset(report, 0, sizeof(*report));
+            report->code = WAR_BYOA_ERR_INVALID_ARG;
+            snprintf(report->message, sizeof(report->message),
+                     "Missing target directory.");
+        }
+        return WAR_BYOA_ERR_INVALID_ARG;
+    }
+
+    memset(report, 0, sizeof(*report));
+    memset(&doc, 0, sizeof(doc));
+
+    if (!war_byoa_find_manifest(opts->target_dir, mpath, sizeof(mpath),
+                                port_dir_found, sizeof(port_dir_found))) {
+        report->code = WAR_BYOA_ERR_NOT_FOUND;
+        snprintf(report->message, sizeof(report->message),
+                 "No BYOA install manifest (%s) found under '%s'. Refusing to delete untracked files.",
+                 WAR_BYOA_MANIFEST_NAME, opts->target_dir);
+        return report->code;
+    }
+    snprintf(report->manifest_path, sizeof(report->manifest_path), "%s",
+             mpath);
+
+    if (!read_manifest_v2(mpath, &doc) || doc.version < 2) {
+        /* Refuse blind deletion if manifest isn't a valid v2 manifest */
+        manifest_doc_free(&doc);
+        report->code = WAR_BYOA_ERR_MANIFEST;
+        snprintf(report->message, sizeof(report->message),
+                 "Manifest '%s' is missing v2 file list; cannot safely uninstall.",
+                 mpath);
         return report->code;
     }
 
-    write_manifest(report, opts);
+    if (!doc.port_dir[0]) {
+        snprintf(doc.port_dir, sizeof(doc.port_dir), "%s", port_dir_found);
+    }
+    if (!doc.target_root[0]) {
+        if (doc.mode == WAR_BYOA_MODE_INTEGRATE) {
+            parent_dir(doc.port_dir, doc.target_root, sizeof(doc.target_root));
+        } else {
+            snprintf(doc.target_root, sizeof(doc.target_root), "%s",
+                     doc.port_dir);
+        }
+    }
+
+    report->effective_mode = doc.mode;
+    canonicalize_path(doc.target_root, report->target_root,
+                      sizeof(report->target_root));
+    canonicalize_path(doc.port_dir, report->port_dir, sizeof(report->port_dir));
+
+    /* Validate every path in manifest before touching disk */
+    for (i = 0; i < doc.file_count; i++) {
+        if (!is_safe_rel_path(doc.files[i].path) ||
+            is_protected_original_rel(doc.files[i].path, doc.files[i].scope,
+                                      doc.mode)) {
+            report->code = WAR_BYOA_ERR_MANIFEST;
+            snprintf(report->message, sizeof(report->message),
+                     "Refused unsafe or protected manifest entry: %s",
+                     doc.files[i].path);
+            manifest_doc_free(&doc);
+            return report->code;
+        }
+    }
+
+    if (opts->dry_run) {
+        int would_remove = 0;
+
+        for (i = 0; i < doc.file_count; i++) {
+            const char *base = (doc.files[i].scope == MANIFEST_SCOPE_ROOT)
+                                   ? report->target_root
+                                   : report->port_dir;
+            char full[WAR_BYOA_MAX_PATH];
+
+            if (join_path(full, sizeof(full), base, doc.files[i].path) &&
+                file_exists_readable(full, NULL)) {
+                would_remove++;
+            }
+        }
+        report->files_removed = would_remove;
+        report->backups_restored = doc.backup_count;
+        if (join_path(saves_path, sizeof(saves_path), report->port_dir,
+                      "saves") &&
+            dir_exists(saves_path) && !opts->purge_saves) {
+            report->saves_preserved = 1;
+        }
+        report->code = WAR_BYOA_OK;
+        snprintf(report->message, sizeof(report->message),
+                 "Dry run uninstall [%s]: would remove %d port files, restore %d backups from '%s' (original assets untouched).",
+                 war_byoa_install_mode_name(doc.mode), would_remove,
+                 doc.backup_count, report->port_dir);
+        manifest_doc_free(&doc);
+        return WAR_BYOA_OK;
+    }
+
+    /* 1. Delete manifest-tracked files (except running self-exe & manifest) */
+    for (i = 0; i < doc.file_count; i++) {
+        const char *base = (doc.files[i].scope == MANIFEST_SCOPE_ROOT)
+                               ? report->target_root
+                               : report->port_dir;
+        char full[WAR_BYOA_MAX_PATH];
+        char self_exe[WAR_BYOA_MAX_PATH];
+
+        if (!join_path(full, sizeof(full), base, doc.files[i].path)) {
+            continue;
+        }
+        if (paths_equal_ci(full, report->manifest_path)) {
+            continue;
+        }
+        if (check_is_self_exe(full, self_exe, sizeof(self_exe))) {
+            report->self_delete_needed = 1;
+            snprintf(report->self_exe_path, sizeof(report->self_exe_path),
+                     "%s", self_exe);
+            snprintf(report->self_dir_path, sizeof(report->self_dir_path),
+                     "%s", report->port_dir);
+            continue;
+        }
+        if (file_exists_readable(full, NULL)) {
+            if (remove(full) == 0) {
+                report->files_removed++;
+                if (opts->verbose) {
+                    emit_log(opts->log_cb, opts->log_user, 0,
+                             "  [REMOVE] %s", full);
+                }
+            }
+        }
+    }
+
+    /* 2. Restore any backed-up pre-existing files */
+    for (i = 0; i < doc.backup_count; i++) {
+        const ManifestBackupRec *b = &doc.backups[i];
+        const char *dst_base = (b->orig_scope == MANIFEST_SCOPE_ROOT)
+                                   ? report->target_root
+                                   : report->port_dir;
+        char bak_full[WAR_BYOA_MAX_PATH];
+        char dst_full[WAR_BYOA_MAX_PATH];
+        char dst_parent[WAR_BYOA_MAX_PATH];
+
+        if (!is_safe_rel_path(b->orig_path) ||
+            !is_safe_rel_path(b->backup_rel)) {
+            continue;
+        }
+        if (!join_path(bak_full, sizeof(bak_full), report->port_dir,
+                       b->backup_rel) ||
+            !join_path(dst_full, sizeof(dst_full), dst_base, b->orig_path)) {
+            continue;
+        }
+        if (file_exists_readable(bak_full, NULL)) {
+            parent_dir(dst_full, dst_parent, sizeof(dst_parent));
+            ensure_dir_recursive(dst_parent);
+            if (copy_file_atomic(bak_full, dst_full, NULL)) {
+                remove(bak_full);
+                report->backups_restored++;
+                if (opts->verbose) {
+                    emit_log(opts->log_cb, opts->log_user, 0,
+                             "  [RESTORE] %s", dst_full);
+                }
+            }
+        }
+    }
+
+    /* 3. Optionally purge saves\ or preserve them */
+    if (join_path(saves_path, sizeof(saves_path), report->port_dir, "saves") &&
+        dir_exists(saves_path)) {
+        if (opts->purge_saves) {
+            remove_saves_dir_recursive(saves_path, 0, &report->files_removed,
+                                       &report->dirs_removed);
+        } else {
+            report->saves_preserved = 1;
+        }
+    }
+
+    /* 4. Remove the manifest file itself */
+    if (file_exists_readable(report->manifest_path, NULL) &&
+        remove(report->manifest_path) == 0) {
+        report->files_removed++;
+    }
+
+    /* 5. Remove empty created directories deepest-first */
+    for (i = doc.dir_count - 1; i >= 0; i--) {
+        const char *base = (doc.dirs[i].scope == MANIFEST_SCOPE_ROOT)
+                               ? report->target_root
+                               : report->port_dir;
+        char full[WAR_BYOA_MAX_PATH];
+
+        if (!is_safe_rel_path(doc.dirs[i].path)) {
+            continue;
+        }
+        if (join_path(full, sizeof(full), base, doc.dirs[i].path) &&
+            remove_empty_dir(full)) {
+            report->dirs_removed++;
+            if (opts->verbose) {
+                emit_log(opts->log_cb, opts->log_user, 0, "  [RMDIR] %s",
+                         full);
+            }
+        }
+    }
+    if (doc.mode == WAR_BYOA_MODE_INTEGRATE && !report->self_delete_needed) {
+        if (remove_empty_dir(report->port_dir)) {
+            report->dirs_removed++;
+        }
+    }
+    unregister_windows_uninstall_entry();
+
     report->code = WAR_BYOA_OK;
     snprintf(report->message, sizeof(report->message),
-             "Imported %d files (%d DATA + %d DRIVERS) from %s to '%s'.",
-             report->files_copied,
-             report->target_val.war_files_valid,
-             report->target_val.driver_files_valid,
-             war_byoa_source_kind_name(report->source_val.kind),
-             report->output_dir);
+             "Uninstalled cleanly (%d files removed, %d backups restored, %d empty dirs removed%s). Original Warcraft files remain untouched.",
+             report->files_removed, report->backups_restored,
+             report->dirs_removed,
+             report->saves_preserved ? ", user saves preserved" : "");
+    manifest_doc_free(&doc);
     return WAR_BYOA_OK;
+}
+
+int war_byoa_schedule_self_delete(const char *exe_path, const char *dir_path)
+{
+#ifdef _WIN32
+    char cmd_line[WAR_BYOA_MAX_PATH * 3];
+    char work_dir[WAR_BYOA_MAX_PATH];
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    DWORD tlen;
+
+    if (!exe_path || !*exe_path) {
+        return 0;
+    }
+    memset(&si, 0, sizeof(si));
+    memset(&pi, 0, sizeof(pi));
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+
+    tlen = GetTempPathA((DWORD)sizeof(work_dir), work_dir);
+    if (tlen == 0 || tlen >= sizeof(work_dir)) {
+        snprintf(work_dir, sizeof(work_dir), "C:\\");
+    }
+
+    if (dir_path && *dir_path) {
+        snprintf(cmd_line, sizeof(cmd_line),
+                 "cmd.exe /c ping -n 2 127.0.0.1 >nul & del /f /q \"%s\" & rmdir \"%s\" 2>nul",
+                 exe_path, dir_path);
+    } else {
+        snprintf(cmd_line, sizeof(cmd_line),
+                 "cmd.exe /c ping -n 2 127.0.0.1 >nul & del /f /q \"%s\"",
+                 exe_path);
+    }
+    if (!CreateProcessA(NULL, cmd_line, NULL, NULL, FALSE, CREATE_NO_WINDOW,
+                        NULL, work_dir, &si, &pi)) {
+        return 0;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 1;
+#else
+    (void)exe_path;
+    (void)dir_path;
+    return 0;
+#endif
 }
