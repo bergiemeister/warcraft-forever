@@ -61,7 +61,7 @@ Set `OPENCODE_TOOLCHAIN` (or `MINGW_GCC` and `SDL2_DIR`), then run:
 .\build.ps1            # builds build\war-native.exe, build\uninstall.exe, build\Warcraft-BYOA-Installer.exe
 .\build.ps1 -Gui       # builds window-only build\Warcraft Orc & Humans Forever.exe, build\uninstall.exe, build\Warcraft-BYOA-Installer.exe, and self-contained build\Warcraft-Orc-and-Humans-Forever-Setup-v0.7.1.exe
 .\build-tests.ps1      # runs core unit/integration tests against your DATA\ folder
-.\build-beta.ps1       # builds parallel public BYOA package + standalone Beta (both include Setup.exe, no ZIP files)
+.\build-beta.ps1       # builds Beta\Beta-Test-v0.7.1\{Game, Installer} (no ZIP files)
 ```
 
 ## Bring Your Own Assets (BYOA) Setup & Uninstaller

@@ -72,21 +72,26 @@ function Copy-CommonRuntimeFiles {
     }
 }
 
-# --- Public BYOA Package (NO copyrighted assets!) ---
-$byoaPkgName = "BYOA-Warcraft-Forever-v$Version"
-$byoaDir = Join-Path $BetaRoot $byoaPkgName
-Write-Host "[3/4] Creating public BYOA package (with Setup.exe, no ZIP): $byoaDir"
-if (Test-Path -LiteralPath $byoaDir) {
-    Remove-Item -LiteralPath $byoaDir -Recurse -Force
+$betaPkgName = "Beta-Test-v$Version"
+$betaRootDir = Join-Path $BetaRoot $betaPkgName
+$installerDir = Join-Path $betaRootDir "Installer"
+$gameDir = Join-Path $betaRootDir "Game"
+
+if (Test-Path -LiteralPath $betaRootDir) {
+    Remove-Item -LiteralPath $betaRootDir -Recurse -Force
 }
-Copy-CommonRuntimeFiles -TargetDir $byoaDir
+New-Item -ItemType Directory -Path $betaRootDir -Force | Out-Null
+
+# --- 1. Public Asset-Free BYOA Installer Folder (<Beta-Test-vX.Y.Z>\Installer\) ---
+Write-Host "[3/4] Creating public BYOA Installer folder (no assets, no ZIP): $installerDir"
+Copy-CommonRuntimeFiles -TargetDir $installerDir
 
 $batContent = @"
 @echo off
 cd /d "%~dp0"
 start "" "$setupExeName"
 "@
-Set-Content -LiteralPath (Join-Path $byoaDir "Install-Warcraft-Assets.bat") -Value $batContent -Encoding ASCII
+Set-Content -LiteralPath (Join-Path $installerDir "Install-Warcraft-Assets.bat") -Value $batContent -Encoding ASCII
 
 $readmeByoa = @"
 Warcraft Orc & Humans Forever v$Version - Public BYOA Edition
@@ -109,31 +114,31 @@ Option B: Portable Folder Setup
   4. Start "Warcraft Orc & Humans Forever.exe" (or "Play Warcraft Forever.bat").
 
 Uninstall / Restore Original State:
-  Double-click "uninstall.exe" or run:
+  Double-click "uninstall.exe", "Uninstall Warcraft Forever.bat", or run:
     $setupExeName --uninstall --target "<game dir>" --yes
   Original Warcraft assets (DATA\, DRIVERS\, WAR.EXE) are NEVER deleted or modified.
 
 CLI Options:
-  Warcraft-BYOA-Installer.exe --help
-  Warcraft-BYOA-Installer.exe --list
-  Warcraft-BYOA-Installer.exe --source "C:\GOG Games\Warcraft Orcs & Humans" --dry-run
-  Warcraft-BYOA-Installer.exe --source "C:\GOG Games\Warcraft Orcs & Humans" --mode integrate --target "C:\GOG Games\Warcraft Orcs & Humans"
-  Warcraft-BYOA-Installer.exe --uninstall --target "C:\GOG Games\Warcraft Orcs & Humans" --yes
+  $setupExeName --help
+  $setupExeName --list
+  $setupExeName --source "C:\GOG Games\Warcraft Orcs & Humans" --dry-run
+  $setupExeName --source "C:\GOG Games\Warcraft Orcs & Humans" --mode integrate --target "C:\GOG Games\Warcraft Orcs & Humans"
+  $setupExeName --uninstall --target "C:\GOG Games\Warcraft Orcs & Humans" --yes
 
 Note:
   Saves and native-settings.cfg are written to "saves\".
 "@
-Set-Content -LiteralPath (Join-Path $byoaDir "README-BYOA.txt") -Value $readmeByoa -Encoding UTF8
+Set-Content -LiteralPath (Join-Path $installerDir "README-BYOA.txt") -Value $readmeByoa -Encoding UTF8
 
-# Strict check: ensure zero copyrighted files leaked into the public BYOA package
-$forbidden = Get-ChildItem -LiteralPath $byoaDir -Recurse -Force | Where-Object {
+# Strict check: ensure zero copyrighted files leaked into the public Installer folder
+$forbidden = Get-ChildItem -LiteralPath $installerDir -Recurse -Force | Where-Object {
     $_.Name -match '^(DATA|DRIVERS|saves)$' -or $_.Extension -match '^\.(WAR|BIN|CUE|MDI|DIG|OPL|AD|sav)$' -or $_.Name -ieq 'WAR.EXE'
 }
 if ($forbidden) {
-    throw "ABORTED: Forbidden asset detected in public BYOA package: $($forbidden.FullName -join ', ')"
+    throw "ABORTED: Forbidden asset detected in public Installer folder: $($forbidden.FullName -join ', ')"
 }
 
-# --- Standalone Beta Package (Parallel Build) ---
+# --- 2. Standalone Game Folder (<Beta-Test-vX.Y.Z>\Game\) ---
 if (-not $ByoaOnly) {
     if (-not $AssetsSource) {
         $candidates = @(
@@ -150,58 +155,56 @@ if (-not $ByoaOnly) {
     }
 
     if ($AssetsSource -and (Test-Path -LiteralPath $AssetsSource)) {
-        $betaPkgName = "Beta-Test-v$Version"
-        $betaDir = Join-Path $BetaRoot $betaPkgName
-        Write-Host "[4/4] Creating parallel Standalone Beta (with Setup.exe, no ZIP): $betaDir"
-        if (Test-Path -LiteralPath $betaDir) {
-            Remove-Item -LiteralPath $betaDir -Recurse -Force
-        }
-        Copy-CommonRuntimeFiles -TargetDir $betaDir
-        $betaByoaExe = Join-Path $betaDir "Warcraft-BYOA-Installer.exe"
+        Write-Host "[4/4] Creating Standalone Beta Game folder (no ZIP): $gameDir"
+        Copy-CommonRuntimeFiles -TargetDir $gameDir
+        $betaByoaExe = Join-Path $gameDir "Warcraft-BYOA-Installer.exe"
         $prevNoReg = $env:WAR_BYOA_NO_REGISTRY
         $env:WAR_BYOA_NO_REGISTRY = "1"
         try {
-            $betaPopProc = Start-Process -FilePath $betaByoaExe -ArgumentList "--source `"$AssetsSource`" --output `"$betaDir`" --mode standalone --force" -Wait -NoNewWindow -PassThru
+            $betaPopProc = Start-Process -FilePath $betaByoaExe -ArgumentList "--source `"$AssetsSource`" --output `"$gameDir`" --mode standalone --force" -Wait -NoNewWindow -PassThru
         } finally {
             if ($null -eq $prevNoReg) { Remove-Item Env:WAR_BYOA_NO_REGISTRY -ErrorAction SilentlyContinue } else { $env:WAR_BYOA_NO_REGISTRY = $prevNoReg }
         }
         if ($betaPopProc.ExitCode -ne 0) {
-            throw "BYOA installer failed populating standalone beta ($($betaPopProc.ExitCode))"
+            throw "BYOA installer failed populating Game folder ($($betaPopProc.ExitCode))"
         }
         $betaReadme = @"
 Warcraft: Orcs & Humans - Warcraft Orc & Humans Forever (Beta v$Version)
 ========================================================================
 
+Ordnerstruktur:
+  Game\       Spielbereite Standalone-Beta ("Warcraft Orc & Humans Forever.exe").
+  Installer\  Oeffentlicher BYOA-Installer ohne urheberrechtliche Original-Assets.
+
 Start:
-  Doppelklick auf "Warcraft Orc & Humans Forever.exe".
+  Doppelklick auf "Warcraft Orc & Humans Forever.exe" im Ordner "Game\".
   Spielstaende und Einstellungen werden im Unterordner "saves\" gespeichert.
   Standardmodus beim Start ist "NEW" (Modern).
 
 Neuerungen in Beta v${Version}:
-  - Echter Windows-Setup-Installer ("$setupExeName") + BYOA-Importer & Uninstaller:
-    * Grafischer Setup-Assistent (mit Projekt-Icon) + volle CLI-Automatisierung.
+  - Benutzerfreundlicher Windows-Setup-Assistent ("$setupExeName") + BYOA-Installer & Uninstaller:
+    * Grafischer 5-Schritte-Assistent ohne Konsole (DE/EN, moderner Ordnerdialog)
+      sowie volle CLI-Automatisierung.
     * Erkennt und validiert vorhandene GOG-, Battle.net- und manuelle
       DOS-CD-v1.22h-Installationen (40x DATA\*.WAR + 19x DRIVERS\* + WAR.EXE).
     * Saubere Einbindung ins originale Spielverzeichnis (Unterordner
-      "Warcraft Forever\" + "Play Warcraft Forever.bat") ODER Standalone-Installation;
-      Originaldateien bleiben komplett unangetastet.
+      "Warcraft Forever\" + "Play Warcraft Forever.bat" + "Uninstall Warcraft Forever.bat")
+      ODER Standalone-Installation; Originaldateien bleiben komplett unangetastet.
     * Vollstaendiges Manifest (.byoa-manifest.json) + eigener Uninstaller
-      ("uninstall.exe" / Setup --uninstall) zur rueckstandslosen Wiederherstellung
-      des Originalzustands ohne Loeschen geschuetzter Spieldateien.
-    * Paralleles oeffentliches BYOA-Paket "BYOA-Warcraft-Forever-v$Version\"
-      inkl. "$setupExeName" ohne urheberrechtlich geschuetzte Original-Assets.
+      ("uninstall.exe" / Windows-Apps / Setup --uninstall) zur rueckstandslosen
+      Wiederherstellung des Originalzustands ohne Loeschen geschuetzter Spieldateien.
   - Enthalten bleiben alle Neuerungen und Fixes aus v0.5..v0.6.3.
 
 Hinweis zum Online-Server:
   Kompatibel zur bestehenden v0.3.1-Relay-Server-Software (25566/udp); kein Server-Update noetig.
   Der Ordner "Server\" ist weiterhin komplett enthalten.
 "@
-        Set-Content -LiteralPath (Join-Path $betaDir "README.txt") -Value $betaReadme -Encoding UTF8
+        Set-Content -LiteralPath (Join-Path $gameDir "README.txt") -Value $betaReadme -Encoding UTF8
     } else {
-        Write-Host "[4/4] Skipped Standalone Beta (no -AssetsSource found; BYOA package created)."
+        Write-Host "[4/4] Skipped Game\ folder (no -AssetsSource found; Installer\ folder created)."
     }
 } else {
-    Write-Host "[4/4] Skipped Standalone Beta (-ByoaOnly)."
+    Write-Host "[4/4] Skipped Game\ folder (-ByoaOnly)."
 }
 
 Write-Host "Done."
