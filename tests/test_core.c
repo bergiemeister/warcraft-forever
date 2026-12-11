@@ -13280,6 +13280,243 @@ int main(int argc, char **argv)
                     return 1;
                 }
             }
+            /* 10w. Shield bar info, conquest pre-specs, healing fixes, Skirmish building damage & Skirmish AI */
+            {
+                static WarSim s;
+                uint16_t sh_cur = 0;
+                uint16_t sh_max = 0;
+                int sh_kind = -1;
+
+                /* 1) Shield bar info helper */
+                war_sim_init(&s, 77u);
+                war_sim_set_gameplay_new(&s, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                s.count = 3;
+                /* Priest (Disc = 2) */
+                s.units[0].active = 1; s.units[0].owner = 0; s.units[0].type = 0x0c;
+                s.units[0].hp = 40; s.units[0].tx = 10; s.units[0].ty = 10;
+                s.units[0].px = 10 * 16; s.units[0].py = 10 * 16;
+                war_sim_init_exp_unit(&s, &s.units[0], 0);
+                war_sim_award_xp(&s, &s.units[0], WAR_EXP_XP_RANK3);
+                war_sim_unit_exp_pick_spec(&s, &s.units[0], 2);
+                s.units[0].mana = 100;
+                /* Ally Footman */
+                s.units[1].active = 1; s.units[1].owner = 0; s.units[1].type = 0x00;
+                s.units[1].hp = 30; s.units[1].tx = 12; s.units[1].ty = 10;
+                s.units[1].px = 12 * 16; s.units[1].py = 10 * 16;
+                war_sim_init_exp_unit(&s, &s.units[1], 0);
+                /* Enemy Grunt */
+                s.units[2].active = 1; s.units[2].owner = 1; s.units[2].type = 0x01;
+                s.units[2].hp = 60; s.units[2].tx = 13; s.units[2].ty = 10;
+                s.units[2].px = 13 * 16; s.units[2].py = 10 * 16;
+                war_sim_init_exp_unit(&s, &s.units[2], 0);
+
+                if (!check(war_sim_unit_shield_info(&s, &s.units[1], &sh_cur,
+                                                    &sh_max, &sh_kind) == 0,
+                           "unshielded unit has no shield bar")) {
+                    free(war);
+                    return 1;
+                }
+                if (!check(war_sim_unit_exp_cast(&s, &s.units[0], 1, 12, 10, 2) &&
+                           war_sim_unit_shield_info(&s, &s.units[1], &sh_cur,
+                                                    &sh_max, &sh_kind) == 1 &&
+                           sh_kind == 1 && sh_cur == 45 && sh_max == 45,
+                           "PW: Shield activates dedicated shield bar (45/45)")) {
+                    free(war);
+                    return 1;
+                }
+                /* Full-HP heal guard & Holy Priest autocast priority */
+                war_sim_init(&s, 88u);
+                war_sim_set_gameplay_new(&s, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                s.count = 2;
+                s.units[0].active = 1; s.units[0].owner = 0; s.units[0].type = 0x0c;
+                s.units[0].hp = 40; s.units[0].tx = 10; s.units[0].ty = 10;
+                s.units[0].px = 10 * 16; s.units[0].py = 10 * 16;
+                war_sim_init_exp_unit(&s, &s.units[0], 0);
+                war_sim_award_xp(&s, &s.units[0], WAR_EXP_XP_RANK3);
+                war_sim_unit_exp_pick_spec(&s, &s.units[0], 1); /* Holy */
+                s.units[0].mana = 100;
+                s.units[1].active = 1; s.units[1].owner = 0; s.units[1].type = 0x00;
+                s.units[1].hp = 60; s.units[1].tx = 15; s.units[1].ty = 10; /* dist 5 */
+                s.units[1].px = 15 * 16; s.units[1].py = 10 * 16;
+                war_sim_init_exp_unit(&s, &s.units[1], 0);
+                if (!check(!war_sim_unit_exp_cast(&s, &s.units[0], 0, 15, 10, 2) &&
+                           s.units[0].mana == 100,
+                           "manual heal on full-HP target does not waste mana")) {
+                    free(war);
+                    return 1;
+                }
+                s.units[1].hp = 50; /* -10 HP at range 5 -> prefers Lesser Heal (15m), not Prayer (45m) */
+                for (int t = 0; t < 16; t++) {
+                    war_sim_tick(&s);
+                }
+                if (!check(s.units[1].hp == 60 && s.units[0].exp_cd[0] > 0 &&
+                               s.units[0].exp_cd[1] == 0 &&
+                               s.units[0].exp_cd[2] == 0 &&
+                               s.units[0].mana >= 85,
+                           "auto-heal picks mana-efficient Lesser Heal at range 5")) {
+                    free(war);
+                    return 1;
+                }
+
+                /* 2) Conquest mission pre-assigned AI/enemy specs even on EASY */
+                {
+                    static WarSession cs;
+                    int ai_spec_units = 0;
+                    int p0_specced = 0;
+
+                    if (!check(war_session_init(&cs, war, war_size, 0x7au, 0, 0),
+                               "init conquest 0x7a for pre-spec test")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_set_difficulty(&cs.sim, WAR_AI_EASY);
+                    war_sim_set_gameplay_new(&cs.sim, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    for (int k = 0; k < cs.sim.count; k++) {
+                        const WarSimUnit *cu = &cs.sim.units[k];
+                        WarExpClass cls;
+
+                        if (!cu->active || war_sim_is_building(cu) ||
+                            cu->exp_is_skeleton || cu->type == 0x1a) {
+                            continue;
+                        }
+                        cls = war_exp_class_for_type(cu->type);
+                        if (!war_exp_class_has_spec_choice(cls)) {
+                            continue;
+                        }
+                        if (cu->owner >= 1 && cu->owner <= 3 && cu->exp_spec != 0) {
+                            ai_spec_units++;
+                        } else if (cu->owner == 0 && cu->exp_spec != 0) {
+                            p0_specced++;
+                        }
+                    }
+                    if (!check(ai_spec_units > 0 && p0_specced == 0,
+                               "conquest mission pre-assigns AI/enemy specs while leaving player specs open")) {
+                        war_session_shutdown(&cs);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&cs);
+                }
+
+                /* 3) Skirmish building damage boost vs campaign */
+                {
+                    uint16_t camp_left = 0;
+                    uint16_t skir_left = 0;
+
+                    for (int mode = 0; mode < 2; mode++) {
+                        uint16_t sel0[1] = {0};
+
+                        war_sim_init(&s, 99u);
+                        s.lan_mode = (uint8_t)mode;
+                        s.count = 2;
+                        s.units[0].active = 1; s.units[0].owner = 0; s.units[0].type = 0x00;
+                        s.units[0].hp = 60; s.units[0].tx = 10; s.units[0].ty = 13;
+                        s.units[0].px = 10 * 16; s.units[0].py = 13 * 16;
+                        s.units[1].active = 1; s.units[1].owner = 1; s.units[1].type = 0x28;
+                        s.units[1].hp = 2500; s.units[1].tx = 10; s.units[1].ty = 10;
+                        s.units[1].px = 10 * 16; s.units[1].py = 10 * 16;
+                        war_sim_select(&s, sel0, 1);
+                        war_sim_order(&s, 10, 10, 2, WAR_ORDER_ATTACK);
+                        for (int t = 0; t < 35; t++) {
+                            war_sim_tick(&s);
+                        }
+                        if (mode == 0) {
+                            camp_left = s.units[1].hp;
+                        } else {
+                            skir_left = s.units[1].hp;
+                        }
+                    }
+                    if (!check((2500u - skir_left) > (2500u - camp_left) * 2u,
+                               "Skirmish (lan_mode) deals >2x damage to buildings vs campaign")) {
+                        free(war);
+                        return 1;
+                    }
+                }
+
+                /* 4) Skirmish AI buildup (0x96 Forest) & Dungeon fast attack (0xa3) */
+                {
+                    static WarSession sk;
+                    WarLanConfig lcfg;
+                    int wrk = 0;
+                    int cbt = 0;
+                    int rax = 0;
+                    int dng_act = 0;
+
+                    memset(&lcfg, 0, sizeof(lcfg));
+                    for (int si = 0; si < 3; si++) {
+                        lcfg.active[si] = 1;
+                        lcfg.is_ai[si] = (uint8_t)(si > 0);
+                        lcfg.race[si] = (uint8_t)(si & 1);
+                        lcfg.team[si] = (uint8_t)si;
+                        lcfg.slot_diff[si] = WAR_AI_HARD;
+                    }
+                    lcfg.difficulty = WAR_AI_HARD;
+                    for (int r = 0; r < 7; r++) {
+                        lcfg.army[r] = 1;
+                    }
+                    lcfg.seed = 42u;
+                    if (!check(war_session_init_lan(&sk, war, war_size, 0x96u,
+                                                    0, &lcfg, 1),
+                               "init 0x96 for Skirmish AI test")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_set_gameplay_new(&sk.sim, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    for (int t = 0; t < 4500; t++) {
+                        war_sim_tick(&sk.sim);
+                        war_ai_tick(&sk.sim);
+                    }
+                    for (int k = 0; k < sk.sim.count; k++) {
+                        const WarSimUnit *u = &sk.sim.units[k];
+
+                        if (!u->active || u->owner != 1) {
+                            continue;
+                        }
+                        if (u->type == 2 || u->type == 3) {
+                            wrk++;
+                        } else if (!war_sim_is_building(u) && u->type < 0x20) {
+                            cbt++;
+                        } else if (u->type == 0x22 || u->type == 0x23) {
+                            rax++;
+                        }
+                    }
+                    war_session_shutdown(&sk);
+                    if (!check(rax >= 1 && wrk >= 3 && cbt >= 1,
+                               "Skirmish AI builds Barracks, economy & combat units on 0x96")) {
+                        free(war);
+                        return 1;
+                    }
+
+                    lcfg.army[1] = 3;
+                    if (!check(war_session_init_lan(&sk, war, war_size, 0xa3u,
+                                                    0, &lcfg, 1),
+                               "init 0xa3 for Dungeon AI wave test")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_set_gameplay_new(&sk.sim, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    for (int t = 0; t < 260; t++) {
+                        war_sim_tick(&sk.sim);
+                        war_ai_tick(&sk.sim);
+                    }
+                    for (int k = 0; k < sk.sim.count; k++) {
+                        const WarSimUnit *u = &sk.sim.units[k];
+
+                        if (u->active && u->owner == 1 &&
+                            !war_sim_is_building(u) && u->type < 0x20 &&
+                            u->type != 2 && u->type != 3 &&
+                            u->order != WAR_ORDER_IDLE) {
+                            dng_act++;
+                        }
+                    }
+                    war_session_shutdown(&sk);
+                    if (!check(dng_act >= 2,
+                               "Dungeon Skirmish AI activates combat waves promptly")) {
+                        free(war);
+                        return 1;
+                    }
+                }
+            }
         }
         free(war);
     }

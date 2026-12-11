@@ -1314,12 +1314,46 @@ void war_controls_update(WarControls *controls, WarGameplay *gameplay,
         return;
     }
     target = war_gameplay_find_command_target(gameplay, logical_x, logical_y);
-    if (controls->target_kind == WAR_COMMAND_SPELL) {
+    if (controls->target_kind == WAR_COMMAND_EXP_ABILITY) {
+        const WarSession *session = gameplay->session;
+        int ft = find_friendly_target(gameplay, logical_x, logical_y);
+
+        if (session && session->sim.selected_count > 0) {
+            const WarSimUnit *u =
+                &session->sim.units[session->sim.selected[0]];
+            WarExpAbilityId ab = war_exp_ability_for_unit(
+                u->type, u->exp_spec, u->exp_is_skeleton,
+                (int)controls->target_arg);
+            const WarExpAbilityDef *def = war_exp_ability_def(ab);
+
+            if (def && def->target_mode == WAR_EXP_TGT_FRIENDLY) {
+                controls->cursor_shape = ft >= 0
+                                             ? WAR_CONTROL_CURSOR_OWN_TARGET
+                                             : WAR_CONTROL_CURSOR_TARGET;
+                return;
+            }
+            if (def && def->target_mode == WAR_EXP_TGT_ANY_UNIT) {
+                if (ft >= 0) {
+                    controls->cursor_shape = WAR_CONTROL_CURSOR_OWN_TARGET;
+                } else if (target >= 0) {
+                    controls->cursor_shape = WAR_CONTROL_CURSOR_ENEMY_TARGET;
+                } else {
+                    controls->cursor_shape = WAR_CONTROL_CURSOR_TARGET;
+                }
+                return;
+            }
+            if (def && def->target_mode == WAR_EXP_TGT_ENEMY) {
+                controls->cursor_shape = target >= 0
+                                             ? WAR_CONTROL_CURSOR_ENEMY_TARGET
+                                             : WAR_CONTROL_CURSOR_TARGET;
+                return;
+            }
+        }
+        controls->cursor_shape = WAR_CONTROL_CURSOR_TARGET;
+    } else if (controls->target_kind == WAR_COMMAND_SPELL) {
         if (war_sim_spell_targets_unit(controls->target_arg)) {
             if (find_friendly_target(gameplay, logical_x, logical_y) >= 0) {
                 controls->cursor_shape = WAR_CONTROL_CURSOR_OWN_TARGET;
-            } else if (controls->target_arg == 0x11 && target >= 0) {
-                controls->cursor_shape = WAR_CONTROL_CURSOR_ENEMY_TARGET;
             } else {
                 controls->cursor_shape = WAR_CONTROL_CURSOR_TARGET;
             }

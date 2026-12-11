@@ -1985,6 +1985,48 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             }
             draw_score_text_fit(renderer, xp_txt, STATUS_X + 86, STATUS_Y + 71,
                                 50, 100, session->palette, 0);
+            /* Shield bar (when shielded) */
+            {
+                uint16_t sh_cur = 0;
+                uint16_t sh_max = 0;
+                int sh_kind = 0;
+
+                if (war_sim_unit_shield_info(&session->sim, unit, &sh_cur,
+                                             &sh_max, &sh_kind) &&
+                    sh_max > 0) {
+                    int sh_w = 72 * (int)sh_cur / (int)sh_max;
+                    char sh_txt[16];
+                    Uint8 sr = sh_kind == 2 ? 255 : (sh_kind == 1 ? 80 : 120);
+                    Uint8 sg = sh_kind == 2 ? 224 : (sh_kind == 1 ? 228 : 200);
+                    Uint8 sb = sh_kind == 2 ? 96 : 255;
+
+                    if (sh_cur > 0 && sh_w < 1) {
+                        sh_w = 1;
+                    }
+                    if (sh_w > 72) {
+                        sh_w = 72;
+                    }
+                    fill_rect(renderer, STATUS_X + 10, STATUS_Y + 80, 72, 5,
+                              10, 18, 28);
+                    if (sh_w > 0) {
+                        fill_rect(renderer, STATUS_X + 10, STATUS_Y + 80, sh_w,
+                                  5, sr, sg, sb);
+                    }
+                    if (sh_kind == 1) {
+                        snprintf(sh_txt, sizeof(sh_txt), "S:%u/%u",
+                                 (unsigned)sh_cur, (unsigned)sh_max);
+                    } else {
+                        unsigned sec =
+                            ((unsigned)sh_cur + WAR_EXP_TICKS_PER_SEC - 1u) /
+                            WAR_EXP_TICKS_PER_SEC;
+                        snprintf(sh_txt, sizeof(sh_txt), "%s %us",
+                                 sh_kind == 2 ? "INV" : "BLK", sec);
+                    }
+                    draw_score_text_fit(renderer, sh_txt, STATUS_X + 86,
+                                        STATUS_Y + 78, 50, 100,
+                                        session->palette, 1);
+                }
+            }
         } else {
             war_draw_text(renderer, name, STATUS_X + 6 * HUD_SCALE,
                           STATUS_Y + 0x1a * HUD_SCALE, TEXT_SCALE);
@@ -2187,6 +2229,33 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
             fill_rect(renderer, STATUS_X + bar_x[slot] * HUD_SCALE,
                       STATUS_Y + bar_y[slot] * HUD_SCALE, bar_w,
                       3 * HUD_SCALE, r, g, b);
+            {
+                uint16_t sh_cur = 0;
+                uint16_t sh_max = 0;
+                int sh_kind = 0;
+
+                if (war_sim_unit_shield_info(&session->sim, slot_unit, &sh_cur,
+                                             &sh_max, &sh_kind) &&
+                    sh_max > 0) {
+                    int sw = 27 * HUD_SCALE * (int)sh_cur / (int)sh_max;
+                    Uint8 sr = sh_kind == 2 ? 255 : (sh_kind == 1 ? 80 : 120);
+                    Uint8 sg = sh_kind == 2 ? 224 : (sh_kind == 1 ? 228 : 200);
+                    Uint8 sb = sh_kind == 2 ? 96 : 255;
+
+                    if (sh_cur > 0 && sw < 1) {
+                        sw = 1;
+                    }
+                    if (sw > 27 * HUD_SCALE) {
+                        sw = 27 * HUD_SCALE;
+                    }
+                    fill_rect(renderer, STATUS_X + bar_x[slot] * HUD_SCALE,
+                              STATUS_Y + bar_y[slot] * HUD_SCALE - 4,
+                              27 * HUD_SCALE, 3, 10, 18, 28);
+                    fill_rect(renderer, STATUS_X + bar_x[slot] * HUD_SCALE,
+                              STATUS_Y + bar_y[slot] * HUD_SCALE - 4, sw, 3,
+                              sr, sg, sb);
+                }
+            }
             if (gameplay->gameplay_new == WAR_GAMEPLAY_NEW_EXPERIENCE &&
                 war_exp_is_eligible_type(slot_unit->type)) {
                 uint8_t mres =
@@ -2295,6 +2364,30 @@ static void draw_status(SDL_Renderer *renderer, const WarGameplay *gameplay)
                 fill_rect(renderer, cx + 1, cy + ch - 4, mw, 2,
                           is_rg ? 215 : 70, is_rg ? 48 : 140,
                           is_rg ? 38 : 255);
+            }
+            {
+                uint16_t sh_cur = 0;
+                uint16_t sh_max = 0;
+                int sh_kind = 0;
+
+                if (war_sim_unit_shield_info(&session->sim, slot_unit, &sh_cur,
+                                             &sh_max, &sh_kind) &&
+                    sh_max > 0) {
+                    int sw = (cw - 4) * (int)sh_cur / (int)sh_max;
+                    int sy = cy + ch - (is_caster ? 9 : 8);
+                    Uint8 sr = sh_kind == 2 ? 255 : (sh_kind == 1 ? 80 : 120);
+                    Uint8 sg = sh_kind == 2 ? 224 : (sh_kind == 1 ? 228 : 200);
+                    Uint8 sb = sh_kind == 2 ? 96 : 255;
+
+                    if (sh_cur > 0 && sw < 1) {
+                        sw = 1;
+                    }
+                    if (sw > cw - 4) {
+                        sw = cw - 4;
+                    }
+                    fill_rect(renderer, cx + 1, sy, cw - 4, 2, 10, 18, 28);
+                    fill_rect(renderer, cx + 1, sy, sw, 2, sr, sg, sb);
+                }
             }
         }
     }

@@ -317,6 +317,23 @@ int war_gameplay_unit_visible(const WarGameplay *gameplay,
     return 0;
 }
 
+static void shield_bar_color(int sh_kind, Uint8 *r, Uint8 *g, Uint8 *b)
+{
+    if (sh_kind == 2) {
+        *r = 255;
+        *g = 224;
+        *b = 96;
+    } else if (sh_kind == 1) {
+        *r = 80;
+        *g = 228;
+        *b = 255;
+    } else {
+        *r = 120;
+        *g = 200;
+        *b = 255;
+    }
+}
+
 static void draw_selection(SDL_Renderer *renderer,
                            const WarGameplay *gameplay,
                            const WarSimUnit *unit, int origin_x, int origin_y,
@@ -341,7 +358,10 @@ static void draw_selection(SDL_Renderer *renderer,
         friendly = war_gameplay_is_friendly(session, unit);
         if (!friendly) {
             SDL_SetRenderDrawColor(renderer, 255, 80, 80, 255);
-        } else if (unit->owner != session->fog_owner) {
+            SDL_RenderDrawRect(renderer, &outline);
+            return;
+        }
+        if (unit->owner != session->fog_owner) {
             if (session->sim.local_seat == 1) {
                 SDL_SetRenderDrawColor(renderer, WAR_GAMEPLAY_SELECT_R,
                                        WAR_GAMEPLAY_SELECT_G,
@@ -361,7 +381,7 @@ static void draw_selection(SDL_Renderer *renderer,
                                    WAR_GAMEPLAY_SELECT_B, 255);
         }
         SDL_RenderDrawRect(renderer, &outline);
-        return;
+        goto draw_bars;
     }
     p1_sel = (unit->coop_selected_mask & 1u) != 0 ||
              (unit->selected && session->sim.local_seat == 0);
@@ -414,6 +434,7 @@ static void draw_selection(SDL_Renderer *renderer,
             SDL_RenderDrawRect(renderer, &inner);
         }
     }
+draw_bars:
     if (unit->type != WAR_SIM_GOLD_MINE_TYPE) {
         uint16_t max_hp = war_sim_unit_max_hp_for(&session->sim, unit);
 
@@ -427,11 +448,19 @@ static void draw_selection(SDL_Renderer *renderer,
             uint8_t max_res =
                 new_exp ? war_sim_unit_max_resource_for(&session->sim, unit)
                         : 255u;
+            uint16_t sh_cur = 0;
+            uint16_t sh_max = 0;
+            int sh_kind = 0;
+            int has_shield = war_sim_unit_shield_info(&session->sim, unit,
+                                                      &sh_cur, &sh_max,
+                                                      &sh_kind);
             int bw = outline.w;
             int bh = 2 * scale;
-            int total_h = bh + 2 + (is_caster ? (bh + 1) : 0);
+            int total_h = bh + 2 + (is_caster ? (bh + 1) : 0) +
+                          (has_shield ? (bh + 1) : 0);
             int bx;
             int by;
+            int hp_y;
             int hp = (int)(unit->hp > max_hp ? max_hp : unit->hp);
             int pct = 100 * hp / (int)max_hp;
             int fw;
@@ -448,8 +477,30 @@ static void draw_selection(SDL_Renderer *renderer,
             if (by < origin_y + 1) {
                 by = outline.y + scale;
             }
+            hp_y = by;
+            if (has_shield && sh_max > 0) {
+                Uint8 sr = 80;
+                Uint8 sg = 228;
+                Uint8 sb = 255;
+                int sw = (bw - 2) * (int)sh_cur / (int)sh_max;
+                SDL_Rect sbg = {bx, by, bw, bh + 1};
+                SDL_Rect sfg = {bx + 1, by + 1, sw, bh};
+
+                if (sh_cur > 0 && sfg.w < 1) {
+                    sfg.w = 1;
+                }
+                if (sfg.w > bw - 2) {
+                    sfg.w = bw - 2;
+                }
+                SDL_SetRenderDrawColor(renderer, 10, 18, 28, 255);
+                SDL_RenderFillRect(renderer, &sbg);
+                shield_bar_color(sh_kind, &sr, &sg, &sb);
+                SDL_SetRenderDrawColor(renderer, sr, sg, sb, 255);
+                SDL_RenderFillRect(renderer, &sfg);
+                hp_y = by + bh + 1;
+            }
             bg.x = bx;
-            bg.y = by;
+            bg.y = hp_y;
             bg.w = bw;
             bg.h = bh + 2;
             SDL_SetRenderDrawColor(renderer, 12, 12, 12, 255);
@@ -459,7 +510,7 @@ static void draw_selection(SDL_Renderer *renderer,
                 fw = 1;
             }
             fg.x = bx + 1;
-            fg.y = by + 1;
+            fg.y = hp_y + 1;
             fg.w = fw;
             fg.h = bh;
             if (pct >= 75) {
@@ -472,8 +523,8 @@ static void draw_selection(SDL_Renderer *renderer,
             SDL_RenderFillRect(renderer, &fg);
             if (is_caster && max_res > 0) {
                 int mw = (bw - 2) * (int)unit->mana / (int)max_res;
-                SDL_Rect mbg = {bx, by + bh + 2, bw, bh + 1};
-                SDL_Rect mfg = {bx + 1, by + bh + 2, mw, bh};
+                SDL_Rect mbg = {bx, hp_y + bh + 2, bw, bh + 1};
+                SDL_Rect mfg = {bx + 1, hp_y + bh + 2, mw, bh};
 
                 if (unit->mana > 0 && mfg.w < 1) {
                     mfg.w = 1;
@@ -791,7 +842,10 @@ static void draw_unit_effect_icons(SDL_Renderer *renderer,
     gap = scale;
     total_w = n * icon_sz + (n - 1) * gap;
     sx = urect.x + (urect.w - total_w) / 2;
-    sy = urect.y - icon_sz - (unit->selected ? (7 * scale) : (2 * scale));
+    sy = urect.y - icon_sz -
+         ((unit->selected || unit->exp_eff_ticks[WAR_EXP_EFF_SHIELD] > 0)
+              ? (9 * scale)
+              : (2 * scale));
     if (sy < origin_y + 1) {
         sy = urect.y + scale;
     }
@@ -992,6 +1046,66 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
             SDL_RenderDrawRect(renderer, &bounds);
         }
         draw_selection(renderer, gameplay, unit, origin_x, origin_y, scale);
+        {
+            uint16_t sh_cur = 0;
+            uint16_t sh_max = 0;
+            int sh_kind = 0;
+            int is_sel = unit->selected ||
+                         (!session->sim.lan_mode &&
+                          (unit->coop_selected_mask & 3u) != 0);
+
+            if (!is_sel &&
+                war_sim_unit_shield_info(&session->sim, unit, &sh_cur,
+                                         &sh_max, &sh_kind) &&
+                sh_max > 0) {
+                SDL_Rect srect;
+
+                if (unit_selection_rect_scaled(gameplay, unit, origin_x,
+                                               origin_y, scale, 1, &srect)) {
+                    int bw = srect.w;
+                    int bh = 2 * scale;
+                    int bx;
+                    int by;
+                    int sw;
+                    Uint8 sr = 80;
+                    Uint8 sg = 228;
+                    Uint8 sb = 255;
+                    SDL_Rect sbg;
+                    SDL_Rect sfg;
+
+                    if (bw < 12 * scale) {
+                        bw = 12 * scale;
+                    } else if (bw > 40 * scale) {
+                        bw = 40 * scale;
+                    }
+                    bx = srect.x + (srect.w - bw) / 2;
+                    by = srect.y - (bh + 2) - scale;
+                    if (by < origin_y + 1) {
+                        by = srect.y + scale;
+                    }
+                    sw = (bw - 2) * (int)sh_cur / (int)sh_max;
+                    if (sh_cur > 0 && sw < 1) {
+                        sw = 1;
+                    }
+                    if (sw > bw - 2) {
+                        sw = bw - 2;
+                    }
+                    sbg.x = bx;
+                    sbg.y = by;
+                    sbg.w = bw;
+                    sbg.h = bh + 2;
+                    sfg.x = bx + 1;
+                    sfg.y = by + 1;
+                    sfg.w = sw;
+                    sfg.h = bh;
+                    SDL_SetRenderDrawColor(renderer, 10, 18, 28, 255);
+                    SDL_RenderFillRect(renderer, &sbg);
+                    shield_bar_color(sh_kind, &sr, &sg, &sb);
+                    SDL_SetRenderDrawColor(renderer, sr, sg, sb, 255);
+                    SDL_RenderFillRect(renderer, &sfg);
+                }
+            }
+        }
         draw_unit_effect_icons(renderer, gameplay, unit, origin_x, origin_y,
                                scale);
         if (gameplay->gameplay_new && unit->type == WAR_SIM_GOLD_MINE_TYPE) {

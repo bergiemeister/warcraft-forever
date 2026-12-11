@@ -80,7 +80,7 @@
 #define OPTION_COOP_ROLE_RESET 0x85
 #define OPTION_LANG_COUNT 2
 #define OPTION_KEYS_ROW_CODE 0x60
-#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.6.2"
+#define WAR_FOREVER_TITLE "Warcraft Orc & Humans Forever v0.6.3"
 #define UI_SCALE 2
 #define DIALOG_ORIGIN_Y 70
 #define GEAR_X 298
@@ -6717,7 +6717,11 @@ static int start_campaign_session(WarSession *session, int *session_active,
     *session_active = war_session_init(session, war, war_size, scenario, 0, 0);
     *coop_active = 0;
     if (*session_active) {
-        war_sim_set_difficulty(&session->sim, (uint8_t)option_difficulty);
+        war_sim_set_difficulty(
+            &session->sim,
+            (uint8_t)clamp_difficulty_for_mode(option_difficulty,
+                                               option_gameplay_new));
+        war_sim_set_gameplay_new(&session->sim, option_gameplay_new);
         war_session_prepare_ai_economy(session);
         war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
         war_gameplay_enter(&gameplay, session, option_controls_new);
@@ -10070,7 +10074,11 @@ static void restart_game_session(WarSession *session, int *session_active,
                                            custom_game, 0);
         *coop_active = 0;
         if (*session_active) {
-            war_sim_set_difficulty(&session->sim, (uint8_t)option_difficulty);
+            war_sim_set_difficulty(
+                &session->sim,
+                (uint8_t)clamp_difficulty_for_mode(option_difficulty,
+                                                   option_gameplay_new));
+            war_sim_set_gameplay_new(&session->sim, option_gameplay_new);
             war_session_prepare_ai_economy(session);
             war_sim_set_pop_limit(&session->sim, (uint16_t)option_pop_limit);
             war_gameplay_enter(gameplay, session, option_controls_new);

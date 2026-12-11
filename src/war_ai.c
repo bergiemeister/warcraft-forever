@@ -75,13 +75,13 @@ static uint16_t difficulty_macro_interval(uint8_t diff)
 {
     switch (diff) {
     case WAR_AI_EASY:
-        return 360;
+        return 220;
     case WAR_AI_MEDIUM:
-        return 120;
+        return 75;
     case WAR_AI_HARD:
-        return 60;
+        return 45;
     default:
-        return 180;
+        return 140;
     }
 }
 
@@ -255,13 +255,49 @@ static void ai_choose_attack_point_for(const WarSim *sim, uint8_t ai_owner,
             best_y = u->ty;
         }
     }
+    int best_gx = -1;
+    int best_gy = -1;
+
     for (gy = 0; gy < 4; gy++) {
         for (gx = 0; gx < 4; gx++) {
             if (cell[gy][gx] > best_score) {
                 best_score = cell[gy][gx];
-                best_x = gx * 16 + 8;
-                best_y = gy * 16 + 8;
+                best_gx = gx;
+                best_gy = gy;
             }
+        }
+    }
+    if (best_gx >= 0) {
+        int picked = 0;
+
+        for (i = 0; i < sim->count; i++) {
+            const WarSimUnit *u = &sim->units[i];
+            int cx;
+            int cy;
+
+            if (!u->active || u->owner >= 4 ||
+                war_sim_are_allies(sim, ai_owner, u->owner) ||
+                u->type == WAR_SIM_CORPSE_TYPE) {
+                continue;
+            }
+            cx = u->tx / 16;
+            cy = u->ty / 16;
+            if (cx < 0) cx = 0;
+            else if (cx > 3) cx = 3;
+            if (cy < 0) cy = 0;
+            else if (cy > 3) cy = 3;
+            if (cx == best_gx && cy == best_gy) {
+                best_x = u->tx;
+                best_y = u->ty;
+                picked = 1;
+                if (war_sim_is_building(u)) {
+                    break;
+                }
+            }
+        }
+        if (!picked) {
+            best_x = best_gx * 16 + 8;
+            best_y = best_gy * 16 + 8;
         }
     }
     if (out_x) {
@@ -870,19 +906,16 @@ static int ai_find_reachable_mine(const WarSim *sim, uint8_t owner,
             dist[ey][ex] >= 0) {
             path_d = (int)dist[ey][ex];
         } else {
-            int dy;
             int dx;
 
-            for (dy = -1; dy <= 3; dy++) {
-                for (dx = -1; dx <= 3; dx++) {
-                    int nx = u->tx + dx;
-                    int ny = u->ty + dy;
+            for (dx = 0; dx <= 2; dx++) {
+                int nx = u->tx + dx;
+                int ny = ey;
 
-                    if (nx >= 0 && ny >= 0 && nx < WAR_MAP_SIZE &&
-                        ny < WAR_MAP_SIZE && dist[ny][nx] >= 0 &&
-                        (path_d < 0 || (int)dist[ny][nx] < path_d)) {
-                        path_d = (int)dist[ny][nx];
-                    }
+                if (nx >= 0 && ny >= 0 && nx < WAR_MAP_SIZE &&
+                    ny < WAR_MAP_SIZE && dist[ny][nx] >= 0 &&
+                    (path_d < 0 || (int)dist[ny][nx] < path_d)) {
+                    path_d = (int)dist[ny][nx];
                 }
             }
         }
@@ -1028,7 +1061,16 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u, int cached_mine)
     int i;
 
     if (u->order != WAR_ORDER_IDLE) {
-        return;
+        if (udiff != WAR_AI_CLASSIC && u->order == WAR_ORDER_HARVEST &&
+            u->stuck_ticks >= 45u) {
+            u->order = WAR_ORDER_IDLE;
+            u->target_ref = 0;
+            u->harvest_flags = WAR_HARVEST_NONE;
+            u->stuck_ticks = 0;
+            u->path_ttl = 0;
+        } else {
+            return;
+        }
     }
     if (u->carry > 0) {
         depot = ai_find_depot(sim, u->owner, u->carry_kind, u->tx, u->ty);
@@ -1095,7 +1137,7 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u, int cached_mine)
         return;
     }
 
-    if (udiff == WAR_AI_EASY && (sim->tick % 32u) != 0) {
+    if (udiff == WAR_AI_EASY && (sim->tick % 4u) != 0) {
         return;
     }
 
@@ -1143,7 +1185,7 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u, int cached_mine)
             has_tree = ai_find_tree_near_base(sim, u->owner, u->tx, u->ty,
                                               &tree_x, &tree_y);
         }
-        /* Always ensure at least 1 worker is mining gold before chopping wood */
+        /* Always ensure at least 1 worker is mining gold, and 1 worker chops lumber once >= 2 workers exist */
         if (mine >= 0 && has_gold_depot && gold_workers == 0) {
             u->order = WAR_ORDER_HARVEST;
             u->dest_x = (int16_t)(sim->units[mine].tx + 1);
@@ -1153,6 +1195,18 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u, int cached_mine)
             u->harvest_x = u->dest_x;
             u->harvest_y = u->dest_y;
             u->work_ticks = WAR_SIM_HARVEST_TICKS;
+            return;
+        }
+        if (total_workers >= 2 && lumber_workers == 0 && cur_lumber < 500 &&
+            has_tree && has_lumber_depot) {
+            u->order = WAR_ORDER_HARVEST;
+            u->dest_x = (int16_t)tree_x;
+            u->dest_y = (int16_t)tree_y;
+            u->target_ref = 0;
+            u->harvest_flags = WAR_HARVEST_LUMBER;
+            u->harvest_x = (int16_t)tree_x;
+            u->harvest_y = (int16_t)tree_y;
+            u->work_ticks = WAR_SIM_CHOP_TICKS;
             return;
         }
         if (udiff == WAR_AI_EASY) {
@@ -1264,7 +1318,8 @@ static void ai_worker_step(WarSim *sim, WarSimUnit *u, int cached_mine)
     }
 }
 
-static void ai_exp_pick_spec(WarSim *sim, WarSimUnit *u, uint8_t udiff)
+static void ai_exp_pick_spec_ex(WarSim *sim, WarSimUnit *u, uint8_t udiff,
+                                int ignore_xp_gate)
 {
     WarExpClass cls;
     int spec_cnt[4] = {0, 0, 0, 0};
@@ -1279,7 +1334,8 @@ static void ai_exp_pick_spec(WarSim *sim, WarSimUnit *u, uint8_t udiff)
     if (!war_exp_class_has_spec_choice(cls)) {
         return;
     }
-    if (udiff == WAR_AI_EASY && u->exp_xp < (WAR_EXP_XP_RANK2 / 2u) &&
+    if (!ignore_xp_gate && udiff == WAR_AI_EASY &&
+        u->exp_xp < (WAR_EXP_XP_RANK2 / 2u) &&
         u->exp_rank < WAR_EXP_RANK_NORMAL) {
         return;
     }
@@ -1345,6 +1401,35 @@ static void ai_exp_pick_spec(WarSim *sim, WarSimUnit *u, uint8_t udiff)
         return;
     }
     war_sim_unit_exp_pick_spec(sim, u, pick);
+}
+
+static void ai_exp_pick_spec(WarSim *sim, WarSimUnit *u, uint8_t udiff)
+{
+    ai_exp_pick_spec_ex(sim, u, udiff, 0);
+}
+
+void war_ai_assign_initial_specs(WarSim *sim)
+{
+    int i;
+
+    if (!sim || !war_sim_is_new_experience(sim)) {
+        return;
+    }
+    for (i = 0; i < sim->count; i++) {
+        WarSimUnit *u = &sim->units[i];
+        int is_ai_or_enemy;
+
+        if (!u->active || war_sim_is_building(u) || u->owner >= 4 ||
+            u->exp_is_skeleton || u->type == 0x1a || u->exp_spec != 0) {
+            continue;
+        }
+        is_ai_or_enemy = ai_is_owner(sim, u->owner) ||
+                         (!sim->lan_mode && !sim->coop_mode && u->owner >= 1);
+        if (!is_ai_or_enemy) {
+            continue;
+        }
+        ai_exp_pick_spec_ex(sim, u, war_sim_ai_difficulty(sim, u->owner), 1);
+    }
 }
 
 static int ai_exp_cast_step(WarSim *sim, WarSimUnit *u, uint8_t udiff)
@@ -1430,14 +1515,13 @@ static int ai_exp_cast_step(WarSim *sim, WarSimUnit *u, uint8_t udiff)
                                 cnt++;
                             }
                         }
-                        if (cnt >= 2 ||
-                            (uint32_t)f->hp * 100u <= (uint32_t)mmax * 60u) {
+                        if (cnt >= 2) {
                             sc = cnt * 24 + (int)(mmax - f->hp);
                         }
                     }
-                } else if ((uint32_t)f->hp * 100u < (uint32_t)mmax * 85u) {
+                } else if ((uint32_t)f->hp < (uint32_t)mmax) {
                     if (ab == WAR_EXP_AB_HOLY_SHOCK &&
-                        (uint32_t)f->hp * 100u > (uint32_t)mmax * 65u) {
+                        (uint32_t)f->hp * 100u > (uint32_t)mmax * 90u) {
                         continue;
                     }
                     sc = (int)(mmax - f->hp);
@@ -1785,6 +1869,8 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
     int casters = 0;
     int has_town_hall = 0;
     int has_barracks = 0;
+    int barracks_count = 0;
+    int has_barracks_building = 0;
     int has_lumber_mill = 0;
     int has_blacksmith = 0;
     int has_church = 0;
@@ -1794,6 +1880,8 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
     int has_farm_building = 0;
     int has_mill_building = 0;
     int has_hall_building = 0;
+    int gold_workers_idle_switch = 0;
+    int lumber_workers = 0;
     int is_orc = 0;
     int food;
     int used;
@@ -1814,6 +1902,14 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
         }
         if (ai_is_worker(u)) {
             workers++;
+            if ((u->order == WAR_ORDER_HARVEST || u->order == WAR_ORDER_RETURN) &&
+                ((u->harvest_flags & WAR_HARVEST_LUMBER) != 0 ||
+                 u->carry_kind == WAR_HARVEST_LUMBER)) {
+                lumber_workers++;
+            } else if (u->order == WAR_ORDER_HARVEST && u->carry == 0 &&
+                       (u->harvest_flags & WAR_HARVEST_GOLD) != 0) {
+                gold_workers_idle_switch++;
+            }
         } else if (war_sim_is_caster(u->type)) {
             casters++;
             combat++;
@@ -1831,7 +1927,12 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
                 has_farm_building = 1;
             }
         } else if (u->type == 0x22 || u->type == 0x23) {
-            has_barracks = 1;
+            if (u->under_construction) {
+                has_barracks_building = 1;
+            } else {
+                has_barracks = 1;
+            }
+            barracks_count++;
         } else if (u->type == 0x24 || u->type == 0x25) {
             has_church = 1;
         } else if (u->type == 0x26 || u->type == 0x27) {
@@ -1871,11 +1972,49 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
         }
     }
 
+    /* In Skirmish, ensure AI always assigns at least 1 worker to Lumber once >= 2 workers exist */
+    if (sim->lan_mode && odiff != WAR_AI_CLASSIC && workers >= 2 &&
+        lumber_workers == 0 && gold_workers_idle_switch > 0 &&
+        sim->lumber[owner] < 500u &&
+        ai_find_depot(sim, owner, WAR_HARVEST_LUMBER,
+                      sim->ai_home_x[owner], sim->ai_home_y[owner]) >= 0) {
+        int tx = 0;
+        int ty = 0;
+
+        if (ai_find_tree_near_base(sim, owner, sim->ai_home_x[owner],
+                                   sim->ai_home_y[owner], &tx, &ty)) {
+            for (i = 0; i < sim->count; i++) {
+                WarSimUnit *w = &sim->units[i];
+
+                if (w->active && w->owner == owner && ai_is_worker(w) &&
+                    w->order == WAR_ORDER_HARVEST && w->carry == 0 &&
+                    (w->harvest_flags & WAR_HARVEST_GOLD) != 0) {
+                    w->order = WAR_ORDER_HARVEST;
+                    w->dest_x = (int16_t)tx;
+                    w->dest_y = (int16_t)ty;
+                    w->target_ref = 0;
+                    w->harvest_flags = WAR_HARVEST_LUMBER;
+                    w->harvest_x = (int16_t)tx;
+                    w->harvest_y = (int16_t)ty;
+                    w->work_ticks = WAR_SIM_CHOP_TICKS;
+                    w->path_ttl = 0;
+                    lumber_workers++;
+                    break;
+                }
+            }
+        }
+    }
+
     /* Classic stays faithful to 1994 maps with 0 starting workers;
        Easy/Normal/Hard actively build & maintain worker economy. */
     allow_worker_train = (odiff != WAR_AI_CLASSIC || workers > 0) &&
-                         workers < worker_cap;
-    if (allow_worker_train && has_town_hall) {
+                         workers < worker_cap &&
+                         (!sim->lan_mode ||
+                          (!has_barracks && workers < 3) ||
+                          (has_barracks && (workers < 4 || combat >= 3)));
+    if (allow_worker_train && has_town_hall &&
+        !(sim->lan_mode && has_barracks && combat < 2 &&
+          war_sim_player_gold(sim, owner) < 800u)) {
         for (i = 0; i < sim->count && workers < worker_cap; i++) {
             WarSimUnit *b = &sim->units[i];
 
@@ -1891,10 +2030,14 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
         }
     }
     if (odiff != WAR_AI_CLASSIC &&
+        !(sim->lan_mode && !has_barracks && !has_barracks_building &&
+          workers >= 3) &&
+        !(sim->lan_mode && has_barracks && combat < 3) &&
         ((workers < worker_cap && used < food &&
-          war_sim_player_gold(sim, owner) < 800u) ||
-         (used + 2 >= food && !has_farm_building &&
-          (workers < worker_cap || combat < army_cap) &&
+          war_sim_player_gold(sim, owner) < 800u &&
+          !(has_barracks && combat < 4)) ||
+         (used + 2 >= food && (!sim->lan_mode || has_barracks) &&
+          !has_farm_building && (workers < worker_cap || combat < army_cap) &&
           war_sim_player_gold(sim, owner) < 900u))) {
         reserve_for_worker = 1;
     }
@@ -1914,14 +2057,25 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
 
     if ((used >= food ||
          (odiff >= WAR_AI_MEDIUM && used + 2 >= food &&
+          (!sim->lan_mode || has_barracks) &&
           (workers < worker_cap || combat < army_cap))) &&
         !has_farm_building &&
-        (odiff != WAR_AI_EASY || workers < worker_cap)) {
+        (odiff != WAR_AI_EASY || workers < worker_cap ||
+         (sim->lan_mode && combat < army_cap))) {
         if (ai_try_build(sim, owner, is_orc ? 0x21u : 0x20u)) {
             return;
         }
     }
-    if (!has_barracks && odiff != WAR_AI_EASY) {
+    if (!has_barracks && !has_barracks_building &&
+        (odiff != WAR_AI_EASY || sim->lan_mode)) {
+        if (ai_try_build(sim, owner, is_orc ? 0x23u : 0x22u)) {
+            return;
+        }
+    }
+    if (sim->lan_mode && odiff == WAR_AI_HARD && has_barracks &&
+        !has_barracks_building && barracks_count < 2 && workers >= 5 &&
+        combat < army_cap && war_sim_player_gold(sim, owner) >= 950u &&
+        sim->lumber[owner] >= 550u) {
         if (ai_try_build(sim, owner, is_orc ? 0x23u : 0x22u)) {
             return;
         }
@@ -1955,9 +2109,9 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
         return;
     }
 
-    if (war_sim_is_new_experience(sim) && odiff >= WAR_AI_MEDIUM &&
-        has_town_hall && has_barracks && workers >= 4 &&
-        war_sim_player_gold(sim, owner) >= 950u) {
+    if ((war_sim_is_new_experience(sim) || sim->lan_mode) &&
+        odiff >= WAR_AI_MEDIUM && has_town_hall && has_barracks &&
+        workers >= 4 && war_sim_player_gold(sim, owner) >= 950u) {
         if (!has_lumber_mill && !has_mill_building &&
             ai_try_build(sim, owner, is_orc ? 0x2bu : 0x2au)) {
             return;
@@ -1993,6 +2147,7 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
             continue;
         }
         if (odiff != WAR_AI_CLASSIC && workers < worker_cap &&
+            !(has_barracks && combat < 4) &&
             war_sim_player_gold(sim, owner) < 900u) {
             break;
         }
@@ -2067,7 +2222,12 @@ static void ai_launch_wave_owner(WarSim *sim, uint8_t ai_owner)
     int16_t ay = -1;
     int i;
 
-    if (sim->tick < interval * 2u) {
+    int has_base = ai_has_base(sim, ai_owner);
+
+    if (!has_base && sim->lan_mode) {
+        max_wave = 64;
+        keep_defenders = 0;
+    } else if (sim->tick < interval * 2u) {
         /* Opening wave: send small probe instead of burning starting troops */
         max_wave = odiff == WAR_AI_HARD ? 3 : 2;
         keep_defenders = 1;
@@ -2097,7 +2257,12 @@ static void ai_launch_wave_owner(WarSim *sim, uint8_t ai_owner)
             total_idle++;
         }
     }
-    if (sim->tick < interval * 2u) {
+    if (!has_base && sim->lan_mode) {
+        keep_defenders = 0;
+        if (total_idle > 0) {
+            max_wave = total_idle;
+        }
+    } else if (sim->tick < interval * 2u) {
         keep_defenders = (total_idle >= 6) ? (odiff == WAR_AI_HARD ? 3 : 2) : 1;
     } else if (sim->tick < interval * 4u) {
         keep_defenders = (total_idle >= 5) ? 2 : 1;
@@ -2134,6 +2299,11 @@ void war_ai_tick(WarSim *sim)
             ai_is_owner(sim, (uint8_t)i) &&
             (sim->lan_mode || (sim->mission_objectives & 1u) != 0 ||
              ai_has_base(sim, (uint8_t)i));
+        if (sim->lan_mode && owner_active_ai[i] &&
+            !ai_has_base(sim, (uint8_t)i) &&
+            sim->ai_wave_timers[i] > 240u) {
+            sim->ai_wave_timers[i] = 180u;
+        }
     }
     ai_update_homes(sim);
     if (sim->ai_retarget_timer > 0) {

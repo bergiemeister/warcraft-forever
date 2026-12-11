@@ -456,7 +456,12 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
             def->target_mode == WAR_EXP_TGT_ANY_UNIT) {
             int hit = war_gameplay_find_unit_at_point(gameplay, x, y);
 
-            if (def->target_mode == WAR_EXP_TGT_FRIENDLY && hit < 0) {
+            if (def->target_mode == WAR_EXP_TGT_FRIENDLY ||
+                def->target_mode == WAR_EXP_TGT_ANY_UNIT) {
+                int is_pure_heal =
+                    (def->target_mode == WAR_EXP_TGT_FRIENDLY &&
+                     def->effect_id < 0) ||
+                    ab == WAR_EXP_AB_HOLY_SHOCK;
                 int best_inj = -1;
                 int best_score = 0x7fffffff;
                 int wx;
@@ -466,22 +471,45 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
                 war_session_screen_to_world_px(session, x, y, &wx, &wy);
                 for (ui = 0; ui < session->sim.count; ui++) {
                     const WarSimUnit *cand = &session->sim.units[ui];
-                    int ddx = (cand->px + 8) - wx;
-                    int ddy = (cand->py + 8) - wy;
-                    int d2 = ddx * ddx + ddy * ddy;
+                    SDL_Rect b;
+                    int under;
+                    int ddx;
+                    int ddy;
+                    int d2;
+                    int injured;
 
                     if (!cand->active || war_sim_is_building(cand) ||
                         cand->type == WAR_SIM_CORPSE_TYPE ||
                         !war_gameplay_is_friendly(session, cand) ||
-                        d2 > 24 * 24) {
+                        !war_gameplay_unit_screen_bounds(gameplay, cand, &b)) {
                         continue;
                     }
-                    if (d2 < best_score) {
-                        best_score = d2;
-                        best_inj = ui;
+                    injured =
+                        cand->hp < war_sim_unit_max_hp_for(&session->sim, cand);
+                    if (is_pure_heal && !injured &&
+                        def->target_mode == WAR_EXP_TGT_ANY_UNIT) {
+                        continue;
+                    }
+                    under = (x >= b.x && x < b.x + b.w &&
+                             y >= b.y && y < b.y + b.h);
+                    ddx = (cand->px + 8) - wx;
+                    ddy = (cand->py + 8) - wy;
+                    d2 = ddx * ddx + ddy * ddy;
+                    if ((under && injured) || (hit < 0 && d2 <= 24 * 24)) {
+                        int sc = (injured ? 0 : 100000) +
+                                 (under ? d2 : (10000 + d2));
+
+                        if (sc < best_score) {
+                            best_score = sc;
+                            best_inj = ui;
+                        }
                     }
                 }
-                if (best_inj >= 0) {
+                if (best_inj >= 0 &&
+                    (hit < 0 ||
+                     (is_pure_heal &&
+                      war_gameplay_is_friendly(session,
+                                               &session->sim.units[hit])))) {
                     hit = best_inj;
                 }
             }

@@ -376,6 +376,10 @@ int war_sim_is_new_experience(const WarSim *sim);
 uint16_t war_sim_unit_max_hp_for(const WarSim *sim, const WarSimUnit *unit);
 uint8_t war_sim_unit_max_resource_for(const WarSim *sim,
                                       const WarSimUnit *unit);
+uint16_t war_sim_unit_max_shield_for(const WarSim *sim, const WarSimUnit *unit);
+int war_sim_unit_shield_info(const WarSim *sim, const WarSimUnit *unit,
+                             uint16_t *out_cur, uint16_t *out_max,
+                             int *out_kind);
 uint8_t war_sim_unit_range_for(const WarSim *sim, const WarSimUnit *unit);
 int war_sim_has_active_aoe(const WarSim *sim, uint8_t owner, uint8_t aoe_limit_id);
 int war_sim_can_cast_exp_ability(const WarSim *sim, const WarSimUnit *unit,

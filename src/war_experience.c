@@ -73,15 +73,15 @@ static const WarExpAbilityDef ability_defs[WAR_EXP_AB_COUNT] = {
 
     /* ======================== PALADIN ======================== */
     [WAR_EXP_AB_HOLY_LIGHT] = {
-        WAR_EXP_AB_HOLY_LIGHT, "Holy Light", "HL", '1', 0, 25, 0, S(6), 4, 0,
+        WAR_EXP_AB_HOLY_LIGHT, "Holy Light", "HL", '1', 0, 25, 0, S(6), 5, 0,
         40, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x55, {245, 216, 104}
     },
     [WAR_EXP_AB_FLASH_OF_LIGHT] = {
-        WAR_EXP_AB_FLASH_OF_LIGHT, "Flash Light", "FL", '2', 1, 15, 0, S(3), 4, 0,
+        WAR_EXP_AB_FLASH_OF_LIGHT, "Flash Light", "FL", '2', 1, 15, 0, S(3), 5, 0,
         24, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x55, {255, 236, 148}
     },
     [WAR_EXP_AB_HOLY_SHOCK] = {
-        WAR_EXP_AB_HOLY_SHOCK, "Holy Shock", "HS", '3', 2, 25, 0, S(8), 4, 0,
+        WAR_EXP_AB_HOLY_SHOCK, "Holy Shock", "HS", '3', 2, 25, 0, S(8), 5, 0,
         35, 0, 0, WAR_EXP_TGT_ANY_UNIT, -1, 0, 0, 0x3b, {255, 196, 64}
     },
     [WAR_EXP_AB_DEVOTION_AURA] = {
@@ -103,23 +103,23 @@ static const WarExpAbilityDef ability_defs[WAR_EXP_AB_COUNT] = {
 
     /* ======================== PRIEST ======================== */
     [WAR_EXP_AB_LESSER_HEAL] = {
-        WAR_EXP_AB_LESSER_HEAL, "Lesser Heal", "LHL", '1', 0, 15, 0, S(3), 4, 0,
+        WAR_EXP_AB_LESSER_HEAL, "Lesser Heal", "LHL", '1', 0, 15, 0, S(3), 5, 0,
         22, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x55, {120, 232, 148}
     },
     [WAR_EXP_AB_HEAL] = {
-        WAR_EXP_AB_HEAL, "Heal", "HEL", '2', 1, 28, 0, S(5), 4, 0,
+        WAR_EXP_AB_HEAL, "Heal", "HEL", '2', 1, 28, 0, S(5), 5, 0,
         48, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x55, {84, 240, 128}
     },
     [WAR_EXP_AB_PRAYER_OF_HEALING] = {
-        WAR_EXP_AB_PRAYER_OF_HEALING, "Prayer Healing", "PRY", '3', 2, 45, 0, S(10), 4, 3,
-        30, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x3b, {180, 255, 196}
+        WAR_EXP_AB_PRAYER_OF_HEALING, "Prayer Healing", "PRY", '3', 2, 45, 0, S(10), 5, 3,
+        36, 0, 0, WAR_EXP_TGT_FRIENDLY, -1, 0, 0, 0x3b, {180, 255, 196}
     },
     [WAR_EXP_AB_PW_SHIELD] = {
-        WAR_EXP_AB_PW_SHIELD, "PW: Shield", "PWS", '2', 1, 25, 0, S(8), 4, 0,
+        WAR_EXP_AB_PW_SHIELD, "PW: Shield", "PWS", '2', 1, 25, 0, S(8), 5, 0,
         45, 0, S(8), WAR_EXP_TGT_FRIENDLY, WAR_EXP_EFF_SHIELD, 0, 0, 0x5b, {235, 235, 160}
     },
     [WAR_EXP_AB_PW_FORTITUDE] = {
-        WAR_EXP_AB_PW_FORTITUDE, "PW: Fortitude", "PWF", '3', 2, 30, 0, S(14), 4, 0,
+        WAR_EXP_AB_PW_FORTITUDE, "PW: Fortitude", "PWF", '3', 2, 30, 0, S(14), 5, 0,
         35, 0, S(18), WAR_EXP_TGT_FRIENDLY, WAR_EXP_EFF_FORTITUDE, 0, 0, 0x50, {220, 220, 245}
     },
     [WAR_EXP_AB_SW_PAIN] = {
