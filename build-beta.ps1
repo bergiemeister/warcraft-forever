@@ -52,13 +52,18 @@ if ($vpProc.ExitCode -ne 0) {
 }
 
 function Copy-CommonRuntimeFiles {
-    param([string]$TargetDir)
+    param(
+        [string]$TargetDir,
+        [switch]$IncludeInstallers
+    )
     New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
     Copy-Item -LiteralPath $gameExe -Destination $TargetDir -Force
-    Copy-Item -LiteralPath $byoaExe -Destination $TargetDir -Force
     Copy-Item -LiteralPath $uninstExe -Destination $TargetDir -Force
-    Copy-Item -LiteralPath $setupExe -Destination $TargetDir -Force
     Copy-Item -LiteralPath $sdlDll -Destination $TargetDir -Force
+    if ($IncludeInstallers) {
+        Copy-Item -LiteralPath $byoaExe -Destination $TargetDir -Force
+        Copy-Item -LiteralPath $setupExe -Destination $TargetDir -Force
+    }
 
     if (Test-Path -LiteralPath $locDir) {
         $dstLoc = Join-Path $TargetDir "localization"
@@ -84,7 +89,7 @@ New-Item -ItemType Directory -Path $betaRootDir -Force | Out-Null
 
 # --- 1. Public Asset-Free BYOA Installer Folder (<Beta-Test-vX.Y.Z>\Installer\) ---
 Write-Host "[3/4] Creating public BYOA Installer folder (no assets, no ZIP): $installerDir"
-Copy-CommonRuntimeFiles -TargetDir $installerDir
+Copy-CommonRuntimeFiles -TargetDir $installerDir -IncludeInstallers
 
 $batContent = @"
 @echo off
@@ -157,11 +162,10 @@ if (-not $ByoaOnly) {
     if ($AssetsSource -and (Test-Path -LiteralPath $AssetsSource)) {
         Write-Host "[4/4] Creating Standalone Beta Game folder (no ZIP): $gameDir"
         Copy-CommonRuntimeFiles -TargetDir $gameDir
-        $betaByoaExe = Join-Path $gameDir "Warcraft-BYOA-Installer.exe"
         $prevNoReg = $env:WAR_BYOA_NO_REGISTRY
         $env:WAR_BYOA_NO_REGISTRY = "1"
         try {
-            $betaPopProc = Start-Process -FilePath $betaByoaExe -ArgumentList "--source `"$AssetsSource`" --output `"$gameDir`" --mode standalone --force" -Wait -NoNewWindow -PassThru
+            $betaPopProc = Start-Process -FilePath $byoaExe -ArgumentList "--source `"$AssetsSource`" --output `"$gameDir`" --mode standalone --assets-only --force" -Wait -NoNewWindow -PassThru
         } finally {
             if ($null -eq $prevNoReg) { Remove-Item Env:WAR_BYOA_NO_REGISTRY -ErrorAction SilentlyContinue } else { $env:WAR_BYOA_NO_REGISTRY = $prevNoReg }
         }

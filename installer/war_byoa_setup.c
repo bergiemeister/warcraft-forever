@@ -1666,6 +1666,7 @@ int main(int argc, char **argv)
     int opt_quiet = 0;
     int opt_verbose = 0;
     int opt_verify_payload = 0;
+    int opt_assets_only = 0;
     WarByoaDetectedSource sources[WAR_BYOA_MAX_SOURCES];
     int found_count = 0;
     int i;
@@ -1739,6 +1740,8 @@ int main(int argc, char **argv)
             opt_verbose = 1;
         } else if (strcmp(a, "--verify-payload") == 0) {
             opt_verify_payload = 1;
+        } else if (strcmp(a, "--assets-only") == 0) {
+            opt_assets_only = 1;
         } else {
             fprintf(stderr, "Unknown or incomplete option: %s\n", a);
             return 2;
@@ -1867,7 +1870,7 @@ int main(int argc, char **argv)
         if (payload && payload_size > 0) {
             opts.payload_data = payload;
             opts.payload_size = payload_size;
-        } else {
+        } else if (!opt_assets_only) {
             opts.port_source_dir = exe_dir;
         }
 
