@@ -106,7 +106,6 @@ jobs:
         with:
           name: Warcraft-Forever-install
           path: |
-            release/Warcraft-Forever-install.zip
             release/Warcraft-Forever-install/Warcraft-Forever-install.exe
             release/Warcraft-Forever-install/SHA256SUMS.txt
             release/Warcraft-Forever-install/README.md

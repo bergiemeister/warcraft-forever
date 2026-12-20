@@ -94,7 +94,11 @@ foreach ($entry in $allEntries) {
 }
 
 Write-Host "[4/4] Creating and auditing GitHub release ZIP: $zipPath"
-Compress-Archive -Path (Join-Path $pkgDir "*") -DestinationPath $zipPath -CompressionLevel Optimal
+if (Test-Path -LiteralPath $zipPath) {
+    Remove-Item -LiteralPath $zipPath -Force
+}
+$zipInputFiles = @(Get-ChildItem -LiteralPath $pkgDir -File | ForEach-Object { $_.FullName })
+Compress-Archive -Path $zipInputFiles -DestinationPath $zipPath -CompressionLevel Optimal -Force
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
@@ -104,6 +108,9 @@ try {
         throw "ABORTED: ZIP entry count mismatch ($($zipEntries.Count) != $($allowedFiles.Count)): $($zipEntries -join ', ')"
     }
     foreach ($ze in $zipEntries) {
+        if ($ze -match '[\\/]' -or $ze -match '\.zip$') {
+            throw "ABORTED: Nested path or archive inside release ZIP: $ze"
+        }
         if ($allowedFiles -notcontains $ze) {
             throw "ABORTED: Unexpected entry inside release ZIP: $ze"
         }
