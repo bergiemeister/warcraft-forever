@@ -66,31 +66,65 @@ jobs:
       - name: Audit release artifacts (0 original assets, 0 playable Beta/Game binaries)
         shell: pwsh
         run: |
-          $v = "${{ steps.ver.outputs.version }}"
-          $relDir = "release\Warcraft-Orc-and-Humans-Forever-BYOA-v$v"
-          $zipPath = "release\Warcraft-Orc-and-Humans-Forever-BYOA-v$v.zip"
+          $relDir = "release\Warcraft-Forever-install"
+          $zipPath = "release\Warcraft-Forever-install.zip"
           if (-not (Test-Path -LiteralPath $zipPath)) { throw "Missing $zipPath" }
+
           $files = Get-ChildItem -LiteralPath $relDir -Recurse -Force
           Write-Host "Release directory contents:"
           $files | Select-Object Name, Length | Format-Table -AutoSize
-          $setupExe = Join-Path $relDir "Warcraft-Orc-and-Humans-Forever-Setup-v$v.exe"
-          & $setupExe --verify-payload
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $forbidden = $files | Where-Object {
+            $_.PSIsContainer -or
+            $_.Name -match '^(DATA|DRIVERS|saves|OriginalInstalls|Beta|Game|WAR\.EXE|SDL2\.dll|Warcraft Orc & Humans Forever\.exe|war-native\.exe)$' -or
+            $_.Extension -match '^\.(WAR|MPQ|SMK|WAV|OGG|VOC|PAL|FLI|FLC|MID|XMI|BIN|CUE|MDI|DIG|OPL|AD|sav|dll)$'
+          }
+          if ($forbidden) {
+            throw "ABORTED: Forbidden asset or playable file in release output: $($forbidden.FullName -join ', ')"
+          }
+
+          $instExe = Join-Path $relDir "Warcraft-Forever-install.exe"
+          $vp = Start-Process -FilePath $instExe -ArgumentList "--verify-payload" -Wait -NoNewWindow -PassThru
+          if ($vp.ExitCode -ne 0) { throw "--verify-payload failed with $($vp.ExitCode)" }
+
+          $sums = Get-Content -LiteralPath (Join-Path $relDir "SHA256SUMS.txt")
+          Write-Host "SHA256SUMS.txt:"
+          $sums | ForEach-Object { Write-Host "  $_" }
+          foreach ($line in $sums) {
+            if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
+              $expected = $Matches[1]
+              $fname = $Matches[2]
+              $actual = (Get-FileHash -LiteralPath (Join-Path $relDir $fname) -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($actual -ne $expected) { throw "SHA256 mismatch for $fname ($actual != $expected)" }
+            } else {
+              throw "Malformed SHA256SUMS line: $line"
+            }
+          }
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: byoa-installer-v${{ steps.ver.outputs.version }}
+          name: Warcraft-Forever-install
           path: |
-            release/Warcraft-Orc-and-Humans-Forever-BYOA-v${{ steps.ver.outputs.version }}.zip
-            release/Warcraft-Orc-and-Humans-Forever-BYOA-v${{ steps.ver.outputs.version }}/Warcraft-Orc-and-Humans-Forever-Setup-v${{ steps.ver.outputs.version }}.exe
-            release/Warcraft-Orc-and-Humans-Forever-BYOA-v${{ steps.ver.outputs.version }}/SHA256SUMS.txt
+            release/Warcraft-Forever-install.zip
+            release/Warcraft-Forever-install/Warcraft-Forever-install.exe
+            release/Warcraft-Forever-install/SHA256SUMS.txt
+            release/Warcraft-Forever-install/README.md
+            release/Warcraft-Forever-install/LICENSE
+            release/Warcraft-Forever-install/THIRD_PARTY_NOTICES.md
 
-      - name: Publish GitHub Release on tag push
+      - name: Publish public GitHub Release on tag push
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: Warcraft Orc & Humans Forever ${{ github.ref_name }} (BYOA Installer)
+          draft: false
+          prerelease: false
+          generate_release_notes: true
           files: |
-            release/Warcraft-Orc-and-Humans-Forever-BYOA-v${{ steps.ver.outputs.version }}.zip
-            release/Warcraft-Orc-and-Humans-Forever-BYOA-v${{ steps.ver.outputs.version }}/Warcraft-Orc-and-Humans-Forever-Setup-v${{ steps.ver.outputs.version }}.exe
-            release/Warcraft-Orc-and-Humans-Forever-BYOA-v${{ steps.ver.outputs.version }}/SHA256SUMS.txt
+            release/Warcraft-Forever-install/Warcraft-Forever-install.exe
+            release/Warcraft-Forever-install/SHA256SUMS.txt
+            release/Warcraft-Forever-install/README.md
+            release/Warcraft-Forever-install/LICENSE
+            release/Warcraft-Forever-install/THIRD_PARTY_NOTICES.md
+            release/Warcraft-Forever-install.zip

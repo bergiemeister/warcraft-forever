@@ -67,17 +67,18 @@ existing legal installation:
 .\build.ps1            # builds console dev binary build\war-native.exe + BYOA tools
 .\build.ps1 -Gui       # builds window-only build\Warcraft Orc & Humans Forever.exe, uninstall.exe,
                        # Warcraft-BYOA-Installer.exe, and self-contained Setup-v0.7.2.exe
-.\build-release.ps1    # builds the GitHub BYOA-only release package in release\ (Setup .exe +
-                       # README.md, LICENSE, THIRD_PARTY_NOTICES.md, SHA256SUMS.txt + .zip)
+.\build-release.ps1    # builds the GitHub BYOA-only release package in release\Warcraft-Forever-install\
+                       # (Warcraft-Forever-install.exe, README.md, LICENSE, THIRD_PARTY_NOTICES.md,
+                       # SHA256SUMS.txt + Warcraft-Forever-install.zip)
 .\build-tests.ps1      # builds & runs core unit/integration tests against your local DATA\ folder
 .\build-beta.ps1       # LOCAL TEST ONLY: builds gitignored ..\..\Beta\Beta-Test-v0.7.2\{Game, Installer}
 ```
 
 > **GitHub Release Policy:** Public GitHub releases ship **only** the
 > asset-free BYOA Setup Installer package produced by `.\build-release.ps1`
-> (`Warcraft-Orc-and-Humans-Forever-Setup-v0.7.2.exe`, `README.md`, `LICENSE`,
-> `THIRD_PARTY_NOTICES.md`, `SHA256SUMS.txt`). Playable `Beta\` / `Game\`
-> folders are strictly local-only and excluded via `.gitignore`.
+> (`Warcraft-Forever-install.exe`, `README.md`, `LICENSE`,
+> `THIRD_PARTY_NOTICES.md`, `SHA256SUMS.txt`, and `Warcraft-Forever-install.zip`).
+> Playable `Beta\` / `Game\` folders are strictly local-only and excluded via `.gitignore`.
 
 ---
 

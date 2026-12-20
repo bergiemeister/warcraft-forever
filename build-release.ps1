@@ -30,13 +30,8 @@ if (-not (Test-Path -LiteralPath $setupExe)) {
     throw "Missing $setupExe. Run .\build.ps1 -Gui -Version `"$Version`" first."
 }
 
-Write-Host "[2/4] Verifying embedded asset-free BYOA payload..."
-$vpProc = Start-Process -FilePath $setupExe -ArgumentList "--verify-payload" -Wait -NoNewWindow -PassThru
-if ($vpProc.ExitCode -ne 0) {
-    throw "Setup.exe payload verification failed ($($vpProc.ExitCode))"
-}
-
-$pkgName = "Warcraft-Orc-and-Humans-Forever-BYOA-v$Version"
+$releaseExeName = "Warcraft-Forever-install.exe"
+$pkgName = "Warcraft-Forever-install"
 $pkgDir = Join-Path $ReleaseRoot $pkgName
 $zipPath = Join-Path $ReleaseRoot "$pkgName.zip"
 
@@ -48,7 +43,7 @@ if (Test-Path -LiteralPath $zipPath) {
 }
 New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null
 
-Write-Host "[3/4] Staging GitHub BYOA-only release package: $pkgDir"
+Write-Host "[2/4] Staging GitHub BYOA-only release package ($pkgDir)..."
 $requiredDocs = @("README.md", "LICENSE", "THIRD_PARTY_NOTICES.md")
 foreach ($doc in $requiredDocs) {
     $docPath = Join-Path $here $doc
@@ -57,9 +52,17 @@ foreach ($doc in $requiredDocs) {
     }
     Copy-Item -LiteralPath $docPath -Destination $pkgDir -Force
 }
-Copy-Item -LiteralPath $setupExe -Destination $pkgDir -Force
 
-# Generate SHA256SUMS.txt for all staged release files
+$releaseExe = Join-Path $pkgDir $releaseExeName
+Copy-Item -LiteralPath $setupExe -Destination $releaseExe -Force
+
+Write-Host "[3/4] Verifying embedded asset-free BYOA payload on $releaseExeName..."
+$vpProc = Start-Process -FilePath $releaseExe -ArgumentList "--verify-payload" -Wait -NoNewWindow -PassThru
+if ($vpProc.ExitCode -ne 0) {
+    throw "$releaseExeName payload verification failed ($($vpProc.ExitCode))"
+}
+
+# Generate SHA256SUMS.txt for all staged release files (covering Warcraft-Forever-install.exe + docs)
 $sumLines = @()
 $stagedFiles = Get-ChildItem -LiteralPath $pkgDir -File | Sort-Object Name
 foreach ($f in $stagedFiles) {
@@ -70,7 +73,7 @@ Set-Content -LiteralPath (Join-Path $pkgDir "SHA256SUMS.txt") -Value $sumLines -
 
 # Strict whitelist & zero-asset / zero-playable-beta check
 $allowedFiles = @(
-    $setupExeName,
+    $releaseExeName,
     "README.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
@@ -82,7 +85,7 @@ foreach ($entry in $allEntries) {
         throw "ABORTED: Unexpected subdirectory in GitHub release package: $($entry.FullName)"
     }
     if ($allowedFiles -notcontains $entry.Name) {
-        throw "ABORTED: Unexpected file in GitHub release package (must contain BYOA Setup + docs/checksum only): $($entry.FullName)"
+        throw "ABORTED: Unexpected file in GitHub release package (must contain BYOA installer + docs/checksum only): $($entry.FullName)"
     }
     if ($entry.Name -match '^(DATA|DRIVERS|saves|OriginalInstalls|Beta|Game|WAR\.EXE|SDL2\.dll|Warcraft Orc & Humans Forever\.exe|war-native\.exe)$' -or
         $entry.Extension -match '^\.(WAR|MPQ|SMK|WAV|OGG|VOC|PAL|FLI|FLC|MID|XMI|BIN|CUE|MDI|DIG|OPL|AD|sav|dll)$') {
