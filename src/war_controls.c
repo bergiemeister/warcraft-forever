@@ -1384,14 +1384,39 @@ void war_controls_update(WarControls *controls, WarGameplay *gameplay,
                 0x000cu) == 0x000cu) {
         uint8_t wowner =
             gameplay->session->sim.wall_owner[tile_y * WAR_MAP_SIZE + tile_x];
+        int is_siege_wall = war_sim_is_wall_tile(&gameplay->session->sim,
+                                                 tile_x, tile_y);
+        int has_siege = 0;
 
-        controls->cursor_shape =
-            (wowner == 0 ||
-             !war_sim_are_allies(&gameplay->session->sim,
-                                 (uint8_t)((wowner - 1u) & 3u),
-                                 gameplay->session->fog_owner))
-                ? WAR_CONTROL_CURSOR_ENEMY_TARGET
-                : WAR_CONTROL_CURSOR_TARGET;
+        if (is_siege_wall) {
+            int si;
+
+            for (si = 0; si < gameplay->session->sim.selected_count; si++) {
+                uint16_t idx = gameplay->session->sim.selected[si];
+
+                if (idx < (uint16_t)gameplay->session->sim.count) {
+                    const WarSimUnit *su = &gameplay->session->sim.units[idx];
+
+                    if (su->active &&
+                        war_gameplay_is_controllable(gameplay->session, su) &&
+                        war_sim_is_siege(su->type)) {
+                        has_siege = 1;
+                        break;
+                    }
+                }
+            }
+        }
+        if (is_siege_wall && !has_siege) {
+            controls->cursor_shape = WAR_CONTROL_CURSOR_NO_TARGET;
+        } else {
+            controls->cursor_shape =
+                (wowner == 0 ||
+                 !war_sim_are_allies(&gameplay->session->sim,
+                                     (uint8_t)((wowner - 1u) & 3u),
+                                     gameplay->session->fog_owner))
+                    ? WAR_CONTROL_CURSOR_ENEMY_TARGET
+                    : WAR_CONTROL_CURSOR_TARGET;
+        }
     } else if ((controls->target_kind == WAR_COMMAND_REPAIR ||
                 controls->target_kind == WAR_COMMAND_HARVEST ||
                 controls->target_kind == WAR_COMMAND_RETURN) &&

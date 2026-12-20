@@ -7529,18 +7529,46 @@ int main(int argc, char **argv)
                     war_sim_select(s, sel1, 1);
                     war_sim_order(s, (int16_t)wx, (int16_t)wy, 0,
                                   WAR_ORDER_ATTACK);
-                    for (k = 0; k < 600 &&
-                                (fx_sess.terrain.flags[wy * 64 + wx] &
-                                 0x000cu) == 0x000cu;
-                         k++) {
+                    for (k = 0; k < 120; k++) {
                         war_sim_tick(s);
                     }
                     if (!check((fx_sess.terrain.flags[wy * 64 + wx] & 0x000cu) ==
-                                   0,
-                               "unit can attack and destroy built wall")) {
+                                   0x000cu,
+                               "non-siege unit cannot attack built wall")) {
                         war_session_shutdown(&fx_sess);
                         free(war);
                         return 1;
+                    }
+                    {
+                        uint16_t cat_idx = (uint16_t)s->count;
+
+                        memset(&s->units[cat_idx], 0, sizeof(s->units[cat_idx]));
+                        s->units[cat_idx].active = 1;
+                        s->units[cat_idx].owner = 0;
+                        s->units[cat_idx].type = 4; /* Human Catapult */
+                        s->units[cat_idx].hp = 120;
+                        s->units[cat_idx].tx = (int16_t)(wx - 5);
+                        s->units[cat_idx].ty = (int16_t)wy;
+                        s->units[cat_idx].px = (wx - 5) * 16;
+                        s->units[cat_idx].py = wy * 16;
+                        s->count++;
+                        sel1[0] = cat_idx;
+                        war_sim_select(s, sel1, 1);
+                        war_sim_order(s, (int16_t)wx, (int16_t)wy, 0,
+                                      WAR_ORDER_ATTACK);
+                        for (k = 0; k < 400 &&
+                                    (fx_sess.terrain.flags[wy * 64 + wx] &
+                                     0x000cu) == 0x000cu;
+                             k++) {
+                            war_sim_tick(s);
+                        }
+                        if (!check((fx_sess.terrain.flags[wy * 64 + wx] &
+                                    0x000cu) == 0,
+                                   "siege weapon can attack and destroy built wall")) {
+                            war_session_shutdown(&fx_sess);
+                            free(war);
+                            return 1;
+                        }
                     }
                 }
 
@@ -13515,6 +13543,495 @@ int main(int argc, char **argv)
                                "Dungeon Skirmish AI activates combat waves promptly")) {
                         free(war);
                         return 1;
+                    }
+                }
+
+                /* 10x. Co-op Orc M11 (0x8c) allies AI owners 1..3 & hides enemy fights/FX under fog */
+                {
+                    static WarSession m11;
+                    static WarSession m11_loaded;
+                    static uint8_t m11_blob[65536];
+                    size_t m11_blob_len = 0;
+                    int infight = 0;
+                    int fog_leaked = 0;
+                    int found_o1 = -1;
+                    int found_o2 = -1;
+
+                    if (!check(war_session_init_coop(&m11, war, war_size, 0x8cu,
+                                                     0, 777u, WAR_AI_HARD, 1),
+                               "init Co-op Orc M11 (0x8c)")) {
+                        free(war);
+                        return 1;
+                    }
+                    war_sim_set_gameplay_new(&m11.sim, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                    if (!check(war_sim_are_allies(&m11.sim, 1, 2) &&
+                                   war_sim_are_allies(&m11.sim, 1, 3) &&
+                                   !war_sim_are_allies(&m11.sim, 0, 1) &&
+                                   !war_sim_are_allies(&m11.sim, 0, 2),
+                               "Co-op campaign allies AI owners 1..3 against player 0")) {
+                        war_session_shutdown(&m11);
+                        free(war);
+                        return 1;
+                    }
+                    for (int k = 0; k < m11.sim.count; k++) {
+                        if (m11.sim.units[k].active &&
+                            !war_sim_is_building(&m11.sim.units[k]) &&
+                            m11.sim.units[k].type != 2 &&
+                            m11.sim.units[k].type != 3) {
+                            if (m11.sim.units[k].owner == 1 && found_o1 < 0) {
+                                found_o1 = k;
+                            } else if (m11.sim.units[k].owner == 2 && found_o2 < 0) {
+                                found_o2 = k;
+                            }
+                        }
+                    }
+                    if (found_o1 >= 0 && found_o2 >= 0) {
+                        /* Place an owner 1 & owner 2 combat unit adjacent in fog to prove they never fight */
+                        m11.sim.units[found_o1].tx = 30;
+                        m11.sim.units[found_o1].ty = 15;
+                        m11.sim.units[found_o1].px = 30 * 16;
+                        m11.sim.units[found_o1].py = 15 * 16;
+                        m11.sim.units[found_o2].tx = 31;
+                        m11.sim.units[found_o2].ty = 15;
+                        m11.sim.units[found_o2].px = 31 * 16;
+                        m11.sim.units[found_o2].py = 15 * 16;
+                        uint16_t hp1_before = m11.sim.units[found_o1].hp;
+                        uint16_t hp2_before = m11.sim.units[found_o2].hp;
+                        for (int t = 0; t < 160; t++) {
+                            war_sim_tick(&m11.sim);
+                            war_ai_tick(&m11.sim);
+                            war_fog_rebuild(&m11.fog, &m11.sim, 0, 0);
+                            if (m11.sim.units[found_o1].target_ref == (uint16_t)(found_o2 + 1) ||
+                                m11.sim.units[found_o2].target_ref == (uint16_t)(found_o1 + 1)) {
+                                infight = 1;
+                            }
+                        }
+                        if (m11.sim.units[found_o1].hp < hp1_before ||
+                            m11.sim.units[found_o2].hp < hp2_before) {
+                            infight = 1;
+                        }
+                        if (war_fog_in_sight(&m11.fog, 30, 15) ||
+                            war_fog_visible(&m11.fog, 30, 15, 0) ||
+                            war_fog_in_sight(&m11.fog, 31, 15) ||
+                            war_fog_visible(&m11.fog, 31, 15, 0)) {
+                            fog_leaked = 1;
+                        }
+                    } else {
+                        infight = 1;
+                    }
+                    if (!check(!infight && !fog_leaked,
+                               "Co-op Orc M11 NewExp: human AI factions 1 & 2 do not fight each other and stay hidden under fog")) {
+                        war_session_shutdown(&m11);
+                        free(war);
+                        return 1;
+                    }
+                    m11_blob_len = war_save_serialize(&m11, m11_blob, sizeof(m11_blob));
+                    if (!check(m11_blob_len > 0 &&
+                                   war_save_deserialize(&m11_loaded, war, war_size,
+                                                        m11_blob, m11_blob_len) &&
+                                   war_sim_are_allies(&m11_loaded.sim, 1, 2) &&
+                                   war_sim_are_allies(&m11_loaded.sim, 1, 3),
+                               "Co-op Orc M11 save/load preserves AI team alliance")) {
+                        war_session_shutdown(&m11);
+                        war_session_shutdown(&m11_loaded);
+                        free(war);
+                        return 1;
+                    }
+                    war_session_shutdown(&m11_loaded);
+
+                    /* Fog isolation: enemy-vs-enemy combat, NewExp self/enemy casts, hazards & projectiles do not leak under fog */
+                    {
+                        static WarSession fs;
+                        static WarGameplay fgp;
+                        SDL_Surface *surf;
+                        SDL_Renderer *sren;
+                        uint16_t esel[1] = {1};
+                        int non_black = 0;
+
+                        if (!check(war_session_init(&fs, war, war_size, 0x77u, 0, 0),
+                                   "init 0x77 for fog isolation test")) {
+                            war_session_shutdown(&m11);
+                            free(war);
+                            return 1;
+                        }
+                        fs.sim.ai_enabled = 0;
+                        fs.sim.team[1] = 1;
+                        fs.sim.team[2] = 2; /* skirmish-style hostile enemies 1 vs 2 */
+                        fs.sim.count = 3;
+                        /* Owner 0 unit far away at (5,5) */
+                        memset(&fs.sim.units[0], 0, sizeof(fs.sim.units[0]));
+                        fs.sim.units[0].active = 1; fs.sim.units[0].owner = 0;
+                        fs.sim.units[0].type = 0x00; fs.sim.units[0].hp = 60;
+                        fs.sim.units[0].tx = 5; fs.sim.units[0].ty = 5;
+                        fs.sim.units[0].px = 5 * 16; fs.sim.units[0].py = 5 * 16;
+                        /* Owner 1 Archer at (40,40) */
+                        memset(&fs.sim.units[1], 0, sizeof(fs.sim.units[1]));
+                        fs.sim.units[1].active = 1; fs.sim.units[1].owner = 1;
+                        fs.sim.units[1].type = 0x08; fs.sim.units[1].hp = 40;
+                        fs.sim.units[1].tx = 40; fs.sim.units[1].ty = 40;
+                        fs.sim.units[1].px = 40 * 16; fs.sim.units[1].py = 40 * 16;
+                        /* Owner 2 Footman at (42,40) */
+                        memset(&fs.sim.units[2], 0, sizeof(fs.sim.units[2]));
+                        fs.sim.units[2].active = 1; fs.sim.units[2].owner = 2;
+                        fs.sim.units[2].type = 0x00; fs.sim.units[2].hp = 60;
+                        fs.sim.units[2].tx = 42; fs.sim.units[2].ty = 40;
+                        fs.sim.units[2].px = 42 * 16; fs.sim.units[2].py = 40 * 16;
+                        war_sim_set_gameplay_new(&fs.sim, WAR_GAMEPLAY_NEW_EXPERIENCE);
+                        fs.sim.units[1].mana = 100;
+                        for (int k = 0; k < WAR_FOG_MAP_SIZE; k++) {
+                            fs.fog.map[k] = 0x0a0au;
+                        }
+                        war_fog_rebuild(&fs.fog, &fs.sim, 0, 0);
+
+                        war_sim_select(&fs.sim, esel, 1);
+                        war_sim_order(&fs.sim, 42, 40, 3, WAR_ORDER_ATTACK);
+                        war_sim_unit_exp_cast(&fs.sim, &fs.sim.units[1], 0, 42, 40, 3);
+                        for (int t = 0; t < 5; t++) {
+                            war_sim_tick(&fs.sim);
+                        }
+                        /* Also spawn a Blizzard hazard at (41,40) in fog */
+                        fs.sim.hazards[0].active = 1;
+                        fs.sim.hazards[0].kind = WAR_HAZARD_BLIZZARD;
+                        fs.sim.hazards[0].owner = 1;
+                        fs.sim.hazards[0].tx = 41;
+                        fs.sim.hazards[0].ty = 40;
+                        fs.sim.hazards[0].ticks = 60;
+                        war_fog_rebuild(&fs.fog, &fs.sim, 0, 0);
+
+                        if (!check(!war_fog_in_sight(&fs.fog, 40, 40) &&
+                                       !war_fog_visible(&fs.fog, 40, 40, 0) &&
+                                       !war_fog_in_sight(&fs.fog, 42, 40),
+                                   "enemy-vs-enemy combat & casts under fog do not uncover player fog")) {
+                            war_session_shutdown(&fs);
+                            war_session_shutdown(&m11);
+                            free(war);
+                            return 1;
+                        }
+                        war_gameplay_enter(&fgp, &fs, 1);
+                        war_session_center_on_tile(&fs, 41, 40);
+                        surf = SDL_CreateRGBSurfaceWithFormat(
+                            0, 640, 400, 32, SDL_PIXELFORMAT_ARGB8888);
+                        sren = surf ? SDL_CreateSoftwareRenderer(surf) : NULL;
+                        if (surf && sren) {
+                            const uint32_t *pix = (const uint32_t *)surf->pixels;
+                            int total = 640 * 400;
+
+                            SDL_SetRenderDrawColor(sren, 0, 0, 0, 255);
+                            SDL_RenderClear(sren);
+                            war_gameplay_units_render_scaled(sren, &fgp, 144, 24, 2);
+                            for (int p = 0; p < total; p++) {
+                                if ((pix[p] & 0x00ffffffu) != 0u) {
+                                    non_black++;
+                                }
+                            }
+                        }
+                        if (sren) {
+                            war_graphics_invalidate_renderer(sren);
+                            war_terrain_invalidate_renderer(sren);
+                            war_fog_invalidate_renderer(sren);
+                            war_hud_invalidate_renderer(sren);
+                            war_gameplay_hud_invalidate_renderer(sren);
+                            SDL_DestroyRenderer(sren);
+                        }
+                        if (surf) {
+                            SDL_FreeSurface(surf);
+                        }
+                        war_gameplay_leave(&fgp);
+                        war_session_shutdown(&fs);
+                        if (!check(non_black == 0,
+                                   "projectiles, FX & hazards under fog render 0 pixels")) {
+                            war_session_shutdown(&m11);
+                            free(war);
+                            return 1;
+                        }
+                    }
+                    war_session_shutdown(&m11);
+                }
+
+                /* 10y. M11 forest spawn, wall siege-only & AI siege, wall demolish ground, pathing stability, gold mine inside/facing */
+                {
+                    /* 1) Orc M11 (0x8c) starting mobile units are never trapped in forest and can move out */
+                    static WarSession o11;
+                    int any_blocked_spawn = 0;
+                    int warlock_idx = -1;
+
+                    if (!check(war_session_init_coop(&o11, war, war_size, 0x8cu,
+                                                     0, 555u, WAR_AI_HARD, 1),
+                               "init 0x8c for starting unit forest check")) {
+                        free(war);
+                        return 1;
+                    }
+                    for (int k = 0; k < o11.sim.count; k++) {
+                        const WarSimUnit *u = &o11.sim.units[k];
+
+                        if (!u->active || war_sim_is_building(u) ||
+                            u->type == WAR_SIM_CORPSE_TYPE) {
+                            continue;
+                        }
+                        if ((o11.terrain.flags[u->ty * WAR_MAP_SIZE + u->tx] &
+                             0x03ccu) != 0) {
+                            any_blocked_spawn = 1;
+                        }
+                        if (u->owner == 0 && u->type == 0x0bu && warlock_idx < 0) {
+                            warlock_idx = k;
+                        }
+                    }
+                    if (warlock_idx >= 0) {
+                        uint16_t wsel[1] = {(uint16_t)warlock_idx};
+
+                        war_sim_select(&o11.sim, wsel, 1);
+                        war_sim_order(&o11.sim, 34, 55, 0, WAR_ORDER_MOVE);
+                        for (int t = 0; t < 160; t++) {
+                            war_sim_tick(&o11.sim);
+                        }
+                    }
+                    if (!check(!any_blocked_spawn && warlock_idx >= 0 &&
+                                   o11.sim.units[warlock_idx].tx == 34 &&
+                                   o11.sim.units[warlock_idx].ty == 55,
+                               "Orc M11 starting units spawn outside forest and move freely")) {
+                        war_session_shutdown(&o11);
+                        free(war);
+                        return 1;
+                    }
+
+                    /* 2) Wall demolish on both clear ground and chopped-tree tiles never produces tile 0 (black) */
+                    {
+                        int tree_x = -1;
+                        int tree_y = -1;
+                        int clear_x = -1;
+                        int clear_y = -1;
+
+                        for (int ty = 1; ty < 63; ty++) {
+                            for (int tx = 1; tx < 63; tx++) {
+                                uint16_t fl = o11.terrain.flags[ty * WAR_MAP_SIZE + tx];
+
+                                if (tree_x < 0 && (fl & 0x0080u) != 0 &&
+                                    war_terrain_is_tree(&o11.terrain, tx, ty)) {
+                                    tree_x = tx;
+                                    tree_y = ty;
+                                }
+                                if (clear_x < 0 && fl == 0 &&
+                                    o11.terrain.tiles[ty * WAR_MAP_SIZE + tx] != 0) {
+                                    clear_x = tx;
+                                    clear_y = ty;
+                                }
+                            }
+                        }
+                        int wall_demolish_ok = 0;
+                        if (tree_x >= 0 && clear_x >= 0) {
+                            war_terrain_chop_tree(&o11.terrain, tree_x, tree_y);
+                            o11.terrain.flags[tree_y * WAR_MAP_SIZE + tree_x] &=
+                                (uint16_t)~0x0080u;
+                            war_terrain_place_wall(&o11.terrain, tree_x, tree_y);
+                            war_terrain_place_wall(&o11.terrain, clear_x, clear_y);
+                            war_terrain_remove_road_or_wall(&o11.terrain, tree_x,
+                                                            tree_y);
+                            war_terrain_remove_road_or_wall(&o11.terrain,
+                                                            clear_x, clear_y);
+                            wall_demolish_ok =
+                                ((o11.terrain.tiles[tree_y * WAR_MAP_SIZE + tree_x] &
+                                  0x7ffu) != 0) &&
+                                ((o11.terrain.flags[tree_y * WAR_MAP_SIZE + tree_x] &
+                                  0x03ffu) == 0) &&
+                                ((o11.terrain.tiles[clear_y * WAR_MAP_SIZE + clear_x] &
+                                  0x7ffu) != 0) &&
+                                ((o11.terrain.flags[clear_y * WAR_MAP_SIZE + clear_x] &
+                                  0x03ffu) == 0);
+                        }
+                        if (!check(wall_demolish_ok,
+                                   "demolishing wall on chopped tree or ground restores non-black tile")) {
+                            war_session_shutdown(&o11);
+                            free(war);
+                            return 1;
+                        }
+                    }
+                    war_session_shutdown(&o11);
+
+                    /* 3) AI builds Catapults against walls on EASY/NORMAL/HARD, NOT on CLASSIC */
+                    for (int ci = 0; ci < 2; ci++) {
+                        static WarSession ws;
+                        uint8_t diff = (ci == 0) ? WAR_AI_CLASSIC : WAR_AI_MEDIUM;
+                        int ai_siege = 0;
+
+                        if (!check(war_session_init(&ws, war, war_size, 0x77u,
+                                                    0, 0),
+                                   "init 0x77 for AI wall siege test")) {
+                            free(war);
+                            return 1;
+                        }
+                        war_sim_set_ai_enabled(&ws.sim, 1);
+                        war_sim_set_difficulty(&ws.sim, diff);
+                        /* Give AI (owner 1) a Town Hall, Barracks, Farm, Lumber Mill, Blacksmith + Gold/Lumber */
+                        ws.sim.count = 6;
+                        memset(ws.sim.units, 0, sizeof(ws.sim.units[0]) * 6);
+                        /* Player 0 Town Hall + Wall at (12, 10) */
+                        ws.sim.units[0].active = 1; ws.sim.units[0].owner = 0;
+                        ws.sim.units[0].type = 0x28; ws.sim.units[0].hp = 1200;
+                        ws.sim.units[0].tx = 10; ws.sim.units[0].ty = 10;
+                        ws.sim.units[0].px = 10 * 16; ws.sim.units[0].py = 10 * 16;
+                        war_terrain_place_wall(&ws.terrain, 14, 10);
+                        ws.sim.wall_owner[10 * WAR_MAP_SIZE + 14] = 1u; /* owner 0 wall */
+                        /* AI 1 base at (40, 40) */
+                        ws.sim.units[1].active = 1; ws.sim.units[1].owner = 1;
+                        ws.sim.units[1].type = 0x29; ws.sim.units[1].hp = 1200;
+                        ws.sim.units[1].tx = 40; ws.sim.units[1].ty = 40;
+                        ws.sim.units[1].px = 40 * 16; ws.sim.units[1].py = 40 * 16;
+                        ws.sim.units[1].gold = 4000;
+                        ws.sim.lumber[1] = 2000;
+                        ws.sim.units[2].active = 1; ws.sim.units[2].owner = 1;
+                        ws.sim.units[2].type = 0x23; ws.sim.units[2].hp = 800;
+                        ws.sim.units[2].tx = 44; ws.sim.units[2].ty = 40;
+                        ws.sim.units[2].px = 44 * 16; ws.sim.units[2].py = 40 * 16;
+                        ws.sim.units[3].active = 1; ws.sim.units[3].owner = 1;
+                        ws.sim.units[3].type = 0x2b; ws.sim.units[3].hp = 600;
+                        ws.sim.units[3].tx = 40; ws.sim.units[3].ty = 44;
+                        ws.sim.units[3].px = 40 * 16; ws.sim.units[3].py = 44 * 16;
+                        ws.sim.units[4].active = 1; ws.sim.units[4].owner = 1;
+                        ws.sim.units[4].type = 0x2f; ws.sim.units[4].hp = 775;
+                        ws.sim.units[4].tx = 44; ws.sim.units[4].ty = 44;
+                        ws.sim.units[4].px = 44 * 16; ws.sim.units[4].py = 44 * 16;
+                        ws.sim.units[5].active = 1; ws.sim.units[5].owner = 1;
+                        ws.sim.units[5].type = 0x21; ws.sim.units[5].hp = 400;
+                        ws.sim.units[5].tx = 38; ws.sim.units[5].ty = 40;
+                        ws.sim.units[5].px = 38 * 16; ws.sim.units[5].py = 40 * 16;
+                        for (int t = 0; t < 400; t++) {
+                            war_sim_tick(&ws.sim);
+                        }
+                        for (int k = 0; k < ws.sim.count; k++) {
+                            const WarSimUnit *u = &ws.sim.units[k];
+
+                            if (u->active && u->owner == 1 &&
+                                (war_sim_is_siege(u->type) ||
+                                 (u->train_queued &&
+                                  war_sim_is_siege(u->train_type)))) {
+                                ai_siege++;
+                            }
+                        }
+                        war_session_shutdown(&ws);
+                        if (ci == 0) {
+                            if (!check(ai_siege == 0,
+                                       "CLASSIC AI does not produce extra siege for enemy walls")) {
+                                free(war);
+                                return 1;
+                            }
+                        } else {
+                            if (!check(ai_siege >= 1,
+                                       "NORMAL AI produces siege weapons when enemy has walls")) {
+                                free(war);
+                                return 1;
+                            }
+                        }
+                    }
+
+                    /* 4) 12-unit squad moves cleanly without wandering backwards ("Wuseln") */
+                    {
+                        static WarSim sq;
+                        uint16_t ssel[12];
+                        int regressed = 0;
+                        int arrived = 1;
+
+                        war_sim_init(&sq, 333u);
+                        sq.count = 12;
+                        for (int k = 0; k < 12; k++) {
+                            sq.units[k].active = 1;
+                            sq.units[k].owner = 0;
+                            sq.units[k].type = (k >= 8) ? 8u : 0u;
+                            sq.units[k].hp = 60;
+                            sq.units[k].tx = (int16_t)(10 + (k % 4));
+                            sq.units[k].ty = (int16_t)(20 + (k / 4));
+                            sq.units[k].px = sq.units[k].tx * 16;
+                            sq.units[k].py = sq.units[k].ty * 16;
+                            ssel[k] = (uint16_t)k;
+                        }
+                        war_sim_select(&sq, ssel, 12);
+                        war_sim_order(&sq, 30, 21, 0, WAR_ORDER_MOVE);
+                        for (int t = 0; t < 480; t++) {
+                            war_sim_tick(&sq);
+                            for (int k = 0; k < 12; k++) {
+                                if (sq.units[k].tx < 9) {
+                                    regressed = 1;
+                                }
+                            }
+                        }
+                        for (int k = 0; k < 12; k++) {
+                            if (sq.units[k].tx < 26 || sq.units[k].tx > 34 ||
+                                sq.units[k].ty < 16 || sq.units[k].ty > 25) {
+                                arrived = 0;
+                            }
+                        }
+                        if (!check(!regressed && arrived,
+                                   "12-unit mixed squad marches cleanly without wandering backwards")) {
+                            free(war);
+                            return 1;
+                        }
+                    }
+
+                    /* 5) Gold mining: active worker hides inside mine (no chop anim) & queued worker faces mine */
+                    {
+                        static WarSession gs;
+                        static WarGameplay gg;
+                        uint16_t wsel[2] = {0, 1};
+                        int saw_inside_clean = 0;
+                        int saw_queued_facing_mine = 0;
+
+                        if (!check(war_session_init(&gs, war, war_size, 0x77u,
+                                                    0, 0),
+                                   "init 0x77 for gold mine inside/facing test")) {
+                            free(war);
+                            return 1;
+                        }
+                        gs.sim.ai_enabled = 0;
+                        memset(gs.terrain.flags, 0, sizeof(gs.terrain.flags));
+                        gs.sim.count = 4;
+                        memset(gs.sim.units, 0, sizeof(gs.sim.units[0]) * 4);
+                        gs.sim.units[0].active = 1; gs.sim.units[0].owner = 0;
+                        gs.sim.units[0].type = 2; gs.sim.units[0].hp = 40;
+                        gs.sim.units[0].tx = 11; gs.sim.units[0].ty = 13;
+                        gs.sim.units[0].px = 11 * 16; gs.sim.units[0].py = 13 * 16;
+                        gs.sim.units[1].active = 1; gs.sim.units[1].owner = 0;
+                        gs.sim.units[1].type = 2; gs.sim.units[1].hp = 40;
+                        gs.sim.units[1].tx = 11; gs.sim.units[1].ty = 15;
+                        gs.sim.units[1].px = 11 * 16; gs.sim.units[1].py = 15 * 16;
+                        gs.sim.units[2].active = 1; gs.sim.units[2].owner = 0;
+                        gs.sim.units[2].type = WAR_SIM_TOWN_HALL_TYPE;
+                        gs.sim.units[2].hp = 1200;
+                        gs.sim.units[2].tx = 4; gs.sim.units[2].ty = 10;
+                        gs.sim.units[2].px = 4 * 16; gs.sim.units[2].py = 10 * 16;
+                        gs.sim.units[3].active = 1; gs.sim.units[3].owner = 4;
+                        gs.sim.units[3].type = WAR_SIM_GOLD_MINE_TYPE;
+                        gs.sim.units[3].hp = 25500;
+                        gs.sim.units[3].gold = 5000;
+                        gs.sim.units[3].tx = 10; gs.sim.units[3].ty = 10;
+                        gs.sim.units[3].px = 10 * 16; gs.sim.units[3].py = 10 * 16;
+                        war_gameplay_enter(&gg, &gs, 1);
+                        war_session_center_on_tile(&gs, 11, 13);
+                        war_fog_rebuild(&gs.fog, &gs.sim, 0, 0);
+                        war_sim_select(&gs.sim, wsel, 2);
+                        war_sim_order(&gs.sim, 10, 10, 4, WAR_ORDER_HARVEST);
+                        for (int t = 0; t < 45; t++) {
+                            war_sim_tick(&gs.sim);
+                            if (gs.sim.units[0].inside_mine &&
+                                gs.sim.units[0].frame == 0 &&
+                                !war_gameplay_unit_visible(&gg,
+                                                           &gs.sim.units[0])) {
+                                saw_inside_clean = 1;
+                            }
+                            if (gs.sim.units[0].inside_mine &&
+                                gs.sim.units[1].order == WAR_ORDER_HARVEST &&
+                                (gs.sim.units[1].facing == 0 ||
+                                 gs.sim.units[1].facing == 1 ||
+                                 gs.sim.units[1].facing == 7) &&
+                                gs.sim.units[1].frame == 0) {
+                                saw_queued_facing_mine = 1;
+                            }
+                        }
+                        war_gameplay_leave(&gg);
+                        war_session_shutdown(&gs);
+                        if (!check(saw_inside_clean && saw_queued_facing_mine,
+                                   "gold miner enters mine without chop anim & queued worker faces mine")) {
+                            free(war);
+                            return 1;
+                        }
                     }
                 }
             }

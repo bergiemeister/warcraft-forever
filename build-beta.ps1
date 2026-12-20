@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.7.1",
+    [string]$Version = "0.7.2",
     [string]$BetaRoot,
     [string]$AssetsSource,
     [switch]$SkipTests,
@@ -60,6 +60,12 @@ function Copy-CommonRuntimeFiles {
     Copy-Item -LiteralPath $gameExe -Destination $TargetDir -Force
     Copy-Item -LiteralPath $uninstExe -Destination $TargetDir -Force
     Copy-Item -LiteralPath $sdlDll -Destination $TargetDir -Force
+    if (Test-Path -LiteralPath (Join-Path $here "LICENSE")) {
+        Copy-Item -LiteralPath (Join-Path $here "LICENSE") -Destination $TargetDir -Force
+    }
+    if (Test-Path -LiteralPath (Join-Path $here "THIRD_PARTY_NOTICES.md")) {
+        Copy-Item -LiteralPath (Join-Path $here "THIRD_PARTY_NOTICES.md") -Destination $TargetDir -Force
+    }
     if ($IncludeInstallers) {
         Copy-Item -LiteralPath $byoaExe -Destination $TargetDir -Force
         Copy-Item -LiteralPath $setupExe -Destination $TargetDir -Force
@@ -81,6 +87,9 @@ $betaPkgName = "Beta-Test-v$Version"
 $betaRootDir = Join-Path $BetaRoot $betaPkgName
 $installerDir = Join-Path $betaRootDir "Installer"
 $gameDir = Join-Path $betaRootDir "Game"
+
+Write-Host "NOTE: build-beta.ps1 creates LOCAL test packages under $BetaRoot (gitignored)."
+Write-Host "      For GitHub Releases (BYOA Setup + docs/checksums ONLY), use .\build-release.ps1."
 
 if (Test-Path -LiteralPath $betaRootDir) {
     Remove-Item -LiteralPath $betaRootDir -Recurse -Force
@@ -137,7 +146,9 @@ Set-Content -LiteralPath (Join-Path $installerDir "README-BYOA.txt") -Value $rea
 
 # Strict check: ensure zero copyrighted files leaked into the public Installer folder
 $forbidden = Get-ChildItem -LiteralPath $installerDir -Recurse -Force | Where-Object {
-    $_.Name -match '^(DATA|DRIVERS|saves)$' -or $_.Extension -match '^\.(WAR|BIN|CUE|MDI|DIG|OPL|AD|sav)$' -or $_.Name -ieq 'WAR.EXE'
+    $_.Name -match '^(DATA|DRIVERS|saves|OriginalInstalls|local|Beta|Graphics)$' -or
+    $_.Extension -match '^\.(WAR|MPQ|SMK|WAV|OGG|VOC|PAL|FLI|FLC|MID|XMI|BIN|CUE|MDI|DIG|OPL|AD|sav|zip|7z)$' -or
+    $_.Name -ieq 'WAR.EXE'
 }
 if ($forbidden) {
     throw "ABORTED: Forbidden asset detected in public Installer folder: $($forbidden.FullName -join ', ')"
@@ -186,18 +197,25 @@ Start:
   Standardmodus beim Start ist "NEW" (Modern).
 
 Neuerungen in Beta v${Version}:
-  - Benutzerfreundlicher Windows-Setup-Assistent ("$setupExeName") + BYOA-Installer & Uninstaller:
-    * Grafischer 5-Schritte-Assistent ohne Konsole (DE/EN, moderner Ordnerdialog)
-      sowie volle CLI-Automatisierung.
-    * Erkennt und validiert vorhandene GOG-, Battle.net- und manuelle
-      DOS-CD-v1.22h-Installationen (40x DATA\*.WAR + 19x DRIVERS\* + WAR.EXE).
-    * Saubere Einbindung ins originale Spielverzeichnis (Unterordner
-      "Warcraft Forever\" + "Play Warcraft Forever.bat" + "Uninstall Warcraft Forever.bat")
-      ODER Standalone-Installation; Originaldateien bleiben komplett unangetastet.
-    * Vollstaendiges Manifest (.byoa-manifest.json) + eigener Uninstaller
-      ("uninstall.exe" / Windows-Apps / Setup --uninstall) zur rueckstandslosen
-      Wiederherstellung des Originalzustands ohne Loeschen geschuetzter Spieldateien.
-  - Enthalten bleiben alle Neuerungen und Fixes aus v0.5..v0.6.3.
+  - Orc Mission 11 & Kampagnen-/Co-op-Fixes:
+    * Gegnerische KI-Fraktionen (Owner 1..3) sind in Kampagne & Co-op korrekt
+      miteinander verbuendet (kein KI-Infighting mehr in Orc M11, M09, M12).
+    * Fog-of-War-Leaks behoben: Kämpfe, Zauber, Hazards, Projektile und Sounds
+      unter unerkundetem Nebel bleiben verborgen.
+    * Blockierte Starteinheiten (z. B. Orc M11 Warlock/Necrolyte im Wald)
+      werden beim Laden auf das naechste freie Feld versetzt.
+  - Mauern & Belagerung:
+    * Steinmauern (ausser Dungeon-Tueren) sind nur noch durch Belagerungswaffen
+      (Katapulte) angreifbar; die KI produziert gegen gegnerische Mauern auf
+      EASY/NORMAL/HARD (nicht CLASSIC) zusaetzliche Katapulte.
+    * Abgerissene/zerstoerte Mauern stellen wieder ein gueltiges Bodentile
+      statt schwarzer Felder (Tile 0) her.
+  - Wegfindung & Goldmine:
+    * Stabilisierte Gruppen-Wegfindung ohne unruhiges Hin- und Her-"Wuseln".
+    * Aktive Goldarbeiter betreten die Mine ohne Hack-Animation davor;
+      wartende Arbeiter schauen mit Frame 0 sauber zum Mineneingang.
+  - Enthalten bleiben Setup-Assistent ("$setupExeName"), BYOA-Installer,
+    Uninstaller sowie alle Neuerungen und Fixes aus v0.5..v0.7.1.
 
 Hinweis zum Online-Server:
   Kompatibel zur bestehenden v0.3.1-Relay-Server-Software (25566/udp); kein Server-Update noetig.

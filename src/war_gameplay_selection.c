@@ -686,20 +686,45 @@ static void issue_order(WarGameplay *gameplay, int x, int y,
         forced_order = WAR_ORDER_REPAIR;
     } else {
         target = -1;
-        if (forced_order == 0 && !all_selected_buildings(session) &&
-            session->terrain_ready) {
-            int wx;
-            int wy;
-            int tx;
-            int ty;
+    }
+    if (target < 0 && session->terrain_ready &&
+        (forced_order == 0 || forced_order == WAR_ORDER_ATTACK)) {
+        int wx;
+        int wy;
+        int tx;
+        int ty;
 
-            war_session_screen_to_world_px(session, x, y, &wx, &wy);
-            tx = wx / 16;
-            ty = wy / 16;
-            if (tx >= 0 && tx < WAR_MAP_SIZE && ty >= 0 && ty < WAR_MAP_SIZE &&
-                war_fog_visible(&session->fog, tx, ty, session->fog_owner) &&
-                (session->terrain.flags[ty * WAR_MAP_SIZE + tx] & 0x000cu) ==
-                    0x000cu) {
+        war_session_screen_to_world_px(session, x, y, &wx, &wy);
+        tx = wx / 16;
+        ty = wy / 16;
+        if (tx >= 0 && tx < WAR_MAP_SIZE && ty >= 0 && ty < WAR_MAP_SIZE &&
+            war_fog_visible(&session->fog, tx, ty, session->fog_owner) &&
+            (session->terrain.flags[ty * WAR_MAP_SIZE + tx] & 0x000cu) ==
+                0x000cu) {
+            int is_siege_wall = war_sim_is_wall_tile(&session->sim, tx, ty);
+            int has_siege = 0;
+            int si;
+
+            for (si = 0; si < session->sim.selected_count; si++) {
+                uint16_t idx = session->sim.selected[si];
+
+                if (idx < (uint16_t)session->sim.count) {
+                    const WarSimUnit *su = &session->sim.units[idx];
+
+                    if (su->active && war_gameplay_is_controllable(session, su) &&
+                        war_sim_is_siege(su->type)) {
+                        has_siege = 1;
+                        break;
+                    }
+                }
+            }
+            if (forced_order == WAR_ORDER_ATTACK && is_siege_wall &&
+                !has_siege) {
+                gameplay->pending_order = 0;
+                return;
+            }
+            if (forced_order == 0 && !all_selected_buildings(session) &&
+                (!is_siege_wall || has_siege)) {
                 uint8_t wowner =
                     session->sim.wall_owner[ty * WAR_MAP_SIZE + tx];
 

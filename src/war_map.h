@@ -57,6 +57,7 @@ int war_terrain_load(WarTerrain *terrain, const unsigned char *war,
                      size_t scenario_size);
 void war_terrain_free(WarTerrain *terrain);
 int war_terrain_is_tree(const WarTerrain *terrain, int tx, int ty);
+int war_terrain_is_dungeon(const WarTerrain *terrain);
 void war_terrain_chop_tree(WarTerrain *terrain, int tx, int ty);
 void war_terrain_place_road(WarTerrain *terrain, int tx, int ty);
 void war_terrain_place_wall(WarTerrain *terrain, int tx, int ty);

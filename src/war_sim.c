@@ -64,6 +64,26 @@ int war_sim_is_caster(uint8_t type)
     return type == 0x0a || type == 0x0b || type == 0x0c || type == 0x0d;
 }
 
+int war_sim_is_siege(uint8_t type)
+{
+    return type == 4u || type == 5u;
+}
+
+int war_sim_is_wall_tile(const WarSim *sim, int tx, int ty)
+{
+    int idx;
+
+    if (!sim || !sim->terrain_flags || tx < 0 || ty < 0 ||
+        tx >= WAR_MAP_SIZE || ty >= WAR_MAP_SIZE) {
+        return 0;
+    }
+    idx = ty * WAR_MAP_SIZE + tx;
+    if ((sim->terrain_flags[idx] & 0x000cu) != 0x000cu) {
+        return 0;
+    }
+    return sim->wall_owner[idx] != 0 || !war_terrain_is_dungeon(sim->terrain);
+}
+
 int war_sim_is_new(const WarSim *sim)
 {
     return sim && sim->gameplay_new >= WAR_GAMEPLAY_NEW;
@@ -238,17 +258,6 @@ static uint8_t unit_attack_cooldown_ticks_for(const WarSim *sim,
         }
     }
     return cd;
-}
-
-static uint8_t unit_attack_cooldown_ticks(uint8_t type)
-{
-    if (type == 4 || type == 5) {
-        return 96;
-    }
-    if (war_sim_unit_range(type) > 1) {
-        return 40;
-    }
-    return 32;
 }
 
 uint8_t war_sim_spell_mana_cost(uint8_t spell_id)
@@ -994,6 +1003,9 @@ int war_sim_road_line_tiles(int x0, int y0, int x1, int y1,
     return count;
 }
 
+static void build_blocked(const WarSim *sim,
+                          unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE]);
+
 int war_sim_load_units(WarSim *sim, const WarScenarioUnits *scenario)
 {
     int i;
@@ -1027,6 +1039,85 @@ int war_sim_load_units(WarSim *sim, const WarScenarioUnits *scenario)
             war_sim_init_exp_unit(sim, dst, dst->type == 0x1a ? 1u : 0u);
         }
         sim->count++;
+    }
+    if (sim->terrain_flags) {
+        unsigned char blocked[WAR_GRID_SIDE][WAR_GRID_SIDE];
+
+        build_blocked(sim, blocked);
+        for (i = 0; i < sim->count; i++) {
+            WarSimUnit *u = &sim->units[i];
+            int ux = u->tx;
+            int uy = u->ty;
+
+            if (!u->active || war_sim_is_building(u) ||
+                u->type == WAR_SIM_CORPSE_TYPE) {
+                continue;
+            }
+            if (ux >= 0 && uy >= 0 && ux < WAR_GRID_SIDE && uy < WAR_GRID_SIDE &&
+                !blocked[uy][ux]) {
+                continue;
+            }
+            {
+                int found = 0;
+                int rad;
+
+                for (rad = 1; rad <= 8 && !found; rad++) {
+                    int dy;
+                    int dx;
+                    int best_d2 = 0x7fffffff;
+                    int bx = ux;
+                    int by = uy;
+
+                    for (dy = -rad; dy <= rad; dy++) {
+                        int ny = uy + dy;
+
+                        if (ny < 0 || ny >= WAR_GRID_SIDE) {
+                            continue;
+                        }
+                        for (dx = -rad; dx <= rad; dx++) {
+                            int nx = ux + dx;
+                            int occ = 0;
+                            int j;
+                            int d2;
+
+                            if (nx < 0 || nx >= WAR_GRID_SIDE ||
+                                blocked[ny][nx]) {
+                                continue;
+                            }
+                            for (j = 0; j < sim->count; j++) {
+                                if (j != i && sim->units[j].active &&
+                                    !war_sim_is_building(&sim->units[j]) &&
+                                    sim->units[j].tx == nx &&
+                                    sim->units[j].ty == ny) {
+                                    occ = 1;
+                                    break;
+                                }
+                            }
+                            if (occ) {
+                                continue;
+                            }
+                            d2 = dx * dx + dy * dy;
+                            if (d2 < best_d2) {
+                                best_d2 = d2;
+                                bx = nx;
+                                by = ny;
+                                found = 1;
+                            }
+                        }
+                    }
+                    if (found) {
+                        u->tx = (int16_t)bx;
+                        u->ty = (int16_t)by;
+                        u->px = (int32_t)bx * WAR_TILE_SIZE;
+                        u->py = (int32_t)by * WAR_TILE_SIZE;
+                        u->dest_x = u->tx;
+                        u->dest_y = u->ty;
+                        u->prev_tile_x = u->tx;
+                        u->prev_tile_y = u->ty;
+                    }
+                }
+            }
+        }
     }
     update_sim_explored(sim);
     return sim->count;
@@ -3487,6 +3578,7 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
     uint32_t amount;
 
     if (!is_gold_worker(unit)) {
+        unit->inside_mine = 0;
         unit->order = WAR_ORDER_IDLE;
         return;
     }
@@ -3494,6 +3586,7 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         int dx;
         int dy;
 
+        unit->inside_mine = 0;
         depot = find_depot_for(sim, unit, unit->carry_kind);
         if (!depot) {
             pop_unit_queued_order(sim, unit);
@@ -3506,6 +3599,7 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         return;
     }
     if ((unit->harvest_flags & WAR_HARVEST_LUMBER) != 0) {
+        unit->inside_mine = 0;
         if (!is_tree_tile(sim, unit->harvest_x, unit->harvest_y)) {
             int nx = 0;
             int ny = 0;
@@ -3572,6 +3666,7 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         WarSimUnit *next_mine = find_nearest_explored_mine_for(sim, unit);
 
         if (next_mine) {
+            unit->inside_mine = 0;
             unit->target_ref = (uint16_t)(next_mine - sim->units + 1);
             unit->dest_x = (int16_t)(next_mine->tx + 1);
             unit->dest_y = (int16_t)(next_mine->ty + 2);
@@ -3584,6 +3679,7 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
             unit->stuck_ticks = 0;
             return;
         }
+        unit->inside_mine = 0;
         unit->target_ref = 0;
         unit->harvest_flags = WAR_HARVEST_NONE;
         pop_unit_queued_order(sim, unit);
@@ -3614,6 +3710,7 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         }
         if (mine->active_miner_ref != 0 &&
             mine->active_miner_ref != unit_ref) {
+            unit->inside_mine = 0;
             face_toward(unit, (int32_t)(mine->tx + 1) - unit->tx,
                         (int32_t)(mine->ty + 2) - unit->ty);
             unit->frame = 0;
@@ -3626,10 +3723,12 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
         if (unit->work_ticks > 0) {
             face_toward(unit, (int32_t)(mine->tx + 1) - unit->tx,
                         (int32_t)(mine->ty + 2) - unit->ty);
+            unit->inside_mine = 1;
             unit->work_ticks--;
-            set_work_anim(unit);
+            unit->frame = 0;
             return;
         }
+        unit->inside_mine = 0;
         mine->active_miner_ref = 0;
     }
     amount = mine->gold < WAR_SIM_GOLD_LOAD ? mine->gold : WAR_SIM_GOLD_LOAD;
@@ -3644,7 +3743,7 @@ static void harvest_arrived(WarSim *sim, WarSimUnit *unit)
     unit->carry = (uint16_t)amount;
     unit->carry_kind = WAR_HARVEST_GOLD;
     unit->work_ticks = WAR_SIM_HARVEST_TICKS;
-    set_work_anim(unit);
+    unit->frame = 0;
     depot = find_depot_for(sim, unit, WAR_HARVEST_GOLD);
     if (!depot) {
         pop_unit_queued_order(sim, unit);
@@ -3832,10 +3931,16 @@ static void add_hazard_ex(WarSim *sim, uint8_t kind, uint8_t owner, int16_t tx,
     sim->hazards[slot].caster_ref = caster_ref;
 }
 
-static void add_hazard(WarSim *sim, uint8_t kind, uint8_t owner, int16_t tx,
-                       int16_t ty, uint8_t duration)
+static void mark_unit_reveal(const WarSim *sim, WarSimUnit *attacker,
+                             const WarSimUnit *target)
 {
-    add_hazard_ex(sim, kind, owner, tx, ty, duration, 0);
+    if (!sim || !attacker || !target || !target->active ||
+        target->owner >= 4 ||
+        war_sim_are_allies(sim, attacker->owner, target->owner)) {
+        return;
+    }
+    attacker->reveal_ticks = 60u;
+    attacker->reveal_owner_mask |= (uint8_t)(1u << target->owner);
 }
 
 static void emit_sound(WarSim *sim, uint8_t kind, uint8_t unit_type,
@@ -4353,15 +4458,20 @@ static int cast_spell_execute(WarSim *sim, WarSimUnit *caster,
         return 0;
     }
     if (spell_id == 0x1a) {
+        uint16_t cref = (uint16_t)(caster - sim->units + 1);
+
         caster->mana = (uint8_t)(caster->mana - cost);
-        add_hazard(sim, WAR_HAZARD_RAIN_FIRE, caster->owner, x, y, 96);
+        add_hazard_ex(sim, WAR_HAZARD_RAIN_FIRE, caster->owner, x, y, 96, cref);
         add_fx(sim, WAR_FX_FIRE, cx, cy, x * WAR_TILE_SIZE + 8,
                y * WAR_TILE_SIZE + 8, 36);
         return 1;
     }
     if (spell_id == 0x1b) {
+        uint16_t cref = (uint16_t)(caster - sim->units + 1);
+
         caster->mana = (uint8_t)(caster->mana - cost);
-        add_hazard(sim, WAR_HAZARD_POISON_CLOUD, caster->owner, x, y, 240);
+        add_hazard_ex(sim, WAR_HAZARD_POISON_CLOUD, caster->owner, x, y, 240,
+                      cref);
         add_fx(sim, WAR_FX_POISON, cx, cy, x * WAR_TILE_SIZE + 8,
                y * WAR_TILE_SIZE + 8, 40);
         return 1;
@@ -4811,7 +4921,6 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         }
     }
     caster->invis_ticks = 0;
-    caster->reveal_ticks = 60u;
     if (!def->is_rage && def->target_mode != WAR_EXP_TGT_FRIENDLY) {
         caster->exp_combat_ticks = WAR_EXP_COMBAT_TIMEOUT_TICKS;
     }
@@ -4826,6 +4935,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         caster->mana = (uint8_t)(nr > WAR_EXP_RAGE_MAX ? WAR_EXP_RAGE_MAX : nr);
         caster->exp_charge_ticks = 16;
         caster->exp_combat_ticks = WAR_EXP_COMBAT_TIMEOUT_TICKS;
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_CHARGE, cx, cy, target->px + 8, target->py + 8, 14);
         /* Dash immediately toward target if further than melee & path is clear */
         if (tile_distance_chebyshev(caster->tx, caster->ty, target->tx,
@@ -4879,6 +4989,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
             }
             if (tile_distance_chebyshev(caster->tx, caster->ty, u->tx, u->ty) <=
                 (int)def->aoe_radius) {
+                mark_unit_reveal(sim, caster, u);
                 apply_damage_from_unit(sim, caster, u, pwr, caster->owner,
                                        ab == WAR_EXP_AB_FROST_NOVA ||
                                            ab == WAR_EXP_AB_ARCANE_EXPLOSION,
@@ -4916,6 +5027,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
     case WAR_EXP_AB_REND:
     case WAR_EXP_AB_LACERATE:
         face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        mark_unit_reveal(sim, caster, target);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
         if (target->active) {
             exp_apply_effect(sim, caster, target, WAR_EXP_EFF_BLEED,
@@ -4925,11 +5037,13 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         return 1;
     case WAR_EXP_AB_MONGOOSE_BITE:
         face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        mark_unit_reveal(sim, caster, target);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
         add_fx(sim, WAR_FX_CHARGE, cx, cy, target->px + 8, target->py + 8, 10);
         return 1;
     case WAR_EXP_AB_SERPENT_STING:
         face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_PROJECTILE_ARROW, cx, cy, target->px + 8,
                target->py + 8, 16);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
@@ -4940,6 +5054,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         return 1;
     case WAR_EXP_AB_AIMED_SHOT:
         face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_PROJECTILE_ARROW, cx, cy, target->px + 8,
                target->py + 8, 18);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
@@ -4949,6 +5064,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         int j;
 
         face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_PROJECTILE_ARROW, cx, cy, target->px + 8,
                target->py + 8, 16);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
@@ -4963,6 +5079,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
             }
             if (tile_distance_chebyshev(target->tx, target->ty, u->tx, u->ty) <=
                 (int)def->aoe_radius) {
+                mark_unit_reveal(sim, caster, u);
                 add_fx(sim, WAR_FX_PROJECTILE_ARROW, cx, cy, u->px + 8,
                        u->py + 8, 16);
                 apply_damage_from_unit(sim, caster, u, pwr, caster->owner, 0, 1);
@@ -4973,6 +5090,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
     }
     case WAR_EXP_AB_SPEAR_THROW:
         face_toward(caster, target->tx - caster->tx, target->ty - caster->ty);
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_PROJECTILE_SPEAR, cx, cy, target->px + 8,
                target->py + 8, 18);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 0, 1);
@@ -5037,6 +5155,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
             add_fx(sim, WAR_FX_HEAL, target->px + 8, target->py + 8,
                    target->px + 8, target->py + 8, 26);
         } else {
+            mark_unit_reveal(sim, caster, target);
             add_fx(sim, WAR_FX_HOLY, cx, cy, target->px + 8, target->py + 8, 20);
             apply_damage_from_unit(sim, caster, target, 28, caster->owner, 1, 1);
         }
@@ -5047,6 +5166,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         add_fx(sim, WAR_FX_HOLY, cx, cy, cx, cy, 30);
         return 1;
     case WAR_EXP_AB_TURN_UNDEAD:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_HOLY, cx, cy, target->px + 8, target->py + 8, 22);
         if (war_exp_is_undead_type(target->type)) {
             apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
@@ -5059,6 +5179,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         }
         return 1;
     case WAR_EXP_AB_HAMMER_OF_JUSTICE:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_HOLY, cx, cy, target->px + 8, target->py + 8, 20);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
         if (target->active) {
@@ -5090,6 +5211,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         return 1;
     }
     case WAR_EXP_AB_SW_PAIN:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 18);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
         if (target->active) {
@@ -5098,10 +5220,12 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         }
         return 1;
     case WAR_EXP_AB_MIND_BLAST:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 18);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
         return 1;
     case WAR_EXP_AB_FROSTBOLT:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_FROST, cx, cy, target->px + 8, target->py + 8, 18);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
         if (target->active) {
@@ -5116,6 +5240,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
                y * WAR_TILE_SIZE + 8, 30);
         return 1;
     case WAR_EXP_AB_FIREBALL:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_FIRE, cx, cy, target->px + 8, target->py + 8, 20);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
         if (target->active) {
@@ -5138,6 +5263,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
             }
             if (tile_distance_chebyshev(x, y, u->tx, u->ty) <=
                 (int)def->aoe_radius) {
+                mark_unit_reveal(sim, caster, u);
                 apply_damage_from_unit(sim, caster, u, pwr, caster->owner, 1, 1);
                 if (u->active) {
                     exp_apply_effect(sim, caster, u, WAR_EXP_EFF_BURN,
@@ -5150,6 +5276,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         return 1;
     }
     case WAR_EXP_AB_ARCANE_BLAST:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_ARCANE, cx, cy, target->px + 8, target->py + 8, 18);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
         if (caster->exp_arcane_stacks < WAR_EXP_ARCANE_STACK_MAX) {
@@ -5158,20 +5285,24 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         caster->exp_arcane_decay_ticks = WAR_EXP_ARCANE_DECAY_TICKS;
         return 1;
     case WAR_EXP_AB_SHADOW_BOLT:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 18);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
         return 1;
     case WAR_EXP_AB_CORRUPTION:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 20);
         exp_apply_effect(sim, caster, target, WAR_EXP_EFF_CORRUPTION,
                          def->dur_ticks);
         return 1;
     case WAR_EXP_AB_DRAIN_LIFE:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 20);
         exp_apply_effect(sim, caster, target, WAR_EXP_EFF_DRAIN_LIFE,
                          def->dur_ticks);
         return 1;
     case WAR_EXP_AB_WITHER:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_SHADOW, cx, cy, target->px + 8, target->py + 8, 20);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
         if (target->active) {
@@ -5180,6 +5311,7 @@ static int exp_cast_execute(WarSim *sim, WarSimUnit *caster, int slot,
         }
         return 1;
     case WAR_EXP_AB_IGNITE:
+        mark_unit_reveal(sim, caster, target);
         add_fx(sim, WAR_FX_FIRE, cx, cy, target->px + 8, target->py + 8, 20);
         apply_damage_from_unit(sim, caster, target, pwr, caster->owner, 1, 1);
         if (target->active) {
@@ -5222,7 +5354,7 @@ static void build_unit_penalty(const WarSim *sim, const WarSimUnit *self,
         int cur;
 
         if (!other->active || other == self || war_sim_is_building(other) ||
-            other->type == WAR_SIM_CORPSE_TYPE) {
+            other->type == WAR_SIM_CORPSE_TYPE || other->inside_mine) {
             continue;
         }
         if (other->tx < 0 || other->tx >= WAR_GRID_SIDE ||
@@ -5233,16 +5365,17 @@ static void build_unit_penalty(const WarSim *sim, const WarSimUnit *self,
             other->order == WAR_ORDER_ATTACK ||
             other->order == WAR_ORDER_EXP_CAST ||
             other->order == WAR_ORDER_REPAIR ||
-            other->stuck_ticks >= 2u ||
             (other->order == WAR_ORDER_HARVEST &&
              other->work_ticks < WAR_SIM_HARVEST_TICKS)) {
-            add = 32;
+            add = 16;
+        } else if (other->stuck_ticks >= 4u) {
+            add = 8;
         } else {
-            add = is_gold_worker(other) ? 1 : 4;
+            add = is_gold_worker(other) ? 1 : 2;
         }
         cur = (int)penalty[other->ty][other->tx] + add;
-        if (cur > 80) {
-            cur = 80;
+        if (cur > 36) {
+            cur = 36;
         }
         penalty[other->ty][other->tx] = (uint8_t)cur;
     }
@@ -5267,7 +5400,7 @@ static int half_tile_blocked_at(const WarSim *sim, const WarSimUnit *self,
         int32_t dx;
         int32_t dy;
 
-        if (other == self) {
+        if (other == self || other->inside_mine) {
             continue;
         }
         if (!use_cache &&
@@ -5551,7 +5684,7 @@ static void build_unit_blocked(const WarSim *sim, const WarSimUnit *self,
             &sim->units[use_cache ? sim->tick_mobile_idx[i] : i];
         int is_stationary;
 
-        if (other == self) {
+        if (other == self || other->inside_mine) {
             continue;
         }
         if (!use_cache &&
@@ -5662,7 +5795,7 @@ static int allied_only_blocked_at(const WarSim *sim, const WarSimUnit *self,
         int32_t dx;
         int32_t dy;
 
-        if (other == self) {
+        if (other == self || other->inside_mine) {
             continue;
         }
         if (!use_cache &&
@@ -5705,7 +5838,7 @@ static int yield_step_blocked_at(const WarSim *sim, const WarSimUnit *self,
         int32_t dx;
         int32_t dy;
 
-        if (other == self) {
+        if (other == self || other->inside_mine) {
             continue;
         }
         if (!use_cache &&
@@ -6144,6 +6277,46 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
                                       &goal_x, &goal_y);
                 }
             }
+        } else if (unit->order == WAR_ORDER_ATTACK && unit->target_ref == 0 &&
+                   sim->terrain_flags &&
+                   (sim->terrain_flags[base_goal_y * WAR_MAP_SIZE +
+                                       base_goal_x] &
+                    0x000cu) == 0x000cu) {
+            int wrange = (int)war_sim_unit_range_for(sim, unit);
+            int wx0 = base_goal_x - wrange;
+            int wx1 = base_goal_x + wrange;
+            int wy0 = base_goal_y - wrange;
+            int wy1 = base_goal_y + wrange;
+            int best_ws = 0x7fffffff;
+            int wx;
+            int wy;
+
+            if (wx0 < 0) wx0 = 0;
+            if (wy0 < 0) wy0 = 0;
+            if (wx1 >= WAR_GRID_SIDE) wx1 = WAR_GRID_SIDE - 1;
+            if (wy1 >= WAR_GRID_SIDE) wy1 = WAR_GRID_SIDE - 1;
+            for (wy = wy0; wy <= wy1; wy++) {
+                for (wx = wx0; wx <= wx1; wx++) {
+                    int wd = tile_distance_chebyshev(wx, wy, base_goal_x,
+                                                     base_goal_y);
+                    int sc;
+
+                    if (wd == 0 || wd > wrange || move_blk[wy][wx]) {
+                        continue;
+                    }
+                    sc = (wx - cur_tx) * (wx - cur_tx) +
+                         (wy - cur_ty) * (wy - cur_ty);
+                    if (sc < best_ws) {
+                        best_ws = sc;
+                        goal_x = wx;
+                        goal_y = wy;
+                    }
+                }
+            }
+            if (best_ws == 0x7fffffff) {
+                nearest_free_goal(move_blk, base_goal_x, base_goal_y,
+                                  &goal_x, &goal_y);
+            }
         } else {
             nearest_free_goal(move_blk, base_goal_x, base_goal_y,
                               &goal_x, &goal_y);
@@ -6151,8 +6324,9 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
     }
 
     if (sim && sim->gameplay_new && !is_gold_worker(unit) &&
-        (atk_target != NULL || unit->stuck_ticks >= 2u)) {
-        if (unit->stuck_ticks >= 2u) {
+        (atk_target != NULL || unit->stuck_ticks >= 3u)) {
+        if (atk_target != NULL && unit->stuck_ticks >= 6u &&
+            tile_distance_chebyshev(cur_tx, cur_ty, goal_x, goal_y) <= 4) {
             if (sim->tick_cache_ready && move_blk == blocked) {
                 saved_all_cell = sim->tick_unit_blk_all[cur_ty][cur_tx];
                 sim->tick_unit_blk_all[cur_ty][cur_tx] = 0;
@@ -6290,7 +6464,7 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
                 unit->path_next_x = -1;
                 unit->path_next_y = -1;
                 unit->path_wp_len = 0;
-                unit->path_ttl = 8u;
+                unit->path_ttl = 1u;
             }
         }
     }
@@ -6453,10 +6627,10 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
             blocked_step = 1;
         }
         if (blocked_step && (cand_px != unit->px || cand_py != unit->py)) {
-            if (unit->stuck_ticks < 3u) {
+            if (unit->stuck_ticks < 4u || use_unit_blk) {
                 unit->path_ttl = 0;
             } else if (unit->path_ttl == 0) {
-                unit->path_ttl = 4;
+                unit->path_ttl = 2;
             }
             int32_t vx = cand_px - unit->px;
             int32_t vy = cand_py - unit->py;
@@ -6469,18 +6643,20 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
             int32_t flx = sx - rx;
             int32_t fly = sy - ry;
             int32_t alt[6][2];
-            int max_alt = (unit->stuck_ticks >= 3) ? 6 : 4;
+            int safe_ntx = ntx < 0 ? 0 : (ntx >= WAR_GRID_SIDE ? WAR_GRID_SIDE - 1 : ntx);
+            int safe_nty = nty < 0 ? 0 : (nty >= WAR_GRID_SIDE ? WAR_GRID_SIDE - 1 : nty);
+            int allied_only =
+                !move_blk[safe_nty][safe_ntx] &&
+                allied_only_blocked_at(sim, unit, cand_px, cand_py);
+            int max_alt = (unit->stuck_ticks >= 10u && !allied_only) ? 6 : 4;
             int ai;
             int found_alt = 0;
             int best_ai = -1;
             int32_t best_alt_score = 0x7fffffff;
-            int safe_ntx = ntx < 0 ? 0 : (ntx >= WAR_GRID_SIDE ? WAR_GRID_SIDE - 1 : ntx);
-            int safe_nty = nty < 0 ? 0 : (nty >= WAR_GRID_SIDE ? WAR_GRID_SIDE - 1 : nty);
             int allied_squeeze =
                 (!in_mine_queue_near &&
                  unit->stuck_ticks >= (worker_fast ? 2u : 3u) &&
-                 !move_blk[safe_nty][safe_ntx] &&
-                 allied_only_blocked_at(sim, unit, cand_px, cand_py));
+                 allied_only);
 
             trigger_yield_for_blocker(sim, unit, cand_px, cand_py, move_blk);
 
@@ -6616,18 +6792,18 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         } else {
             unit->stuck_ticks = 0;
         }
-    } else if (blocked_step || (dx == 0 && dy == 0) ||
-               (unit->tx == unit->prev_tile_x &&
-                unit->ty == unit->prev_tile_y && d_after >= d_before)) {
-        if (unit->stuck_ticks < 255u) {
-            unit->stuck_ticks++;
-        }
     } else if ((dx != 0 || dy != 0) && d_after < d_before &&
                tile_distance_chebyshev(unit->tx, unit->ty, base_goal_x,
                                        base_goal_y) > 2) {
         if (unit->stuck_ticks > 12u) {
             unit->stuck_ticks = 12u;
         } else if (unit->stuck_ticks < 255u) {
+            unit->stuck_ticks++;
+        }
+    } else if (blocked_step || (dx == 0 && dy == 0) ||
+               (unit->tx == unit->prev_tile_x &&
+                unit->ty == unit->prev_tile_y && d_after >= d_before)) {
+        if (unit->stuck_ticks < 255u) {
             unit->stuck_ticks++;
         }
     }
@@ -6641,6 +6817,11 @@ static int move_toward_dest(WarSim *sim, WarSimUnit *unit,
         }
         set_walk_anim(unit);
     } else {
+        if (is_gold_harvest && mine_queue_ok) {
+            face_toward(unit,
+                        (int32_t)mine_ex * WAR_TILE_SIZE - unit->px,
+                        (int32_t)(mine_ey - 1) * WAR_TILE_SIZE - unit->py);
+        }
         unit->frame = 0;
         if (unit->order == WAR_ORDER_MOVE &&
             tile_distance_chebyshev(unit->tx, unit->ty, base_goal_x,
@@ -7830,6 +8011,9 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
     }
     if (unit->reveal_ticks > 0) {
         unit->reveal_ticks--;
+        if (unit->reveal_ticks == 0) {
+            unit->reveal_owner_mask = 0;
+        }
     }
     if (unit->attack_cooldown > 0) {
         unit->attack_cooldown--;
@@ -7843,6 +8027,12 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
         unit->mana++;
     }
     building = war_sim_is_building(unit);
+    if (unit->inside_mine &&
+        (unit->order != WAR_ORDER_HARVEST ||
+         (unit->harvest_flags & WAR_HARVEST_GOLD) == 0 ||
+         unit->carry != 0)) {
+        unit->inside_mine = 0;
+    }
     if (unit->order == WAR_ORDER_IDLE) {
         unit->frame = 0;
     }
@@ -8323,7 +8513,6 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
         dist = tile_distance_chebyshev(unit->tx, unit->ty, tx_goal, ty_goal);
         if (dist <= range) {
             face_toward(unit, tx_goal - unit->tx, ty_goal - unit->ty);
-            unit->reveal_ticks = 60u;
             cast_spell_execute(sim, unit, unit->spell_id, (int16_t)tx_goal,
                                (int16_t)ty_goal, unit->target_ref);
             unit->target_ref = 0;
@@ -8342,7 +8531,7 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
             int aggro = 5;
             int best = -1;
             int best_dist = aggro + 1;
-            int targeting_wall =
+            int raw_wall =
                 (sim->terrain && sim->terrain_flags &&
                  unit->dest_x >= 0 && unit->dest_y >= 0 &&
                  unit->dest_x < WAR_GRID_SIDE &&
@@ -8350,8 +8539,17 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                  (sim->terrain_flags[unit->dest_y * WAR_MAP_SIZE +
                                      unit->dest_x] &
                   0x000cu) == 0x000cu);
+            int can_hit_wall =
+                raw_wall &&
+                (war_sim_is_siege(unit->type) ||
+                 !war_sim_is_wall_tile(sim, unit->dest_x, unit->dest_y));
+            int targeting_wall = can_hit_wall;
             int j;
 
+            if (raw_wall && !can_hit_wall) {
+                pop_unit_queued_order(sim, unit);
+                return;
+            }
             if (!targeting_wall) {
                 for (j = 0; j < sim->count; j++) {
                     const WarSimUnit *cand = &sim->units[j];
@@ -8385,9 +8583,28 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                 set_attack_anim(unit);
                 if (unit->attack_cooldown == 0) {
                     uint16_t dmg = war_sim_unit_damage(sim, unit);
+                    uint8_t w_owner =
+                        sim->wall_owner[unit->dest_y * WAR_MAP_SIZE +
+                                        unit->dest_x];
 
+                    if (w_owner > 0) {
+                        uint8_t wo = (uint8_t)((w_owner - 1u) & 3u);
+
+                        if (!war_sim_are_allies(sim, unit->owner, wo)) {
+                            unit->reveal_ticks = 60u;
+                            unit->reveal_owner_mask |= (uint8_t)(1u << wo);
+                        }
+                    }
                     emit_sound(sim, WAR_SND_ATTACK, unit->type, unit->owner,
                                unit->tx, unit->ty);
+                    if (war_sim_is_siege(unit->type)) {
+                        add_fx(sim, WAR_FX_PROJECTILE_BOULDER,
+                               unit->px + 8, unit->py + 8,
+                               unit->dest_x * WAR_TILE_SIZE + 8,
+                               unit->dest_y * WAR_TILE_SIZE + 8, 20);
+                        emit_sound(sim, WAR_SND_HIT, unit->type, unit->owner,
+                                   unit->dest_x, unit->dest_y);
+                    }
                     war_terrain_damage_wall(sim->terrain, unit->dest_x,
                                             unit->dest_y, (int)dmg);
                     if ((sim->terrain_flags[unit->dest_y * WAR_MAP_SIZE +
@@ -8398,12 +8615,18 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                         pop_unit_queued_order(sim, unit);
                     }
                     unit->attack_cooldown =
-                        unit_attack_cooldown_ticks(unit->type);
+                        unit_attack_cooldown_ticks_for(sim, unit);
                 }
                 return;
             } else {
                 if (move_toward_dest(sim, unit, blocked)) {
-                    pop_unit_queued_order(sim, unit);
+                    if (!targeting_wall ||
+                        (tile_distance_chebyshev(unit->tx, unit->ty,
+                                                 unit->dest_x, unit->dest_y) >
+                             (int)war_sim_unit_range_for(sim, unit) &&
+                         unit->stuck_ticks >= 48u)) {
+                        pop_unit_queued_order(sim, unit);
+                    }
                 }
                 return;
             }
@@ -8437,7 +8660,7 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                 uint8_t cd = unit_attack_cooldown_ticks_for(sim, unit);
 
                 unit->invis_ticks = 0;
-                unit->reveal_ticks = 60u;
+                mark_unit_reveal(sim, unit, target);
                 emit_sound(sim, WAR_SND_ATTACK, unit->type, unit->owner,
                            unit->tx, unit->ty);
                 if (range > 1) {
@@ -8487,6 +8710,7 @@ static void update_unit(WarSim *sim, WarSimUnit *unit,
                         }
                         if (tile_distance_chebyshev(cx, cy, other->tx,
                                                     other->ty) <= 1) {
+                            mark_unit_reveal(sim, unit, other);
                             apply_damage_from_unit(sim, unit, other, splash,
                                                    unit->owner, 0, 0);
                         }
@@ -8813,6 +9037,11 @@ static int apply_unit_order(WarSim *sim, WarSimUnit *unit, uint8_t order,
     if (!sim || !unit || !unit->active) {
         return 0;
     }
+    if (order == WAR_ORDER_ATTACK && target_ref == 0 &&
+        war_sim_is_wall_tile(sim, x, y) && !war_sim_is_siege(unit->type)) {
+        return 0;
+    }
+    unit->inside_mine = 0;
     if ((order == WAR_ORDER_HARVEST || order == WAR_ORDER_RETURN ||
          order == WAR_ORDER_REPAIR) &&
         !is_gold_worker(unit)) {
@@ -10733,6 +10962,11 @@ static void update_effects_and_hazards(WarSim *sim)
         hz->ticks--;
         hz->tick_mod++;
         if (hz->kind == WAR_HAZARD_RAIN_FIRE && (hz->tick_mod % 24u) == 1u) {
+            WarSimUnit *caster =
+                (hz->caster_ref > 0 && hz->caster_ref <= WAR_SIM_MAX_UNITS &&
+                 sim->units[hz->caster_ref - 1].active)
+                    ? &sim->units[hz->caster_ref - 1]
+                    : NULL;
             int j;
 
             add_fx(sim, WAR_FX_FIRE,
@@ -10754,11 +10988,19 @@ static void update_effects_and_hazards(WarSim *sim)
                 }
                 nearest_footprint_tile(u, hz->tx, hz->ty, &cx, &cy);
                 if (tile_distance_chebyshev(hz->tx, hz->ty, cx, cy) <= 1) {
+                    if (caster) {
+                        mark_unit_reveal(sim, caster, u);
+                    }
                     apply_damage_to_unit(sim, u, 25, hz->owner, 1);
                 }
             }
         } else if (hz->kind == WAR_HAZARD_POISON_CLOUD &&
                    (hz->tick_mod % 24u) == 1u) {
+            WarSimUnit *caster =
+                (hz->caster_ref > 0 && hz->caster_ref <= WAR_SIM_MAX_UNITS &&
+                 sim->units[hz->caster_ref - 1].active)
+                    ? &sim->units[hz->caster_ref - 1]
+                    : NULL;
             int j;
 
             for (j = 0; j < sim->count; j++) {
@@ -10769,6 +11011,9 @@ static void update_effects_and_hazards(WarSim *sim)
                     continue;
                 }
                 if (tile_distance_chebyshev(hz->tx, hz->ty, u->tx, u->ty) <= 1) {
+                    if (caster) {
+                        mark_unit_reveal(sim, caster, u);
+                    }
                     apply_damage_to_unit(sim, u, 4, hz->owner, 1);
                 }
             }
@@ -10811,6 +11056,9 @@ static void update_effects_and_hazards(WarSim *sim)
                 }
                 nearest_footprint_tile(u, hz->tx, hz->ty, &cx, &cy);
                 if (tile_distance_chebyshev(hz->tx, hz->ty, cx, cy) <= rad) {
+                    if (caster) {
+                        mark_unit_reveal(sim, caster, u);
+                    }
                     apply_damage_from_unit(sim, caster, u, tdmg, hz->owner, 1,
                                            1);
                     if (u->active) {
@@ -10929,7 +11177,7 @@ void war_sim_tick(WarSim *sim)
         int is_stat;
 
         if (!u->active || war_sim_is_building(u) ||
-            u->type == WAR_SIM_CORPSE_TYPE) {
+            u->type == WAR_SIM_CORPSE_TYPE || u->inside_mine) {
             continue;
         }
         sim->tick_mobile_idx[sim->tick_mobile_count++] = i;
@@ -10950,12 +11198,12 @@ void war_sim_tick(WarSim *sim)
             if (is_stat) {
                 sim->tick_unit_blk_stat[u->ty][u->tx] = 1;
             }
-            add = (is_stat || u->stuck_ticks >= 2u)
-                      ? 32
-                      : (is_gold_worker(u) ? 1 : 4);
+            add = is_stat ? 16
+                          : (u->stuck_ticks >= 4u ? 8
+                                                  : (is_gold_worker(u) ? 1 : 2));
             cur = (int)sim->tick_penalty[u->ty][u->tx] + add;
-            if (cur > 80) {
-                cur = 80;
+            if (cur > 36) {
+                cur = 36;
             }
             sim->tick_penalty[u->ty][u->tx] = (uint8_t)cur;
         }

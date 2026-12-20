@@ -223,6 +223,8 @@ typedef struct {
     uint16_t unholy_ticks;
     uint16_t corpse_ticks;
     uint16_t reveal_ticks;
+    uint8_t reveal_owner_mask;
+    uint8_t inside_mine;
     uint16_t active_miner_ref;
     uint8_t ai_flags;
     uint8_t order_queue_count;
@@ -353,6 +355,8 @@ typedef struct {
 
 int war_sim_is_building(const WarSimUnit *unit);
 int war_sim_is_caster(uint8_t type);
+int war_sim_is_siege(uint8_t type);
+int war_sim_is_wall_tile(const WarSim *sim, int tx, int ty);
 void war_sim_unit_footprint(uint8_t type, int *width, int *height);
 uint16_t war_sim_unit_max_hp(uint8_t type);
 uint16_t war_sim_unit_damage(const WarSim *sim, const WarSimUnit *unit);

@@ -2527,9 +2527,13 @@ int war_byoa_payload_is_forbidden_rel(const char *rel_path)
         str_starts_with_ci(rel_path, "saves\\") ||
         str_starts_with_ci(rel_path, "DOSBOX\\") ||
         str_starts_with_ci(rel_path, "dos\\") ||
+        str_starts_with_ci(rel_path, "OriginalInstalls\\") ||
+        str_starts_with_ci(rel_path, "local\\") ||
         paths_equal_ci(rel_path, "DATA") ||
         paths_equal_ci(rel_path, "DRIVERS") ||
-        paths_equal_ci(rel_path, "saves")) {
+        paths_equal_ci(rel_path, "saves") ||
+        paths_equal_ci(rel_path, "OriginalInstalls") ||
+        paths_equal_ci(rel_path, "local")) {
         return 1;
     }
     base = rel_path;
@@ -2545,7 +2549,12 @@ int war_byoa_payload_is_forbidden_rel(const char *rel_path)
         paths_equal_ci(base, "Warcraft.bat")) {
         return 1;
     }
-    if (str_ends_with_ci(base, ".WAR") || str_ends_with_ci(base, ".BIN") ||
+    if (str_ends_with_ci(base, ".WAR") || str_ends_with_ci(base, ".MPQ") ||
+        str_ends_with_ci(base, ".SMK") || str_ends_with_ci(base, ".WAV") ||
+        str_ends_with_ci(base, ".OGG") || str_ends_with_ci(base, ".VOC") ||
+        str_ends_with_ci(base, ".PAL") || str_ends_with_ci(base, ".FLI") ||
+        str_ends_with_ci(base, ".FLC") || str_ends_with_ci(base, ".MID") ||
+        str_ends_with_ci(base, ".XMI") || str_ends_with_ci(base, ".BIN") ||
         str_ends_with_ci(base, ".CUE") || str_ends_with_ci(base, ".MDI") ||
         str_ends_with_ci(base, ".DIG") || str_ends_with_ci(base, ".OPL") ||
         str_ends_with_ci(base, ".AD") || str_ends_with_ci(base, ".sav")) {
@@ -3956,6 +3965,8 @@ static int copy_port_runtime_from_dir(const char *src_dir,
         "SDL2.dll",
         "uninstall.exe",
         "README-BYOA.txt",
+        "LICENSE",
+        "THIRD_PARTY_NOTICES.md",
         "localization\\en.json",
         "localization\\de.json",
         "localization\\translation_template.json",

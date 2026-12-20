@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define WAR_BYOA_VERSION "0.7.1"
+#define WAR_BYOA_VERSION "0.7.2"
 #define WAR_BYOA_MAX_PATH 1024
 #define WAR_BYOA_MAX_SOURCES 16
 #define WAR_BYOA_WAR_FILE_COUNT 40

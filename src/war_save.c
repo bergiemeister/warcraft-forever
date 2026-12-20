@@ -769,6 +769,14 @@ int war_save_deserialize(WarSession *session, const unsigned char *war,
         for (i = 0; i < 4; i++) {
             session->sim.team[i] = buf[off++];
         }
+        if (!session->sim.lan_mode && !session->custom_game &&
+            !session->net_play_flag) {
+            session->sim.team[0] = 0u;
+            session->sim.team[1] = 1u;
+            session->sim.team[2] = 1u;
+            session->sim.team[3] = 1u;
+            session->sim.team[4] = 4u;
+        }
         if (off < size && rd32(buf + off) == WAR_SAVE_LANR_TAG) {
             if (off + 12u > size) {
                 war_session_shutdown(session);

@@ -483,6 +483,11 @@ void war_terrain_free(WarTerrain *terrain)
     memset(terrain, 0, sizeof(*terrain));
 }
 
+int war_terrain_is_dungeon(const WarTerrain *terrain)
+{
+    return terrain && terrain->table_b_count > 33u;
+}
+
 int war_terrain_is_tree(const WarTerrain *terrain, int tx, int ty)
 {
     int idx;
@@ -786,19 +791,44 @@ int war_terrain_remove_road_or_wall(WarTerrain *terrain, int tx, int ty)
         terrain->orig_tiles[idx] != 0) {
         clear_tile = terrain->orig_tiles[idx];
     } else {
-        uint16_t limit = terrain->table_b_base ? terrain->table_b_base : 10u;
+        int rad;
         int k;
 
-        for (k = 0; k < WAR_MAP_TILES; k++) {
-            if (terrain->orig_flags[k] == 0 &&
-                (terrain->orig_tiles[k] & 0x7ffu) < limit &&
+        for (rad = 1; rad <= 8 && clear_tile == 0; rad++) {
+            int dy;
+            int dx;
+
+            for (dy = -rad; dy <= rad && clear_tile == 0; dy++) {
+                int ny = ty + dy;
+
+                if (ny < 0 || ny >= WAR_MAP_SIZE) {
+                    continue;
+                }
+                for (dx = -rad; dx <= rad; dx++) {
+                    int nx = tx + dx;
+                    int nidx;
+
+                    if (nx < 0 || nx >= WAR_MAP_SIZE) {
+                        continue;
+                    }
+                    nidx = ny * WAR_MAP_SIZE + nx;
+                    if ((terrain->orig_flags[nidx] & 0x03ffu) == 0 &&
+                        terrain->orig_tiles[nidx] != 0) {
+                        clear_tile = terrain->orig_tiles[nidx];
+                        break;
+                    }
+                }
+            }
+        }
+        for (k = 0; k < WAR_MAP_TILES && clear_tile == 0; k++) {
+            if ((terrain->orig_flags[k] & 0x03ffu) == 0 &&
                 terrain->orig_tiles[k] != 0) {
                 clear_tile = terrain->orig_tiles[k];
                 break;
             }
         }
         if (clear_tile == 0) {
-            clear_tile = (uint16_t)(terrain->tiles[idx] & 0x0000u);
+            clear_tile = (uint16_t)(terrain->tiles[idx] & 0x07ffu);
         }
     }
     terrain->flags[idx] &= (uint16_t)~0x001fu;

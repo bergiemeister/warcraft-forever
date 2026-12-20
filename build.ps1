@@ -1,6 +1,6 @@
 param(
     [string]$DataDir,
-    [string]$Version = "0.7.1",
+    [string]$Version = "0.7.2",
     [switch]$Gui,
     [switch]$Run,
     [switch]$SkipByoa
@@ -158,10 +158,18 @@ Uninstall:
   Run "uninstall.exe" (or run the Setup .exe with --uninstall) to remove all
   installed port files and restore your original Warcraft folder cleanly.
 "@
+        if (Test-Path -LiteralPath (Join-Path $here "LICENSE")) {
+            Copy-Item -LiteralPath (Join-Path $here "LICENSE") -Destination $staging -Force
+        }
+        if (Test-Path -LiteralPath (Join-Path $here "THIRD_PARTY_NOTICES.md")) {
+            Copy-Item -LiteralPath (Join-Path $here "THIRD_PARTY_NOTICES.md") -Destination $staging -Force
+        }
         Set-Content -LiteralPath (Join-Path $staging "README-BYOA.txt") -Value $readmeTxt -Encoding UTF8
 
         $forbidden = Get-ChildItem -LiteralPath $staging -Recurse -Force | Where-Object {
-            $_.Name -match '^(DATA|DRIVERS|saves)$' -or $_.Extension -match '^\.(WAR|BIN|CUE|MDI|DIG|OPL|AD|sav)$' -or $_.Name -ieq 'WAR.EXE'
+            $_.Name -match '^(DATA|DRIVERS|saves|OriginalInstalls|local|Beta|Graphics)$' -or
+            $_.Extension -match '^\.(WAR|MPQ|SMK|WAV|OGG|VOC|PAL|FLI|FLC|MID|XMI|BIN|CUE|MDI|DIG|OPL|AD|sav|zip|7z)$' -or
+            $_.Name -ieq 'WAR.EXE'
         }
         if ($forbidden) {
             throw "ABORTED: Forbidden asset detected in setup payload staging: $($forbidden.FullName -join ', ')"
@@ -188,6 +196,11 @@ Uninstall:
         }
         & $gcc -std=c11 -O2 -Wall -Wextra -mwindows "-I$(Join-Path $here 'src')" $setupSources -lgdi32 -lcomctl32 -lole32 -lshell32 -luuid -o $setupOut
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+        $vp = Start-Process -FilePath $setupOut -ArgumentList "--verify-payload" -Wait -NoNewWindow -PassThru
+        if ($vp.ExitCode -ne 0) {
+            throw "Generated $setupOut failed --verify-payload ($($vp.ExitCode))"
+        }
     }
 }
 

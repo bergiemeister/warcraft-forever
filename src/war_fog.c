@@ -274,6 +274,7 @@ void war_fog_rebuild(WarFog *fog, const WarSim *sim, int viewer_owner,
                      int co_op_vision)
 {
     int fog_owner;
+    uint8_t viewer_allied_mask = 0;
 
     if (!fog || !sim) {
         return;
@@ -283,6 +284,16 @@ void war_fog_rebuild(WarFog *fog, const WarSim *sim, int viewer_owner,
     }
     fog_owner = viewer_owner == 1 ? 1 : 0;
     fog->viewer_owner = fog_owner;
+    for (int o = 0; o < 4; o++) {
+        if (o == viewer_owner ||
+            (co_op_vision &&
+             (sim->lan_mode
+                  ? war_sim_are_allies(sim, (uint8_t)viewer_owner, (uint8_t)o)
+                  : ((viewer_owner == 0 && o == 1) ||
+                     (viewer_owner == 1 && o == 0))))) {
+            viewer_allied_mask |= (uint8_t)(1u << o);
+        }
+    }
     memset(fog->visible, 0, sizeof(fog->visible));
     for (int i = 0; i < sim->count; i++) {
         const WarSimUnit *unit = &sim->units[i];
@@ -303,7 +314,8 @@ void war_fog_rebuild(WarFog *fog, const WarSim *sim, int viewer_owner,
                 war_fog_reveal_unit(fog, (uint8_t)unit->type, unit->tx, unit->ty,
                                     fog_owner);
             }
-        } else if (unit->reveal_ticks > 0) {
+        } else if (unit->reveal_ticks > 0 &&
+                   (unit->reveal_owner_mask & viewer_allied_mask) != 0) {
             reveal_attacker_spot(fog, unit->tx, unit->ty, fog_owner);
         }
     }

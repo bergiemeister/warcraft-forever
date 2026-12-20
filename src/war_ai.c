@@ -1719,6 +1719,55 @@ static int ai_spellcaster_step(WarSim *sim, WarSimUnit *u)
     return 0;
 }
 
+static int ai_find_enemy_wall(const WarSim *sim, uint8_t ai_owner, int ref_x,
+                              int ref_y, int max_dist, int *out_x, int *out_y)
+{
+    int best_d = 0x7fffffff;
+    int bx = -1;
+    int by = -1;
+    int y;
+    int x;
+
+    if (!sim || !sim->terrain_flags) {
+        return 0;
+    }
+    for (y = 0; y < WAR_MAP_SIZE; y++) {
+        for (x = 0; x < WAR_MAP_SIZE; x++) {
+            int idx = y * WAR_MAP_SIZE + x;
+            uint8_t w = sim->wall_owner[idx];
+            uint8_t wo;
+            int d;
+
+            if (w == 0 || (sim->terrain_flags[idx] & 0x000cu) != 0x000cu) {
+                continue;
+            }
+            wo = (uint8_t)((w - 1u) & 3u);
+            if (war_sim_are_allies(sim, ai_owner, wo)) {
+                continue;
+            }
+            d = chebyshev_dist(ref_x, ref_y, x, y);
+            if (max_dist > 0 && d > max_dist) {
+                continue;
+            }
+            if (d < best_d) {
+                best_d = d;
+                bx = x;
+                by = y;
+            }
+        }
+    }
+    if (bx < 0) {
+        return 0;
+    }
+    if (out_x) {
+        *out_x = bx;
+    }
+    if (out_y) {
+        *out_y = by;
+    }
+    return 1;
+}
+
 static void ai_combat_step(WarSim *sim, WarSimUnit *u, int stationary_guard)
 {
     int aggro = stationary_guard
@@ -1740,6 +1789,19 @@ static void ai_combat_step(WarSim *sim, WarSimUnit *u, int stationary_guard)
     }
     if (stationary_guard) {
         return;
+    }
+    if (war_sim_is_siege(u->type) &&
+        war_sim_ai_difficulty(sim, u->owner) != WAR_AI_CLASSIC) {
+        int wx = -1;
+        int wy = -1;
+
+        if (ai_find_enemy_wall(sim, u->owner, u->tx, u->ty, 12, &wx, &wy)) {
+            u->order = WAR_ORDER_ATTACK;
+            u->target_ref = 0;
+            u->dest_x = (int16_t)wx;
+            u->dest_y = (int16_t)wy;
+            return;
+        }
     }
     for (i = 0; i < sim->count; i++) {
         const WarSimUnit *b = &sim->units[i];
@@ -1887,6 +1949,9 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
     int used;
     int worker_cap = difficulty_worker_cap(odiff);
     int army_cap = difficulty_army_cap(odiff);
+    int siege_count = 0;
+    int desired_siege = 0;
+    int enemy_has_walls = 0;
     int allow_worker_train;
     int reserve_for_worker = 0;
     int i;
@@ -1915,6 +1980,21 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
             combat++;
         } else if (!war_sim_is_building(u) && u->type < 0x20) {
             combat++;
+            if (war_sim_is_siege(u->type)) {
+                siege_count++;
+            }
+        } else if (war_sim_is_building(u) && !u->under_construction) {
+            int q;
+
+            if (u->train_queued && war_sim_is_siege(u->train_type)) {
+                siege_count++;
+            }
+            for (q = 0; q < (int)u->train_queue_count; q++) {
+                if (u->train_queue[q].kind == 0 &&
+                    war_sim_is_siege(u->train_queue[q].arg)) {
+                    siege_count++;
+                }
+            }
         }
         if (ai_is_hall_type(u->type)) {
             if (u->under_construction) {
@@ -2109,6 +2189,31 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
         return;
     }
 
+    if (odiff != WAR_AI_CLASSIC) {
+        int hx = sim->ai_home_x[owner] >= 0 ? sim->ai_home_x[owner] : 32;
+        int hy = sim->ai_home_y[owner] >= 0 ? sim->ai_home_y[owner] : 32;
+
+        enemy_has_walls = ai_find_enemy_wall(sim, owner, hx, hy, 0, NULL, NULL);
+        if (enemy_has_walls) {
+            desired_siege = (odiff == WAR_AI_HARD)
+                                ? 3
+                                : ((odiff == WAR_AI_MEDIUM) ? 2 : 1);
+        }
+    }
+
+    if (enemy_has_walls && odiff != WAR_AI_CLASSIC && has_town_hall &&
+        has_barracks && workers >= 2 && siege_count < desired_siege) {
+        if (!has_lumber_mill && !has_mill_building &&
+            ai_try_build(sim, owner, is_orc ? 0x2bu : 0x2au)) {
+            return;
+        }
+        if (has_lumber_mill && !has_blacksmith &&
+            sim->lumber[owner] >= 400u &&
+            ai_try_build(sim, owner, is_orc ? 0x2fu : 0x2eu)) {
+            return;
+        }
+    }
+
     if ((war_sim_is_new_experience(sim) || sim->lan_mode) &&
         odiff >= WAR_AI_MEDIUM && has_town_hall && has_barracks &&
         workers >= 4 && war_sim_player_gold(sim, owner) >= 950u) {
@@ -2151,21 +2256,39 @@ static void ai_macro_owner(WarSim *sim, uint8_t owner)
             war_sim_player_gold(sim, owner) < 900u) {
             break;
         }
-        if ((b->type == 0x22 || b->type == 0x23) && combat < army_cap) {
+        if ((b->type == 0x22 || b->type == 0x23) &&
+            (combat < army_cap || siege_count < desired_siege)) {
+            uint8_t siege_type = is_orc ? 5u : 4u;
             uint8_t pick = is_orc ? 1u : 0u;
-            int roll = (int)(war_sim_random(sim, 0) % 4);
 
-            if (roll == 1 &&
-                war_sim_can_train_type(sim, owner, is_orc ? 9u : 8u)) {
-                pick = is_orc ? 9u : 8u;
-            } else if (roll == 2 && odiff >= WAR_AI_MEDIUM &&
-                       war_sim_can_train_type(sim, owner, is_orc ? 7u : 6u)) {
-                pick = is_orc ? 7u : 6u;
-            } else if (roll == 3 && odiff == WAR_AI_HARD &&
-                       war_sim_can_train_type(sim, owner, is_orc ? 5u : 4u)) {
-                pick = is_orc ? 5u : 4u;
+            if (enemy_has_walls && odiff != WAR_AI_CLASSIC &&
+                siege_count < desired_siege &&
+                war_sim_can_train_type(sim, owner, siege_type)) {
+                if (war_sim_unit_train(sim, b, siege_type)) {
+                    siege_count++;
+                    combat++;
+                } else if (siege_count == 0) {
+                    continue;
+                }
+            } else if (combat < army_cap) {
+                int roll = (int)(war_sim_random(sim, 0) % 4);
+
+                if (roll == 1 &&
+                    war_sim_can_train_type(sim, owner, is_orc ? 9u : 8u)) {
+                    pick = is_orc ? 9u : 8u;
+                } else if (roll == 2 && odiff >= WAR_AI_MEDIUM &&
+                           war_sim_can_train_type(sim, owner,
+                                                  is_orc ? 7u : 6u)) {
+                    pick = is_orc ? 7u : 6u;
+                } else if (roll == 3 && odiff == WAR_AI_HARD &&
+                           war_sim_can_train_type(sim, owner, siege_type)) {
+                    pick = siege_type;
+                }
+                if (war_sim_unit_train(sim, b, pick) &&
+                    war_sim_is_siege(pick)) {
+                    siege_count++;
+                }
             }
-            war_sim_unit_train(sim, b, pick);
         } else if (b->type == 0x24 || b->type == 0x25) {
             uint8_t row;
 
@@ -2282,6 +2405,15 @@ static void ai_launch_wave_owner(WarSim *sim, uint8_t ai_owner)
         u->dest_x = ax;
         u->dest_y = ay;
         u->target_ref = 0;
+        if (odiff != WAR_AI_CLASSIC && war_sim_is_siege(u->type)) {
+            int wx = -1;
+            int wy = -1;
+
+            if (ai_find_enemy_wall(sim, ai_owner, ax, ay, 14, &wx, &wy)) {
+                u->dest_x = (int16_t)wx;
+                u->dest_y = (int16_t)wy;
+            }
+        }
         sent++;
     }
 }

@@ -274,6 +274,9 @@ int war_gameplay_unit_visible(const WarGameplay *gameplay,
         return 0;
     }
     session = gameplay->session;
+    if (unit->inside_mine) {
+        return 0;
+    }
     if (unit->invis_ticks > 0 && !war_gameplay_is_friendly(session, unit)) {
         return 0;
     }
@@ -1154,8 +1157,23 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
         const WarSimHazard *hz = &session->sim.hazards[i];
         int sx;
         int sy;
+        int hz_vis = 0;
+        int hdy;
+        int hdx;
 
         if (!hz->active) {
+            continue;
+        }
+        for (hdy = -1; hdy <= 1 && !hz_vis; hdy++) {
+            for (hdx = -1; hdx <= 1; hdx++) {
+                if (war_fog_in_sight(&session->fog, hz->tx + hdx,
+                                     hz->ty + hdy)) {
+                    hz_vis = 1;
+                    break;
+                }
+            }
+        }
+        if (!hz_vis) {
             continue;
         }
         sx = origin_x +
@@ -1197,6 +1215,10 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
     }
     for (i = 0; i < WAR_SIM_MAX_EFFECTS; i++) {
         const WarSimEffect *fx = &session->sim.effects[i];
+        int wpx;
+        int wpy;
+        int ftx;
+        int fty;
         int sx;
         int sy;
         int ex;
@@ -1205,6 +1227,13 @@ void war_gameplay_units_render_scaled(SDL_Renderer *renderer,
         int py;
 
         if (!fx->active || fx->total_ticks == 0) {
+            continue;
+        }
+        wpx = fx->x + (fx->tx - fx->x) * (int)fx->ticks / (int)fx->total_ticks;
+        wpy = fx->y + (fx->ty - fx->y) * (int)fx->ticks / (int)fx->total_ticks;
+        ftx = wpx >= 0 ? wpx / 16 : -1;
+        fty = wpy >= 0 ? wpy / 16 : -1;
+        if (!war_fog_in_sight(&session->fog, ftx, fty)) {
             continue;
         }
         sx = origin_x + (fx->x - war_session_view_px_x(session)) * scale;

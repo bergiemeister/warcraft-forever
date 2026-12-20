@@ -82,7 +82,9 @@ static void drain_sim_sounds(WarSession *session)
     for (i = 0; i < session->sim.sound_event_count; i++) {
         const WarSimSoundEvent *ev = &session->sim.sound_events[i];
         int orc = session->player_race ? 1 : 0;
-        int visible = session_in_view(session, ev->tx, ev->ty);
+        int in_sight = !session->fog.cells ||
+                       war_fog_in_sight(&session->fog, ev->tx, ev->ty);
+        int visible = session_in_view(session, ev->tx, ev->ty) && in_sight;
         unsigned int r = (unsigned int)(session->sim.tick + (uint32_t)i);
         unsigned int sfx_id = 0;
 
@@ -489,6 +491,14 @@ int war_session_init_custom(WarSession *session, const unsigned char *war,
     }
     {
         war_sim_init(&session->sim, seed);
+        if (!session->custom_game && !session->net_play_flag) {
+            /* Campaign AI owners 1..3 are allied against player owner 0 (WAR.EXE 0x51883). */
+            session->sim.team[0] = 0u;
+            session->sim.team[1] = 1u;
+            session->sim.team[2] = 1u;
+            session->sim.team[3] = 1u;
+            session->sim.team[4] = 4u;
+        }
         war_sim_set_ai_enabled(&session->sim, !session->net_play_flag);
         if (config) {
             war_sim_set_difficulty(&session->sim, config->difficulty);
